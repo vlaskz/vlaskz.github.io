@@ -1,11 +1,13 @@
 /* Pomodoro service worker — relative paths for /pomodoro/ subpath */
-const CACHE_NAME = "pomodoro-v1";
+const CACHE_NAME = "pomodoro-v2";
 const ASSETS = [
   "./",
   "./index.html",
   "./fonts.css",
   "./styles.css",
   "./app.js",
+  "./db.js",
+  "./session-io.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./icons/icon-192.png",
@@ -33,6 +35,32 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
+
+  // Network-first for app shell scripts/html so updates land after cache bump.
+  const url = new URL(request.url);
+  const isAppShell =
+    url.pathname.endsWith("/") ||
+    url.pathname.endsWith("/index.html") ||
+    url.pathname.endsWith("/app.js") ||
+    url.pathname.endsWith("/db.js") ||
+    url.pathname.endsWith("/session-io.js") ||
+    url.pathname.endsWith("/styles.css") ||
+    url.pathname.endsWith("/sw.js");
+
+  if (isAppShell) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || caches.match("./index.html")))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(request).then((cached) => {

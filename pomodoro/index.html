@@ -22,6 +22,12 @@
         <h1>Pomodoro</h1>
       </div>
       <div class="top-actions">
+        <button type="button" class="icon-btn" id="history-open" aria-label="Abrir histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+        </button>
         <button type="button" class="icon-btn" id="theme-toggle" aria-label="Alternar tema claro" title="Alternar tema">
           <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="4" />
@@ -42,6 +48,17 @@
 
     <main id="main" class="main">
       <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
+
+      <div class="task-field" id="task-field">
+        <label for="task-label">Tarefa (opcional)</label>
+        <input
+          type="text"
+          id="task-label"
+          maxlength="120"
+          autocomplete="off"
+          placeholder="Ex.: Revisar relatório"
+        />
+      </div>
 
       <div class="timer-wrap" role="timer" aria-atomic="true" aria-live="off">
         <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
@@ -82,7 +99,8 @@
     </main>
   </div>
 
-  <div class="overlay" id="settings-overlay" hidden></div>
+  <div class="overlay" id="panel-overlay" hidden></div>
+
   <aside class="settings" id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="settings-header">
       <h2 id="settings-title">Configurações</h2>
@@ -136,6 +154,71 @@
     </form>
   </aside>
 
-  <script src="app.js" defer></script>
+  <aside class="history-panel" id="history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title" hidden>
+    <div class="settings-header">
+      <h2 id="history-title">Histórico</h2>
+      <button type="button" class="icon-btn" id="history-close" aria-label="Fechar histórico">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+    </div>
+
+    <section class="history-summary" aria-label="Totais">
+      <div>
+        <span class="summary-label">Hoje</span>
+        <strong id="history-today-total">0 focos · 0 min</strong>
+      </div>
+      <div>
+        <span class="summary-label">Esta semana</span>
+        <strong id="history-week-total">0 focos · 0 min</strong>
+      </div>
+    </section>
+
+    <div class="history-toolbar" role="group" aria-label="Exportar e importar">
+      <button type="button" class="btn btn-secondary btn-compact" id="export-json">Exportar JSON</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-csv">Exportar CSV</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="import-open">Importar</button>
+      <button type="button" class="btn btn-danger btn-compact" id="history-clear">Limpar tudo</button>
+    </div>
+    <label class="check export-settings-toggle">
+      <input type="checkbox" id="export-include-settings" />
+      Incluir configurações no JSON
+    </label>
+    <p class="history-hint">
+      CSV em UTF-8 com BOM, separado por ponto e vírgula (;), para abrir acentos corretamente no Excel.
+    </p>
+
+    <div id="history-list" class="history-list" aria-live="polite"></div>
+  </aside>
+
+  <div class="modal" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
+    <div class="modal-card">
+      <div class="settings-header">
+        <h2 id="import-title">Importar histórico</h2>
+        <button type="button" class="icon-btn" id="import-close" aria-label="Fechar importação">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+      <p class="modal-copy">Escolha um arquivo JSON ou CSV exportado por este app.</p>
+      <input type="file" id="import-file" accept=".json,.csv,application/json,text/csv,text/plain" />
+      <p class="import-error" id="import-error" role="alert" hidden></p>
+      <div class="import-preview" id="import-preview" hidden>
+        <p id="import-preview-text"></p>
+        <label class="check">
+          <input type="checkbox" id="import-apply-settings" />
+          Aplicar configurações do arquivo (se houver)
+        </label>
+        <div class="import-actions">
+          <button type="button" class="btn btn-secondary" id="import-merge">Mesclar (sem duplicar id)</button>
+          <button type="button" class="btn btn-primary" id="import-replace">Substituir tudo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
 </body>
 </html>
