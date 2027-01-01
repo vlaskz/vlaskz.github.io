@@ -1,6 +1,8 @@
-/** Export / import for Pomodoro session logs (JSON + CSV). */
+/** Export / import for Pomodoro sessions + notes (JSON + CSV). */
 
-export const SCHEMA_VERSION = 1;
+import { normalizeLinks } from "./markdown.js";
+
+export const SCHEMA_VERSION = 2;
 export const CSV_DELIMITER = ";";
 export const CSV_COLUMNS = [
   "id",
@@ -11,6 +13,20 @@ export const CSV_COLUMNS = [
   "actualDurationMs",
   "status",
   "label",
+  "updatedAt",
+  "deletedAt",
+];
+
+export const NOTE_CSV_COLUMNS = [
+  "id",
+  "sessionId",
+  "title",
+  "body",
+  "links",
+  "pinned",
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
 ];
 
 const TYPE_VALUES = new Set(["foco", "pausa_curta", "pausa_longa"]);
@@ -18,23 +34,17 @@ const STATUS_VALUES = new Set(["concluida", "pulada", "interrompida"]);
 
 /**
  * @typedef {import('./db.js').SessionRecord} SessionRecord
+ * @typedef {import('./db.js').NoteRecord} NoteRecord
  */
 
-/**
- * @param {string} value
- * @returns {string | null}
- */
 function normalizeIso(value) {
-  if (typeof value !== "string" || !value.trim()) return null;
+  if (value == null || value === "") return null;
+  if (typeof value !== "string") return null;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return null;
   return d.toISOString();
 }
 
-/**
- * @param {unknown} raw
- * @returns {SessionRecord}
- */
 export function normalizeSession(raw) {
   if (!raw || typeof raw !== "object") {
     throw new Error("Registro inválido: esperado um objeto de sessão.");
@@ -73,6 +83,9 @@ export function normalizeSession(raw) {
     label = String(row.label).trim().slice(0, 120);
   }
 
+  const updatedAt = normalizeIso(/** @type {string} */ (row.updatedAt)) || end;
+  const deletedAt = normalizeIso(/** @type {string} */ (row.deletedAt));
+
   return {
     id,
     type: /** @type {SessionRecord['type']} */ (type),
@@ -82,12 +95,58 @@ export function normalizeSession(raw) {
     actualDurationMs: Math.round(actualDurationMs),
     status: /** @type {SessionRecord['status']} */ (status),
     label,
+    updatedAt,
+    deletedAt,
+  };
+}
+
+export function normalizeNote(raw) {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Nota inválida: esperado um objeto.");
+  }
+  const row = /** @type {Record<string, unknown>} */ (raw);
+  const id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : null;
+  if (!id) throw new Error("Nota sem id válido.");
+
+  const title = String(row.title || "").trim().slice(0, 160);
+  const body = String(row.body || "");
+  let sessionId = null;
+  if (row.sessionId != null && String(row.sessionId).trim() !== "") {
+    sessionId = String(row.sessionId).trim();
+  }
+
+  let links = [];
+  if (typeof row.links === "string" && row.links.trim()) {
+    try {
+      links = normalizeLinks(JSON.parse(row.links));
+    } catch {
+      throw new Error(`Links inválidos na nota "${id}".`);
+    }
+  } else {
+    links = normalizeLinks(row.links);
+  }
+
+  const createdAt = normalizeIso(/** @type {string} */ (row.createdAt)) || new Date().toISOString();
+  const updatedAt = normalizeIso(/** @type {string} */ (row.updatedAt)) || createdAt;
+  const deletedAt = normalizeIso(/** @type {string} */ (row.deletedAt));
+  const pinned = row.pinned === true || row.pinned === "true" || row.pinned === 1 || row.pinned === "1";
+
+  return {
+    id,
+    sessionId,
+    title,
+    body,
+    links,
+    pinned,
+    createdAt,
+    updatedAt,
+    deletedAt,
   };
 }
 
 /**
  * @param {SessionRecord[]} sessions
- * @param {{ settings?: object | null, includeSettings?: boolean }} [opts]
+ * @param {{ settings?: object | null, includeSettings?: boolean, notes?: NoteRecord[] }} [opts]
  */
 export function buildExportPayload(sessions, opts = {}) {
   /** @type {Record<string, unknown>} */
@@ -95,8 +154,9 @@ export function buildExportPayload(sessions, opts = {}) {
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     delimiterNote:
-      "CSV exports use UTF-8 with BOM and semicolon (;) separators for Excel compatibility in pt-BR locales.",
+      "CSV exports use UTF-8 with BOM and semicolon (;) separators for Excel compatibility in pt-BR locales. Notes CSV is a separate file.",
     sessions,
+    notes: opts.notes || [],
   };
   if (opts.includeSettings && opts.settings) {
     payload.settings = opts.settings;
@@ -104,14 +164,14 @@ export function buildExportPayload(sessions, opts = {}) {
   return payload;
 }
 
+function escapeCsv(value) {
+  const text = value == null ? "" : String(value);
+  if (/[";\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
 /** @param {SessionRecord[]} sessions */
 export function sessionsToCsv(sessions) {
-  const escape = (value) => {
-    const text = value == null ? "" : String(value);
-    if (/[";\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
-    return text;
-  };
-
   const lines = [CSV_COLUMNS.join(CSV_DELIMITER)];
   for (const s of sessions) {
     lines.push(
@@ -124,20 +184,39 @@ export function sessionsToCsv(sessions) {
         s.actualDurationMs,
         s.status,
         s.label ?? "",
+        s.updatedAt ?? "",
+        s.deletedAt ?? "",
       ]
-        .map(escape)
+        .map(escapeCsv)
         .join(CSV_DELIMITER)
     );
   }
-  // UTF-8 BOM for Excel accent support
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
-/**
- * @param {string} text
- * @param {string} delimiter
- * @returns {string[][]}
- */
+/** @param {NoteRecord[]} notes */
+export function notesToCsv(notes) {
+  const lines = [NOTE_CSV_COLUMNS.join(CSV_DELIMITER)];
+  for (const n of notes) {
+    lines.push(
+      [
+        n.id,
+        n.sessionId ?? "",
+        n.title,
+        n.body,
+        JSON.stringify(n.links || []),
+        n.pinned ? "true" : "false",
+        n.createdAt,
+        n.updatedAt,
+        n.deletedAt ?? "",
+      ]
+        .map(escapeCsv)
+        .join(CSV_DELIMITER)
+    );
+  }
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
 function parseCsv(text, delimiter) {
   const input = text.replace(/^\uFEFF/, "");
   const rows = [];
@@ -204,9 +283,68 @@ function detectCsvDelimiter(text) {
   return semis >= commas ? ";" : ",";
 }
 
+function parseCsvSessions(trimmed) {
+  const rows = parseCsv(trimmed, detectCsvDelimiter(trimmed));
+  if (rows.length < 2) {
+    throw new Error("CSV sem dados. É necessário o cabeçalho e ao menos uma linha.");
+  }
+  const header = rows[0].map((h) => h.trim());
+  const required = ["id", "type", "start", "end", "plannedDurationMs", "actualDurationMs", "status"];
+  const missing = required.filter((col) => !header.includes(col));
+  if (missing.length) {
+    throw new Error(
+      `CSV incompleto. Colunas obrigatórias ausentes: ${missing.join(", ")}. Separador: vírgula ou ponto e vírgula.`
+    );
+  }
+  const indexOf = Object.fromEntries(header.map((col, idx) => [col, idx]));
+  const sessions = rows.slice(1).map((cols, index) => {
+    /** @type {Record<string, string>} */
+    const obj = {};
+    for (const col of CSV_COLUMNS) {
+      obj[col] = cols[indexOf[col]] ?? "";
+    }
+    // v1 CSV without updatedAt/deletedAt still works
+    if (!obj.updatedAt) obj.updatedAt = obj.end || obj.start;
+    try {
+      return normalizeSession(obj);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Erro na linha ${index + 2}: ${msg}`);
+    }
+  });
+  return sessions;
+}
+
+function parseCsvNotes(trimmed) {
+  const rows = parseCsv(trimmed, detectCsvDelimiter(trimmed));
+  if (rows.length < 2) {
+    throw new Error("CSV de notas sem dados.");
+  }
+  const header = rows[0].map((h) => h.trim());
+  const required = ["id", "title", "body"];
+  const missing = required.filter((col) => !header.includes(col));
+  if (missing.length) {
+    throw new Error(`CSV de notas incompleto. Ausentes: ${missing.join(", ")}.`);
+  }
+  const indexOf = Object.fromEntries(header.map((col, idx) => [col, idx]));
+  return rows.slice(1).map((cols, index) => {
+    /** @type {Record<string, string>} */
+    const obj = {};
+    for (const col of NOTE_CSV_COLUMNS) {
+      obj[col] = cols[indexOf[col]] ?? "";
+    }
+    try {
+      return normalizeNote(obj);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Erro na nota linha ${index + 2}: ${msg}`);
+    }
+  });
+}
+
 /**
  * @param {string} text
- * @returns {{ sessions: SessionRecord[], settings: object | null, source: 'json' | 'csv' }}
+ * @returns {{ sessions: SessionRecord[], notes: NoteRecord[], settings: object | null, source: 'json' | 'csv' | 'notes-csv' }}
  */
 export function parseImportText(text) {
   const trimmed = text.trim();
@@ -223,25 +361,24 @@ export function parseImportText(text) {
     }
 
     let sessionsRaw;
+    let notesRaw = [];
     let settings = null;
+
     if (Array.isArray(data)) {
       sessionsRaw = data;
     } else if (data && typeof data === "object") {
-      if (data.schemaVersion != null && Number(data.schemaVersion) !== SCHEMA_VERSION) {
-        // Accept forward-compatible if sessions array exists; still warn via version check soft
-        if (!Array.isArray(data.sessions)) {
-          throw new Error(
-            `Versão de esquema não suportada (${data.schemaVersion}). Este app espera a versão ${SCHEMA_VERSION}.`
-          );
-        }
+      const version = Number(data.schemaVersion);
+      if (data.schemaVersion != null && version > SCHEMA_VERSION) {
+        throw new Error(
+          `Versão de esquema não suportada (${data.schemaVersion}). Este app espera até a versão ${SCHEMA_VERSION}.`
+        );
       }
       if (!Array.isArray(data.sessions)) {
         throw new Error('JSON sem a lista "sessions". Use um arquivo exportado por este app.');
       }
       sessionsRaw = data.sessions;
-      if (data.settings && typeof data.settings === "object") {
-        settings = data.settings;
-      }
+      if (Array.isArray(data.notes)) notesRaw = data.notes;
+      if (data.settings && typeof data.settings === "object") settings = data.settings;
     } else {
       throw new Error("Formato JSON não reconhecido.");
     }
@@ -254,46 +391,37 @@ export function parseImportText(text) {
         throw new Error(`Erro na sessão #${index + 1}: ${msg}`);
       }
     });
+    const notes = notesRaw.map((row, index) => {
+      try {
+        return normalizeNote(row);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Erro na nota #${index + 1}: ${msg}`);
+      }
+    });
 
-    return { sessions, settings, source: "json" };
+    return { sessions, notes, settings, source: "json" };
   }
 
-  const rows = parseCsv(trimmed, detectCsvDelimiter(trimmed));
-  if (rows.length < 2) {
-    throw new Error("CSV sem dados. É necessário o cabeçalho e ao menos uma linha.");
+  // Detect notes CSV vs sessions CSV by header
+  const headerLine = trimmed.replace(/^\uFEFF/, "").split(/\r?\n/)[0] || "";
+  if (/\bbody\b/i.test(headerLine) && /\btitle\b/i.test(headerLine) && !/\btype\b/i.test(headerLine)) {
+    return {
+      sessions: [],
+      notes: parseCsvNotes(trimmed),
+      settings: null,
+      source: "notes-csv",
+    };
   }
 
-  const header = rows[0].map((h) => h.trim());
-  const missing = CSV_COLUMNS.filter((col) => !header.includes(col));
-  if (missing.length) {
-    throw new Error(
-      `CSV incompleto. Colunas obrigatórias ausentes: ${missing.join(", ")}. Separador: vírgula ou ponto e vírgula.`
-    );
-  }
-
-  const indexOf = Object.fromEntries(CSV_COLUMNS.map((col) => [col, header.indexOf(col)]));
-  const sessions = rows.slice(1).map((cols, index) => {
-    /** @type {Record<string, string>} */
-    const obj = {};
-    for (const col of CSV_COLUMNS) {
-      obj[col] = cols[indexOf[col]] ?? "";
-    }
-    try {
-      return normalizeSession(obj);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`Erro na linha ${index + 2}: ${msg}`);
-    }
-  });
-
-  return { sessions, settings: null, source: "csv" };
+  return {
+    sessions: parseCsvSessions(trimmed),
+    notes: [],
+    settings: null,
+    source: "csv",
+  };
 }
 
-/**
- * @param {BlobPart} content
- * @param {string} filename
- * @param {string} mime
- */
 export function downloadBlob(content, filename, mime) {
   const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);

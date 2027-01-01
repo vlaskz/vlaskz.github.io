@@ -1,23 +1,57 @@
 import {
+  clearNotes,
   clearSessions,
   createId,
+  deleteNote,
   deleteSession,
+  getAllNotes,
   getAllSessions,
+  nowIso,
+  putNote,
+  putNotes,
   putSession,
   putSessions,
+  replaceNotes,
   replaceSessions,
 } from "./db.js";
 import {
   buildExportPayload,
   downloadBlob,
+  notesToCsv,
   parseImportText,
   sessionsToCsv,
 } from "./session-io.js";
+import {
+  getSession,
+  getUser,
+  oauthFlags,
+  onAuthChange,
+  signInWithMagicLink,
+  signInWithOAuth,
+  signOut,
+  userDisplay,
+} from "./auth.js";
+import {
+  isSafeHttpUrl,
+  normalizeLinks,
+  renderMarkdown,
+} from "./markdown.js";
+import {
+  loadSyncState,
+  markUploadOffered,
+  noteToRemote,
+  probeRlsWhenSignedOut,
+  runSync,
+  sessionToRemote,
+  uploadAllLocal,
+  wasUploadOffered,
+} from "./sync.js";
 
 const STORAGE_SETTINGS = "pomodoro.settings.v1";
 const STORAGE_STATS = "pomodoro.stats.v1";
 const STORAGE_THEME = "pomodoro.theme.v1";
 const STORAGE_LEGACY_STATS = "pomodoro.stats.legacy.v1";
+const STORAGE_SETTINGS_UPDATED = "pomodoro.settings.updatedAt.v1";
 const CIRCUMFERENCE = 2 * Math.PI * 54;
 
 const DEFAULT_SETTINGS = {
@@ -60,6 +94,7 @@ const els = {
   btnReset: document.getElementById("btn-reset"),
   btnSkip: document.getElementById("btn-skip"),
   sessionMeta: document.getElementById("session-meta"),
+  syncStatus: document.getElementById("sync-status"),
   statSessions: document.getElementById("stat-sessions"),
   statMinutes: document.getElementById("stat-minutes"),
   themeToggle: document.getElementById("theme-toggle"),
@@ -75,6 +110,43 @@ const els = {
   settingSound: document.getElementById("setting-sound"),
   settingNotify: document.getElementById("setting-notify"),
   panelOverlay: document.getElementById("panel-overlay"),
+  accountOpen: document.getElementById("account-open"),
+  accountClose: document.getElementById("account-close"),
+  accountPanel: document.getElementById("account-panel"),
+  accountSignedOut: document.getElementById("account-signed-out"),
+  accountSignedIn: document.getElementById("account-signed-in"),
+  magicForm: document.getElementById("magic-link-form"),
+  magicEmail: document.getElementById("magic-email"),
+  authError: document.getElementById("auth-error"),
+  authSuccess: document.getElementById("auth-success"),
+  oauthGithub: document.getElementById("oauth-github"),
+  oauthGoogle: document.getElementById("oauth-google"),
+  accountAvatar: document.getElementById("account-avatar"),
+  accountName: document.getElementById("account-name"),
+  accountEmail: document.getElementById("account-email"),
+  accountSyncMeta: document.getElementById("account-sync-meta"),
+  btnSyncNow: document.getElementById("btn-sync-now"),
+  btnUploadLocal: document.getElementById("btn-upload-local"),
+  btnSignOut: document.getElementById("btn-sign-out"),
+  notesOpen: document.getElementById("notes-open"),
+  notesClose: document.getElementById("notes-close"),
+  notesPanel: document.getElementById("notes-panel"),
+  notesSearch: document.getElementById("notes-search"),
+  noteNew: document.getElementById("note-new"),
+  noteEditor: document.getElementById("note-editor"),
+  noteTitle: document.getElementById("note-title"),
+  noteBody: document.getElementById("note-body"),
+  noteSession: document.getElementById("note-session"),
+  notePinned: document.getElementById("note-pinned"),
+  noteLinksList: document.getElementById("note-links-list"),
+  noteLinkTitle: document.getElementById("note-link-title"),
+  noteLinkUrl: document.getElementById("note-link-url"),
+  noteLinkAdd: document.getElementById("note-link-add"),
+  noteLinkError: document.getElementById("note-link-error"),
+  notePreviewBody: document.getElementById("note-preview-body"),
+  noteCancel: document.getElementById("note-cancel"),
+  noteDelete: document.getElementById("note-delete"),
+  notesList: document.getElementById("notes-list"),
   historyOpen: document.getElementById("history-open"),
   historyClose: document.getElementById("history-close"),
   historyPanel: document.getElementById("history-panel"),
@@ -84,6 +156,7 @@ const els = {
   historyClear: document.getElementById("history-clear"),
   exportJson: document.getElementById("export-json"),
   exportCsv: document.getElementById("export-csv"),
+  exportNotesCsv: document.getElementById("export-notes-csv"),
   exportIncludeSettings: document.getElementById("export-include-settings"),
   importOpen: document.getElementById("import-open"),
   importModal: document.getElementById("import-modal"),
@@ -97,13 +170,16 @@ const els = {
   importReplace: document.getElementById("import-replace"),
 };
 
-/** @type {typeof DEFAULT_SETTINGS} */
 let settings = loadSettings();
-/** @type {{ date: string, sessions: number, focusMinutes: number }} */
+let settingsUpdatedAt = localStorage.getItem(STORAGE_SETTINGS_UPDATED) || nowIso();
 let stats = loadStats();
 let theme = loadTheme();
 /** @type {import('./db.js').SessionRecord[]} */
 let sessionsCache = [];
+/** @type {import('./db.js').NoteRecord[]} */
+let notesCache = [];
+/** @type {import('@supabase/supabase-js').User | null} */
+let currentUser = null;
 
 let phase = "focus";
 let completedFocusInCycle = 0;
@@ -114,14 +190,16 @@ let endTimestamp = null;
 let rafId = null;
 let lastAnnouncedMinute = null;
 let audioCtx = null;
-
-/** Wall-clock start of the current phase attempt (first Start press). */
 let phaseStartedAt = null;
-/** Accumulated active ms before the current running segment. */
-let elapsedBeforeResumeMs = 0;
+let lastLoggedSessionId = null;
+let syncTimer = null;
+let syncing = false;
 
-/** @type {{ sessions: import('./db.js').SessionRecord[], settings: object | null } | null} */
+/** @type {{ sessions: import('./db.js').SessionRecord[], notes: import('./db.js').NoteRecord[], settings: object | null, source: string } | null} */
 let pendingImport = null;
+
+/** @type {{ id: string | null, links: import('./db.js').NoteLink[] }} */
+let noteDraft = { id: null, links: [] };
 
 function loadSettings() {
   try {
@@ -135,6 +213,8 @@ function loadSettings() {
 
 function saveSettings() {
   localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(settings));
+  settingsUpdatedAt = nowIso();
+  localStorage.setItem(STORAGE_SETTINGS_UPDATED, settingsUpdatedAt);
 }
 
 function todayKey(date = new Date()) {
@@ -143,7 +223,7 @@ function todayKey(date = new Date()) {
 
 function startOfWeekKey(date = new Date()) {
   const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const day = (d.getDay() + 6) % 7; // Monday = 0
+  const day = (d.getDay() + 6) % 7;
   d.setDate(d.getDate() - day);
   return todayKey(d);
 }
@@ -171,15 +251,13 @@ function saveStats() {
 
 function loadTheme() {
   const saved = localStorage.getItem(STORAGE_THEME);
-  if (saved === "light" || saved === "dark") return saved;
-  return "dark";
+  return saved === "light" || saved === "dark" ? saved : "dark";
 }
 
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", theme);
   const next = theme === "dark" ? "claro" : "escuro";
   els.themeToggle.setAttribute("aria-label", `Alternar tema ${next}`);
-  els.themeToggle.title = `Tema ${next}`;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dark" ? "#1a1f24" : "#f3efe9");
 }
@@ -204,36 +282,40 @@ function formatTime(ms) {
 }
 
 function formatClock(iso) {
-  const d = new Date(iso);
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
 function formatDayHeading(dayKey) {
   const [y, m, d] = dayKey.split("-").map(Number);
   const date = new Date(y, m - 1, d);
-  const today = todayKey();
   const label = date.toLocaleDateString("pt-BR", {
     weekday: "short",
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
-  if (dayKey === today) return `Hoje · ${label}`;
-  return label;
+  return dayKey === todayKey() ? `Hoje · ${label}` : label;
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function updateRing() {
   const progress = durationMs <= 0 ? 0 : remainingMs / durationMs;
-  const offset = CIRCUMFERENCE * (1 - progress);
   els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
-  els.ring.style.strokeDashoffset = `${offset}`;
+  els.ring.style.strokeDashoffset = `${CIRCUMFERENCE * (1 - progress)}`;
 }
 
 function focusTotalsForRange(sessions, { fromKey, toKey }) {
   let count = 0;
   let minutes = 0;
   for (const s of sessions) {
-    if (s.type !== "foco" || s.status !== "concluida") continue;
+    if (s.type !== "foco" || s.status !== "concluida" || s.deletedAt) continue;
     const key = todayKey(new Date(s.end));
     if (key < fromKey || key > toKey) continue;
     count += 1;
@@ -274,9 +356,8 @@ function ensureLegacyStatsCaptured() {
 function syncStatsFromLog() {
   const today = todayKey();
   const fromLog = focusTotalsForRange(sessionsCache, { fromKey: today, toKey: today });
-  const hasTodayLog = sessionsCache.some((s) => todayKey(new Date(s.end)) === today);
+  const hasTodayLog = sessionsCache.some((s) => !s.deletedAt && todayKey(new Date(s.end)) === today);
   const legacy = readLegacyStatsBonus();
-
   if (!hasTodayLog) {
     if (stats.date !== today) {
       stats = { date: today, sessions: 0, focusMinutes: 0 };
@@ -284,7 +365,6 @@ function syncStatsFromLog() {
     }
     return;
   }
-
   stats = {
     date: today,
     sessions: fromLog.count + (legacy && legacy.date === today ? legacy.sessions : 0),
@@ -302,18 +382,13 @@ function updateStatsView() {
 function updateSessionMeta() {
   const until = settings.sessionsUntilLong;
   const current = Math.min(completedFocusInCycle + 1, until);
-  if (phase === "focus") {
-    els.sessionMeta.textContent = `Sessão ${current} de ${until}`;
-  } else if (phase === "longBreak") {
-    els.sessionMeta.textContent = "Pausa longa após o ciclo";
-  } else {
-    els.sessionMeta.textContent = `Após sessão ${completedFocusInCycle} de ${until}`;
-  }
+  if (phase === "focus") els.sessionMeta.textContent = `Sessão ${current} de ${until}`;
+  else if (phase === "longBreak") els.sessionMeta.textContent = "Pausa longa após o ciclo";
+  else els.sessionMeta.textContent = `Após sessão ${completedFocusInCycle} de ${until}`;
 }
 
 function updateTaskField() {
-  const isFocus = phase === "focus";
-  els.taskField.hidden = !isFocus;
+  els.taskField.hidden = phase !== "focus";
   els.taskLabel.disabled = running;
 }
 
@@ -329,7 +404,6 @@ function render(announce = false) {
   updateSessionMeta();
   updateStatsView();
   updateTaskField();
-
   const minute = Math.floor(Math.max(0, remainingMs) / 60000);
   if (announce || minute !== lastAnnouncedMinute) {
     lastAnnouncedMinute = minute;
@@ -338,15 +412,12 @@ function render(announce = false) {
 }
 
 function getRemainingMs() {
-  if (running && endTimestamp != null) {
-    return Math.max(0, endTimestamp - Date.now());
-  }
+  if (running && endTimestamp != null) return Math.max(0, endTimestamp - Date.now());
   return remainingMs;
 }
 
 function currentElapsedMs() {
-  const remaining = getRemainingMs();
-  return Math.max(0, durationMs - remaining);
+  return Math.max(0, durationMs - getRemainingMs());
 }
 
 function tick() {
@@ -362,15 +433,9 @@ function tick() {
 function start() {
   if (running) return;
   if (remainingMs <= 0) remainingMs = durationMs;
-  if (!phaseStartedAt) {
-    phaseStartedAt = new Date();
-    elapsedBeforeResumeMs = 0;
-  } else {
-    elapsedBeforeResumeMs = Math.max(0, durationMs - remainingMs);
-  }
+  if (!phaseStartedAt) phaseStartedAt = new Date();
   running = true;
   endTimestamp = Date.now() + remainingMs;
-  els.btnToggle.textContent = "Pausar";
   updateTaskField();
   cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(tick);
@@ -393,7 +458,6 @@ function toggle() {
 
 function resetPhaseTiming() {
   phaseStartedAt = null;
-  elapsedBeforeResumeMs = 0;
   durationMs = phaseDurationMs();
   remainingMs = durationMs;
   endTimestamp = null;
@@ -403,46 +467,46 @@ function resetPhaseTiming() {
   rafId = null;
 }
 
+async function refreshCaches() {
+  sessionsCache = await getAllSessions();
+  notesCache = await getAllNotes();
+  syncStatsFromLog();
+  updateStatsView();
+}
+
 async function logPhase(status) {
   if (!phaseStartedAt && status !== "pulada") {
-    // Never started and not an explicit skip — nothing to log.
-    if (status === "interrompida") return;
+    if (status === "interrompida") return null;
   }
-
   const end = new Date();
-  const start = phaseStartedAt ? new Date(phaseStartedAt) : end;
+  const startAt = phaseStartedAt ? new Date(phaseStartedAt) : end;
   let actual = currentElapsedMs();
-  if (status === "concluida") {
-    actual = Math.max(actual, durationMs);
-  }
-  if (status === "pulada" && !phaseStartedAt) {
-    actual = 0;
-  }
-
+  if (status === "concluida") actual = Math.max(actual, durationMs);
+  if (status === "pulada" && !phaseStartedAt) actual = 0;
   const labelRaw = phase === "focus" ? els.taskLabel.value.trim() : "";
-  /** @type {import('./db.js').SessionRecord} */
   const record = {
     id: createId(),
     type: PHASES[phase].type,
-    start: start.toISOString(),
+    start: startAt.toISOString(),
     end: end.toISOString(),
     plannedDurationMs: durationMs,
     actualDurationMs: Math.round(actual),
     status,
     label: labelRaw ? labelRaw.slice(0, 120) : null,
+    updatedAt: nowIso(),
+    deletedAt: null,
   };
-
   await putSession(record);
-  sessionsCache = await getAllSessions();
-  syncStatsFromLog();
+  lastLoggedSessionId = record.id;
+  await refreshCaches();
   if (!els.historyPanel.hidden) renderHistory();
+  scheduleSync();
+  return record;
 }
 
 async function resetPhase() {
   const hadProgress = phaseStartedAt != null && currentElapsedMs() > 500;
-  if (hadProgress) {
-    await logPhase("interrompida");
-  }
+  if (hadProgress) await logPhase("interrompida");
   pause();
   resetPhaseTiming();
   render(true);
@@ -454,9 +518,7 @@ function ensureAudio() {
     if (!Ctx) return null;
     audioCtx = new Ctx();
   }
-  if (audioCtx.state === "suspended") {
-    audioCtx.resume().catch(() => {});
-  }
+  if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
   return audioCtx;
 }
 
@@ -464,11 +526,8 @@ function playChime() {
   if (!settings.sound) return;
   const ctx = ensureAudio();
   if (!ctx) return;
-
   const now = ctx.currentTime;
-  const notes = [523.25, 659.25, 783.99];
-
-  notes.forEach((freq, i) => {
+  [523.25, 659.25, 783.99].forEach((freq, i) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "sine";
@@ -484,17 +543,11 @@ function playChime() {
 }
 
 function notify(title, body) {
-  if (!settings.notifications) return;
-  if (!("Notification" in window)) return;
-  if (Notification.permission !== "granted") return;
+  if (!settings.notifications || !("Notification" in window) || Notification.permission !== "granted") return;
   try {
-    new Notification(title, {
-      body,
-      icon: "icons/icon-192.png",
-      silent: true,
-    });
+    new Notification(title, { body, icon: "icons/icon-192.png", silent: true });
   } catch {
-    // Ignore environments that block Notification construction.
+    /* ignore */
   }
 }
 
@@ -508,17 +561,14 @@ function advanceFromFocus() {
 }
 
 function nextPhase() {
-  if (phase === "focus") return advanceFromFocus();
-  return "focus";
+  return phase === "focus" ? advanceFromFocus() : "focus";
 }
 
 function enterPhase(next, { auto = false } = {}) {
   phase = next;
   resetPhaseTiming();
   render(true);
-  if (auto && settings.autoStart) {
-    start();
-  }
+  if (auto && settings.autoStart) start();
 }
 
 async function completePhase() {
@@ -526,12 +576,9 @@ async function completePhase() {
   remainingMs = 0;
   render(true);
   playChime();
-
   const finished = PHASES[phase].label;
   await logPhase("concluida");
-  if (phase === "focus") {
-    els.taskLabel.value = "";
-  }
+  if (phase === "focus") els.taskLabel.value = "";
   const upcoming = nextPhase();
   notify(`${finished} concluído`, `Próximo: ${PHASES[upcoming].label}`);
   enterPhase(upcoming, { auto: true });
@@ -540,12 +587,7 @@ async function completePhase() {
 async function skip() {
   pause();
   await logPhase("pulada");
-  if (phase === "focus") {
-    // Skipping a focus still advances the cycle position, without counting as completed stats
-    // (stats come only from concluida via the log).
-  }
-  const upcoming = nextPhase();
-  enterPhase(upcoming, { auto: settings.autoStart });
+  enterPhase(nextPhase(), { auto: settings.autoStart });
 }
 
 function fillSettingsForm() {
@@ -559,55 +601,73 @@ function fillSettingsForm() {
 }
 
 function anyPanelOpen() {
-  return !els.settingsPanel.hidden || !els.historyPanel.hidden || !els.importModal.hidden;
+  return (
+    !els.settingsPanel.hidden ||
+    !els.historyPanel.hidden ||
+    !els.importModal.hidden ||
+    !els.accountPanel.hidden ||
+    !els.notesPanel.hidden
+  );
 }
 
 function closeAllPanels() {
   els.settingsPanel.hidden = true;
   els.historyPanel.hidden = true;
   els.importModal.hidden = true;
+  els.accountPanel.hidden = true;
+  els.notesPanel.hidden = true;
   els.panelOverlay.hidden = true;
   els.settingsOpen.setAttribute("aria-expanded", "false");
   els.historyOpen.setAttribute("aria-expanded", "false");
+  els.accountOpen.setAttribute("aria-expanded", "false");
+  els.notesOpen.setAttribute("aria-expanded", "false");
   resetImportUi();
 }
 
-function openSettings() {
+function openPanel(panel, openBtn, closeBtn) {
   closeAllPanels();
-  fillSettingsForm();
-  els.settingsPanel.hidden = false;
+  panel.hidden = false;
   els.panelOverlay.hidden = false;
-  els.settingsOpen.setAttribute("aria-expanded", "true");
-  els.settingsClose.focus();
+  openBtn.setAttribute("aria-expanded", "true");
+  closeBtn.focus();
+}
+
+function closePanel(panel, openBtn) {
+  panel.hidden = true;
+  openBtn.setAttribute("aria-expanded", "false");
+  if (
+    els.settingsPanel.hidden &&
+    els.historyPanel.hidden &&
+    els.importModal.hidden &&
+    els.accountPanel.hidden &&
+    els.notesPanel.hidden
+  ) {
+    els.panelOverlay.hidden = true;
+  }
+  openBtn.focus();
+}
+
+function openSettings() {
+  fillSettingsForm();
+  openPanel(els.settingsPanel, els.settingsOpen, els.settingsClose);
 }
 
 function closeSettings() {
-  els.settingsPanel.hidden = true;
-  if (els.historyPanel.hidden && els.importModal.hidden) {
-    els.panelOverlay.hidden = true;
-  }
-  els.settingsOpen.setAttribute("aria-expanded", "false");
-  els.settingsOpen.focus();
+  closePanel(els.settingsPanel, els.settingsOpen);
 }
 
 async function openHistory() {
-  closeAllPanels();
-  sessionsCache = await getAllSessions();
-  syncStatsFromLog();
+  await refreshCaches();
   renderHistory();
-  els.historyPanel.hidden = false;
-  els.panelOverlay.hidden = false;
-  els.historyOpen.setAttribute("aria-expanded", "true");
-  els.historyClose.focus();
+  openPanel(els.historyPanel, els.historyOpen, els.historyClose);
 }
 
 function closeHistory() {
-  els.historyPanel.hidden = true;
-  if (els.settingsPanel.hidden && els.importModal.hidden) {
-    els.panelOverlay.hidden = true;
-  }
-  els.historyOpen.setAttribute("aria-expanded", "false");
-  els.historyOpen.focus();
+  closePanel(els.historyPanel, els.historyOpen);
+}
+
+function notesForSession(sessionId) {
+  return notesCache.filter((n) => n.sessionId === sessionId);
 }
 
 function renderHistory() {
@@ -615,7 +675,6 @@ function renderHistory() {
   const weekStart = startOfWeekKey();
   const todayTotals = focusTotalsForRange(sessionsCache, { fromKey: today, toKey: today });
   const weekTotals = focusTotalsForRange(sessionsCache, { fromKey: weekStart, toKey: today });
-
   els.historyTodayTotal.textContent = `${todayTotals.count} focos · ${todayTotals.minutes} min`;
   els.historyWeekTotal.textContent = `${weekTotals.count} focos · ${weekTotals.minutes} min`;
 
@@ -624,7 +683,6 @@ function renderHistory() {
     return;
   }
 
-  /** @type {Map<string, import('./db.js').SessionRecord[]>} */
   const groups = new Map();
   for (const session of sessionsCache) {
     const key = todayKey(new Date(session.end));
@@ -647,8 +705,15 @@ function renderHistory() {
             .map((item) => {
               const mins = Math.round(item.actualDurationMs / 60000);
               const planned = Math.round(item.plannedDurationMs / 60000);
-              const label = item.label
-                ? `<span class="entry-label">${escapeHtml(item.label)}</span>`
+              const label = item.label ? `<span class="entry-label">${escapeHtml(item.label)}</span>` : "";
+              const linked = notesForSession(item.id);
+              const notesHtml = linked.length
+                ? `<ul class="entry-notes">${linked
+                    .map(
+                      (n) =>
+                        `<li><button type="button" class="linkish" data-open-note="${n.id}">${escapeHtml(n.title || "Sem título")}</button></li>`
+                    )
+                    .join("")}</ul>`
                 : "";
               return `
                 <li class="history-entry" data-status="${item.status}">
@@ -657,29 +722,23 @@ function renderHistory() {
                     <span class="entry-status">${STATUS_LABEL[item.status] || item.status}</span>
                     ${label}
                     <span class="entry-meta">${formatClock(item.start)}–${formatClock(item.end)} · ${mins} min (planejado ${planned})</span>
+                    ${notesHtml}
                   </div>
-                  <button type="button" class="btn btn-ghost btn-compact" data-delete-id="${item.id}" aria-label="Excluir registro">Excluir</button>
+                  <div class="entry-actions">
+                    <button type="button" class="btn btn-ghost btn-compact" data-note-session="${item.id}">Nota</button>
+                    <button type="button" class="btn btn-ghost btn-compact" data-delete-id="${item.id}" aria-label="Excluir registro">Excluir</button>
+                  </div>
                 </li>`;
             })
             .join("")}
         </ul>
       </section>`);
   }
-
   els.historyList.innerHTML = parts.join("");
-}
-
-function escapeHtml(text) {
-  return String(text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 async function onSettingsSubmit(event) {
   event.preventDefault();
-
   const next = {
     focus: clampInt(els.settingFocus.value, 1, 120, settings.focus),
     shortBreak: clampInt(els.settingShort.value, 1, 60, settings.shortBreak),
@@ -689,7 +748,6 @@ async function onSettingsSubmit(event) {
     sound: els.settingSound.checked,
     notifications: els.settingNotify.checked,
   };
-
   if (next.notifications && "Notification" in window) {
     if (Notification.permission === "default") {
       const permission = await Notification.requestPermission();
@@ -702,35 +760,36 @@ async function onSettingsSubmit(event) {
       els.settingNotify.checked = false;
     }
   }
-
   settings = next;
   saveSettings();
   closeSettings();
   await resetPhase();
+  scheduleSync();
 }
 
-function stampFilename(ext) {
+function stampFilename(prefix, ext) {
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-  return `pomodoro-historico-${stamp}.${ext}`;
+  return `${prefix}-${stamp}.${ext}`;
 }
 
 async function exportJson() {
-  sessionsCache = await getAllSessions();
-  const includeSettings = els.exportIncludeSettings.checked;
+  await refreshCaches();
   const payload = buildExportPayload(sessionsCache, {
-    includeSettings,
+    includeSettings: els.exportIncludeSettings.checked,
     settings,
+    notes: notesCache,
   });
-  downloadBlob(
-    JSON.stringify(payload, null, 2),
-    stampFilename("json"),
-    "application/json;charset=utf-8"
-  );
+  downloadBlob(JSON.stringify(payload, null, 2), stampFilename("pomodoro-backup", "json"), "application/json;charset=utf-8");
 }
 
 async function exportCsv() {
-  sessionsCache = await getAllSessions();
-  downloadBlob(sessionsToCsv(sessionsCache), stampFilename("csv"), "text/csv;charset=utf-8");
+  await refreshCaches();
+  downloadBlob(sessionsToCsv(sessionsCache), stampFilename("pomodoro-sessoes", "csv"), "text/csv;charset=utf-8");
+}
+
+async function exportNotesCsv() {
+  await refreshCaches();
+  downloadBlob(notesToCsv(notesCache), stampFilename("pomodoro-notas", "csv"), "text/csv;charset=utf-8");
 }
 
 function resetImportUi() {
@@ -754,10 +813,8 @@ function openImportModal() {
 function closeImportModal() {
   els.importModal.hidden = true;
   resetImportUi();
-  if (els.historyPanel.hidden && els.settingsPanel.hidden) {
+  if (els.historyPanel.hidden && els.settingsPanel.hidden && els.accountPanel.hidden && els.notesPanel.hidden) {
     els.panelOverlay.hidden = true;
-  } else if (!els.historyPanel.hidden) {
-    els.historyClose.focus();
   }
 }
 
@@ -765,22 +822,22 @@ async function onImportFileChange() {
   els.importError.hidden = true;
   els.importPreview.hidden = true;
   pendingImport = null;
-
   const file = els.importFile.files && els.importFile.files[0];
   if (!file) return;
-
   try {
-    const text = await file.text();
-    const parsed = parseImportText(text);
-    pendingImport = { sessions: parsed.sessions, settings: parsed.settings };
-    const withSettings = parsed.settings ? " · inclui configurações" : "";
-    els.importPreviewText.textContent = `${parsed.sessions.length} sessão(ões) pronta(s) para importar (${parsed.source.toUpperCase()})${withSettings}.`;
+    const parsed = parseImportText(await file.text());
+    pendingImport = {
+      sessions: parsed.sessions,
+      notes: parsed.notes,
+      settings: parsed.settings,
+      source: parsed.source,
+    };
+    els.importPreviewText.textContent = `${parsed.sessions.length} sessão(ões) e ${parsed.notes.length} nota(s) (${parsed.source}).`;
     els.importApplySettings.disabled = !parsed.settings;
     els.importApplySettings.checked = Boolean(parsed.settings);
     els.importPreview.hidden = false;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Não foi possível ler o arquivo.";
-    els.importError.textContent = msg;
+    els.importError.textContent = err instanceof Error ? err.message : "Não foi possível ler o arquivo.";
     els.importError.hidden = false;
   }
 }
@@ -802,70 +859,327 @@ function applyImportedSettings(raw) {
 
 async function importMerge() {
   if (!pendingImport) return;
-  await putSessions(pendingImport.sessions);
-  if (els.importApplySettings.checked && pendingImport.settings) {
-    applyImportedSettings(pendingImport.settings);
-  }
-  sessionsCache = await getAllSessions();
-  syncStatsFromLog();
-  updateStatsView();
+  if (pendingImport.sessions.length) await putSessions(pendingImport.sessions);
+  if (pendingImport.notes.length) await putNotes(pendingImport.notes);
+  if (els.importApplySettings.checked && pendingImport.settings) applyImportedSettings(pendingImport.settings);
+  await refreshCaches();
   renderHistory();
+  if (!els.notesPanel.hidden) renderNotesList();
   closeImportModal();
+  scheduleSync();
 }
 
 async function importReplace() {
   if (!pendingImport) return;
   const ok = window.confirm(
-    `Substituir todo o histórico por ${pendingImport.sessions.length} sessão(ões) do arquivo? Esta ação não pode ser desfeita.`
+    `Substituir dados locais por ${pendingImport.sessions.length} sessão(ões) e ${pendingImport.notes.length} nota(s)?`
   );
   if (!ok) return;
-  await replaceSessions(pendingImport.sessions);
-  localStorage.setItem(
-    STORAGE_LEGACY_STATS,
-    JSON.stringify({ date: todayKey(), sessions: 0, focusMinutes: 0 })
-  );
-  if (els.importApplySettings.checked && pendingImport.settings) {
-    applyImportedSettings(pendingImport.settings);
+  if (pendingImport.source === "notes-csv" || (pendingImport.sessions.length === 0 && pendingImport.notes.length > 0)) {
+    await replaceNotes(pendingImport.notes);
+  } else if (pendingImport.notes.length === 0 && pendingImport.sessions.length > 0 && pendingImport.source === "csv") {
+    await replaceSessions(pendingImport.sessions);
+  } else {
+    await replaceSessions(pendingImport.sessions);
+    await replaceNotes(pendingImport.notes);
   }
-  sessionsCache = await getAllSessions();
-  syncStatsFromLog();
-  updateStatsView();
+  localStorage.setItem(STORAGE_LEGACY_STATS, JSON.stringify({ date: todayKey(), sessions: 0, focusMinutes: 0 }));
+  if (els.importApplySettings.checked && pendingImport.settings) applyImportedSettings(pendingImport.settings);
+  await refreshCaches();
   renderHistory();
+  if (!els.notesPanel.hidden) renderNotesList();
   closeImportModal();
+  scheduleSync();
 }
 
 async function onHistoryListClick(event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
-  const id = target.getAttribute("data-delete-id");
-  if (!id) return;
-  const ok = window.confirm("Excluir este registro do histórico?");
-  if (!ok) return;
-  await deleteSession(id);
-  sessionsCache = await getAllSessions();
-  syncStatsFromLog();
-  updateStatsView();
-  renderHistory();
+  const deleteId = target.getAttribute("data-delete-id");
+  if (deleteId) {
+    if (!window.confirm("Excluir este registro do histórico?")) return;
+    await deleteSession(deleteId);
+    await refreshCaches();
+    renderHistory();
+    scheduleSync();
+    return;
+  }
+  const noteSession = target.getAttribute("data-note-session");
+  if (noteSession) {
+    closeHistory();
+    await openNotes();
+    startNoteEditor({ sessionId: noteSession });
+    return;
+  }
+  const openNote = target.getAttribute("data-open-note");
+  if (openNote) {
+    closeHistory();
+    await openNotes();
+    const note = notesCache.find((n) => n.id === openNote);
+    if (note) startNoteEditor(note);
+  }
 }
 
 async function clearAllHistory() {
-  if (!sessionsCache.length) return;
-  const ok = window.confirm(
-    "Apagar todo o histórico de sessões? Os totais diários serão recalculados. Esta ação não pode ser desfeita."
-  );
-  if (!ok) return;
+  if (!sessionsCache.length && !notesCache.length) return;
+  if (!window.confirm("Apagar todo o histórico e notas? Esta ação marca os itens como excluídos.")) return;
   await clearSessions();
-  sessionsCache = [];
-  localStorage.removeItem(STORAGE_LEGACY_STATS);
-  localStorage.setItem(
-    STORAGE_LEGACY_STATS,
-    JSON.stringify({ date: todayKey(), sessions: 0, focusMinutes: 0 })
-  );
-  stats = { date: todayKey(), sessions: 0, focusMinutes: 0 };
-  saveStats();
-  updateStatsView();
+  await clearNotes();
+  localStorage.setItem(STORAGE_LEGACY_STATS, JSON.stringify({ date: todayKey(), sessions: 0, focusMinutes: 0 }));
+  await refreshCaches();
   renderHistory();
+  scheduleSync();
 }
+
+/* -------------------- Auth / sync -------------------- */
+
+function setAuthMessage(errorText, successText) {
+  els.authError.hidden = !errorText;
+  els.authError.textContent = errorText || "";
+  els.authSuccess.hidden = !successText;
+  els.authSuccess.textContent = successText || "";
+}
+
+function renderAccount() {
+  const flags = oauthFlags();
+  els.oauthGithub.hidden = !flags.github;
+  els.oauthGithub.disabled = !flags.github;
+  els.oauthGoogle.hidden = !flags.google;
+  els.oauthGoogle.disabled = !flags.google;
+
+  if (!currentUser) {
+    els.accountSignedOut.hidden = false;
+    els.accountSignedIn.hidden = true;
+    els.syncStatus.textContent = "";
+    return;
+  }
+
+  const display = userDisplay(currentUser);
+  els.accountSignedOut.hidden = true;
+  els.accountSignedIn.hidden = false;
+  els.accountEmail.textContent = display.email || "Conta conectada";
+  els.accountName.textContent = display.name || "Usuário";
+  if (display.avatar) {
+    els.accountAvatar.src = display.avatar;
+    els.accountAvatar.hidden = false;
+  } else {
+    els.accountAvatar.hidden = true;
+  }
+  const sync = loadSyncState();
+  els.accountSyncMeta.textContent = sync.lastSyncAt
+    ? `Última sync: ${new Date(sync.lastSyncAt).toLocaleString("pt-BR")}${sync.lastError ? ` · erro: ${sync.lastError}` : ""}`
+    : "Ainda não sincronizado.";
+  els.syncStatus.textContent = syncing ? "Sincronizando…" : sync.lastError ? "Sync com erro (toque em Conta)" : "Conta conectada";
+}
+
+async function openAccount() {
+  renderAccount();
+  openPanel(els.accountPanel, els.accountOpen, els.accountClose);
+}
+
+function closeAccount() {
+  closePanel(els.accountPanel, els.accountOpen);
+}
+
+async function handleAuthUser(user, { offerUpload = false } = {}) {
+  currentUser = user;
+  renderAccount();
+  if (!user) return;
+  if (offerUpload && !wasUploadOffered()) {
+    const localCount = sessionsCache.length + notesCache.length;
+    if (localCount > 0) {
+      const ok = window.confirm(
+        `Encontramos ${sessionsCache.length} sessão(ões) e ${notesCache.length} nota(s) neste dispositivo. Enviar para a nuvem agora?`
+      );
+      markUploadOffered();
+      if (ok) {
+        await uploadAllLocal({ settings: { ...settings, _updatedAt: settingsUpdatedAt } });
+      }
+    } else {
+      markUploadOffered();
+    }
+  }
+  await doSync();
+}
+
+async function doSync() {
+  if (!currentUser || syncing) return;
+  syncing = true;
+  renderAccount();
+  const result = await runSync({
+    settings: { ...settings, _updatedAt: settingsUpdatedAt },
+    onSettingsFromRemote: (remoteSettings) => {
+      settings = { ...DEFAULT_SETTINGS, ...remoteSettings };
+      saveSettings();
+      resetPhaseTiming();
+      render(true);
+    },
+  });
+  syncing = false;
+  await refreshCaches();
+  if (!els.historyPanel.hidden) renderHistory();
+  if (!els.notesPanel.hidden) renderNotesList();
+  renderAccount();
+  if (!result.ok && result.code !== "SIGNED_OUT") {
+    els.syncStatus.textContent = `Falha na sync: ${result.error}`;
+  }
+  return result;
+}
+
+function scheduleSync() {
+  if (!currentUser) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    doSync();
+  }, 1200);
+}
+
+/* -------------------- Notes -------------------- */
+
+async function openNotes() {
+  await refreshCaches();
+  hideNoteEditor();
+  renderNotesList();
+  openPanel(els.notesPanel, els.notesOpen, els.notesClose);
+}
+
+function closeNotes() {
+  hideNoteEditor();
+  closePanel(els.notesPanel, els.notesOpen);
+}
+
+function hideNoteEditor() {
+  els.noteEditor.hidden = true;
+  noteDraft = { id: null, links: [] };
+  els.noteDelete.hidden = true;
+}
+
+function fillNoteSessionOptions(selectedId = "") {
+  const options = [`<option value="">Nenhuma</option>`];
+  for (const s of sessionsCache.slice(0, 80)) {
+    const label = `${TYPE_LABEL[s.type]} · ${formatClock(s.start)} · ${s.label || STATUS_LABEL[s.status]}`;
+    options.push(
+      `<option value="${s.id}" ${s.id === selectedId ? "selected" : ""}>${escapeHtml(label)}</option>`
+    );
+  }
+  if (lastLoggedSessionId && !sessionsCache.some((s) => s.id === lastLoggedSessionId)) {
+    options.push(`<option value="${lastLoggedSessionId}">Sessão atual</option>`);
+  }
+  els.noteSession.innerHTML = options.join("");
+}
+
+function renderNoteLinksEditor() {
+  if (!noteDraft.links.length) {
+    els.noteLinksList.innerHTML = `<p class="history-hint">Nenhum link adicionado.</p>`;
+    return;
+  }
+  els.noteLinksList.innerHTML = noteDraft.links
+    .map(
+      (link, index) => `
+      <div class="note-link-row">
+        <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title)}</a>
+        <button type="button" class="btn btn-ghost btn-compact" data-remove-link="${index}">Remover</button>
+      </div>`
+    )
+    .join("");
+}
+
+function updateNotePreview() {
+  els.notePreviewBody.innerHTML = renderMarkdown(els.noteBody.value || "");
+}
+
+function startNoteEditor(note = {}) {
+  noteDraft = {
+    id: note.id || null,
+    links: normalizeLinks(note.links || []),
+  };
+  els.noteEditor.hidden = false;
+  els.noteTitle.value = note.title || "";
+  els.noteBody.value = note.body || "";
+  els.notePinned.checked = Boolean(note.pinned);
+  fillNoteSessionOptions(note.sessionId || lastLoggedSessionId || "");
+  if (note.sessionId) els.noteSession.value = note.sessionId;
+  else if (!note.id && lastLoggedSessionId) els.noteSession.value = lastLoggedSessionId;
+  els.noteDelete.hidden = !note.id;
+  renderNoteLinksEditor();
+  updateNotePreview();
+  els.noteTitle.focus();
+}
+
+function renderNotesList() {
+  const q = els.notesSearch.value.trim().toLowerCase();
+  let rows = notesCache;
+  if (q) {
+    rows = rows.filter(
+      (n) =>
+        n.title.toLowerCase().includes(q) ||
+        n.body.toLowerCase().includes(q) ||
+        n.links.some((l) => l.title.toLowerCase().includes(q) || l.url.toLowerCase().includes(q))
+    );
+  }
+  if (!rows.length) {
+    els.notesList.innerHTML = `<p class="history-empty">${q ? "Nenhuma nota encontrada." : "Nenhuma nota ainda."}</p>`;
+    return;
+  }
+  els.notesList.innerHTML = rows
+    .map((n) => {
+      const snippet = (n.body || "").slice(0, 140);
+      const pin = n.pinned ? `<span class="entry-status" data-status="concluida">Fixada</span>` : "";
+      const session = n.sessionId
+        ? `<span class="entry-meta">Sessão ${escapeHtml(n.sessionId.slice(0, 8))}…</span>`
+        : "";
+      return `
+        <article class="note-card">
+          <header>
+            <h3>${escapeHtml(n.title || "Sem título")}</h3>
+            ${pin}
+          </header>
+          <div class="markdown-body note-snippet">${renderMarkdown(snippet)}</div>
+          ${session}
+          <div class="import-actions">
+            <button type="button" class="btn btn-secondary btn-compact" data-edit-note="${n.id}">Editar</button>
+          </div>
+        </article>`;
+    })
+    .join("");
+}
+
+async function saveNote(event) {
+  event.preventDefault();
+  const title = els.noteTitle.value.trim();
+  if (!title) return;
+  const now = nowIso();
+  const record = {
+    id: noteDraft.id || createId(),
+    sessionId: els.noteSession.value || null,
+    title,
+    body: els.noteBody.value,
+    links: normalizeLinks(noteDraft.links),
+    pinned: els.notePinned.checked,
+    createdAt: noteDraft.id
+      ? notesCache.find((n) => n.id === noteDraft.id)?.createdAt || now
+      : now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await putNote(record);
+  await refreshCaches();
+  hideNoteEditor();
+  renderNotesList();
+  scheduleSync();
+}
+
+async function deleteCurrentNote() {
+  if (!noteDraft.id) return;
+  if (!window.confirm("Excluir esta nota?")) return;
+  await deleteNote(noteDraft.id);
+  await refreshCaches();
+  hideNoteEditor();
+  renderNotesList();
+  scheduleSync();
+}
+
+/* -------------------- misc -------------------- */
 
 function isTypingTarget(el) {
   if (!el) return false;
@@ -875,7 +1189,6 @@ function isTypingTarget(el) {
 
 function onKeydown(event) {
   if (isTypingTarget(event.target)) return;
-
   if (event.key === "Escape") {
     if (!els.importModal.hidden) {
       event.preventDefault();
@@ -887,15 +1200,23 @@ function onKeydown(event) {
       closeSettings();
       return;
     }
+    if (!els.accountPanel.hidden) {
+      event.preventDefault();
+      closeAccount();
+      return;
+    }
+    if (!els.notesPanel.hidden) {
+      event.preventDefault();
+      closeNotes();
+      return;
+    }
     if (!els.historyPanel.hidden) {
       event.preventDefault();
       closeHistory();
       return;
     }
   }
-
   if (anyPanelOpen()) return;
-
   if (event.code === "Space" || event.key === " ") {
     event.preventDefault();
     ensureAudio();
@@ -909,33 +1230,20 @@ function onKeydown(event) {
   }
 }
 
-function onVisibilityChange() {
-  if (document.visibilityState === "visible" && running) {
-    remainingMs = getRemainingMs();
-    if (remainingMs <= 0) completePhase();
-    else render();
-  }
-}
-
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {
-      // Offline caching is best-effort.
-    });
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
 }
 
+/* events */
 els.btnToggle.addEventListener("click", () => {
   ensureAudio();
   toggle();
 });
-els.btnReset.addEventListener("click", () => {
-  resetPhase();
-});
-els.btnSkip.addEventListener("click", () => {
-  skip();
-});
+els.btnReset.addEventListener("click", () => resetPhase());
+els.btnSkip.addEventListener("click", () => skip());
 els.themeToggle.addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
   localStorage.setItem(STORAGE_THEME, theme);
@@ -943,41 +1251,119 @@ els.themeToggle.addEventListener("click", () => {
 });
 els.settingsOpen.addEventListener("click", openSettings);
 els.settingsClose.addEventListener("click", closeSettings);
-els.historyOpen.addEventListener("click", () => {
-  openHistory();
-});
+els.historyOpen.addEventListener("click", () => openHistory());
 els.historyClose.addEventListener("click", closeHistory);
+els.accountOpen.addEventListener("click", () => openAccount());
+els.accountClose.addEventListener("click", closeAccount);
+els.notesOpen.addEventListener("click", () => openNotes());
+els.notesClose.addEventListener("click", closeNotes);
 els.panelOverlay.addEventListener("click", () => {
   if (!els.importModal.hidden) closeImportModal();
   else if (!els.settingsPanel.hidden) closeSettings();
+  else if (!els.accountPanel.hidden) closeAccount();
+  else if (!els.notesPanel.hidden) closeNotes();
   else if (!els.historyPanel.hidden) closeHistory();
 });
 els.settingsForm.addEventListener("submit", onSettingsSubmit);
-els.exportJson.addEventListener("click", () => {
-  exportJson();
-});
-els.exportCsv.addEventListener("click", () => {
-  exportCsv();
-});
+els.exportJson.addEventListener("click", () => exportJson());
+els.exportCsv.addEventListener("click", () => exportCsv());
+els.exportNotesCsv.addEventListener("click", () => exportNotesCsv());
 els.importOpen.addEventListener("click", openImportModal);
 els.importClose.addEventListener("click", closeImportModal);
-els.importFile.addEventListener("change", () => {
-  onImportFileChange();
+els.importFile.addEventListener("change", () => onImportFileChange());
+els.importMerge.addEventListener("click", () => importMerge());
+els.importReplace.addEventListener("click", () => importReplace());
+els.historyClear.addEventListener("click", () => clearAllHistory());
+els.historyList.addEventListener("click", (event) => onHistoryListClick(event));
+
+els.magicForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setAuthMessage("", "");
+  try {
+    await signInWithMagicLink(els.magicEmail.value);
+    setAuthMessage("", "Link enviado. Confira seu e-mail para entrar.");
+  } catch (err) {
+    setAuthMessage(err instanceof Error ? err.message : "Falha ao enviar o link.", "");
+  }
 });
-els.importMerge.addEventListener("click", () => {
-  importMerge();
+els.oauthGithub.addEventListener("click", async () => {
+  try {
+    await signInWithOAuth("github");
+  } catch (err) {
+    setAuthMessage(err instanceof Error ? err.message : "Falha no GitHub.", "");
+  }
 });
-els.importReplace.addEventListener("click", () => {
-  importReplace();
+els.oauthGoogle.addEventListener("click", async () => {
+  try {
+    await signInWithOAuth("google");
+  } catch (err) {
+    setAuthMessage(err instanceof Error ? err.message : "Falha no Google.", "");
+  }
 });
-els.historyClear.addEventListener("click", () => {
-  clearAllHistory();
+els.btnSignOut.addEventListener("click", async () => {
+  await signOut();
+  currentUser = null;
+  renderAccount();
 });
-els.historyList.addEventListener("click", (event) => {
-  onHistoryListClick(event);
+els.btnSyncNow.addEventListener("click", () => doSync());
+els.btnUploadLocal.addEventListener("click", async () => {
+  try {
+    const result = await uploadAllLocal({ settings: { ...settings, _updatedAt: settingsUpdatedAt } });
+    els.accountSyncMeta.textContent = `Enviado: ${result.sessions} sessões, ${result.notes} notas.`;
+  } catch (err) {
+    els.accountSyncMeta.textContent = err instanceof Error ? err.message : "Falha no envio.";
+  }
 });
+
+els.noteNew.addEventListener("click", () => startNoteEditor({ sessionId: lastLoggedSessionId }));
+els.noteCancel.addEventListener("click", hideNoteEditor);
+els.noteEditor.addEventListener("submit", (event) => saveNote(event));
+els.noteDelete.addEventListener("click", () => deleteCurrentNote());
+els.noteBody.addEventListener("input", updateNotePreview);
+els.notesSearch.addEventListener("input", renderNotesList);
+els.notesList.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const id = target.getAttribute("data-edit-note");
+  if (!id) return;
+  const note = notesCache.find((n) => n.id === id);
+  if (note) startNoteEditor(note);
+});
+els.noteLinkAdd.addEventListener("click", () => {
+  els.noteLinkError.hidden = true;
+  const title = els.noteLinkTitle.value.trim();
+  const url = els.noteLinkUrl.value.trim();
+  if (!title || !isSafeHttpUrl(url)) {
+    els.noteLinkError.textContent = "Informe um título e uma URL http(s) válida.";
+    els.noteLinkError.hidden = false;
+    return;
+  }
+  noteDraft.links = normalizeLinks([...noteDraft.links, { title, url }]);
+  els.noteLinkTitle.value = "";
+  els.noteLinkUrl.value = "";
+  renderNoteLinksEditor();
+});
+els.noteLinksList.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const idx = target.getAttribute("data-remove-link");
+  if (idx == null) return;
+  noteDraft.links.splice(Number(idx), 1);
+  renderNoteLinksEditor();
+});
+
 document.addEventListener("keydown", onKeydown);
-document.addEventListener("visibilitychange", onVisibilityChange);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && running) {
+    remainingMs = getRemainingMs();
+    if (remainingMs <= 0) completePhase();
+    else render();
+  }
+  if (document.visibilityState === "visible" && currentUser) scheduleSync();
+});
+window.addEventListener("online", () => {
+  if (currentUser) scheduleSync();
+});
 
 ensureLegacyStatsCaptured();
 applyTheme();
@@ -985,13 +1371,28 @@ els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
 resetPhaseTiming();
 render(true);
 registerServiceWorker();
+renderAccount();
 
-getAllSessions()
-  .then((rows) => {
-    sessionsCache = rows;
-    syncStatsFromLog();
-    updateStatsView();
-  })
+refreshCaches().catch(() => {});
+
+onAuthChange(async (_event, session) => {
+  await handleAuthUser(session?.user ?? null, { offerUpload: Boolean(session?.user) });
+});
+
+getUser()
+  .then((user) => handleAuthUser(user, { offerUpload: Boolean(user) }))
   .catch(() => {
-    // IndexedDB may be unavailable in private mode; app still works without history persistence.
+    currentUser = null;
+    renderAccount();
   });
+
+// Expose a tiny test hook for unit-style checks in Playwright.
+window.__pomodoroTest = {
+  pickNewer: (a, b) => (String(b.updatedAt) >= String(a.updatedAt) ? b : a),
+  renderMarkdown,
+  normalizeLinks,
+  parseImportText,
+  sessionToRemote,
+  noteToRemote,
+  probeRlsWhenSignedOut,
+};

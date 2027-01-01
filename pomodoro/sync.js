@@ -1,0 +1,288 @@
+import { getSupabase, getSession } from "./auth.js";
+import {
+  getAllNotes,
+  getAllSessions,
+  pickNewer,
+  putNote,
+  putSession,
+} from "./db.js";
+
+const STORAGE_SYNC = "pomodoro.sync.v1";
+const STORAGE_UPLOAD_OFFERED = "pomodoro.sync.uploadOffered.v1";
+
+/**
+ * @typedef {{
+ *   lastSyncAt: string | null,
+ *   lastError: string | null,
+ * }} SyncState
+ */
+
+export function loadSyncState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_SYNC);
+    if (!raw) return { lastSyncAt: null, lastError: null };
+    const parsed = JSON.parse(raw);
+    return {
+      lastSyncAt: parsed.lastSyncAt || null,
+      lastError: parsed.lastError || null,
+    };
+  } catch {
+    return { lastSyncAt: null, lastError: null };
+  }
+}
+
+function saveSyncState(state) {
+  localStorage.setItem(STORAGE_SYNC, JSON.stringify(state));
+}
+
+export function wasUploadOffered() {
+  return localStorage.getItem(STORAGE_UPLOAD_OFFERED) === "1";
+}
+
+export function markUploadOffered() {
+  localStorage.setItem(STORAGE_UPLOAD_OFFERED, "1");
+}
+
+export function sessionToRemote(local) {
+  return {
+    id: local.id,
+    type: local.type,
+    label: local.label,
+    status: local.status,
+    started_at: local.start,
+    ended_at: local.end,
+    planned_seconds: Math.round(Number(local.plannedDurationMs || 0) / 1000),
+    actual_seconds: Math.round(Number(local.actualDurationMs || 0) / 1000),
+    updated_at: local.updatedAt,
+    deleted_at: local.deletedAt,
+  };
+}
+
+export function sessionFromRemote(remote) {
+  return {
+    id: remote.id,
+    type: remote.type,
+    label: remote.label ?? null,
+    status: remote.status,
+    start: remote.started_at,
+    end: remote.ended_at,
+    plannedDurationMs: Math.round(Number(remote.planned_seconds || 0) * 1000),
+    actualDurationMs: Math.round(Number(remote.actual_seconds || 0) * 1000),
+    updatedAt: remote.updated_at || remote.ended_at || remote.started_at,
+    deletedAt: remote.deleted_at ?? null,
+  };
+}
+
+export function noteToRemote(local) {
+  return {
+    id: local.id,
+    session_id: local.sessionId,
+    title: local.title,
+    body: local.body,
+    links: local.links || [],
+    pinned: Boolean(local.pinned),
+    created_at: local.createdAt,
+    updated_at: local.updatedAt,
+    deleted_at: local.deletedAt,
+  };
+}
+
+export function noteFromRemote(remote) {
+  return {
+    id: remote.id,
+    sessionId: remote.session_id ?? null,
+    title: remote.title || "",
+    body: remote.body || "",
+    links: Array.isArray(remote.links) ? remote.links : [],
+    pinned: Boolean(remote.pinned),
+    createdAt: remote.created_at || remote.updated_at,
+    updatedAt: remote.updated_at || remote.created_at,
+    deletedAt: remote.deleted_at ?? null,
+  };
+}
+
+async function requireAuthedClient() {
+  const session = await getSession();
+  if (!session) {
+    const err = new Error("Faça login para sincronizar.");
+    err.code = "SIGNED_OUT";
+    throw err;
+  }
+  return { supabase: getSupabase(), session };
+}
+
+/**
+ * Merge remote rows into local store using updatedAt LWW.
+ * @template T
+ * @param {T[]} localRows
+ * @param {T[]} remoteRows
+ * @param {(row: T) => string} getId
+ * @param {(row: T) => Promise<void>} upsert
+ */
+export async function mergeRemoteIntoLocal(localRows, remoteRows, getId, upsert) {
+  const map = new Map(localRows.map((row) => [getId(row), row]));
+  let applied = 0;
+  for (const remote of remoteRows) {
+    const id = getId(remote);
+    const local = map.get(id);
+    const winner = pickNewer(local, remote);
+    if (winner === remote) {
+      await upsert(remote);
+      applied += 1;
+      map.set(id, remote);
+    }
+  }
+  return { applied, map };
+}
+
+export async function pullSessionsSince(sinceIso) {
+  const { supabase } = await requireAuthedClient();
+  let query = supabase.from("sessions").select("*").order("updated_at", { ascending: true });
+  if (sinceIso) query = query.gt("updated_at", sinceIso);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map(sessionFromRemote);
+}
+
+export async function pullNotesSince(sinceIso) {
+  const { supabase } = await requireAuthedClient();
+  let query = supabase.from("notes").select("*").order("updated_at", { ascending: true });
+  if (sinceIso) query = query.gt("updated_at", sinceIso);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map(noteFromRemote);
+}
+
+export async function pullUserSettings() {
+  const { supabase, session } = await requireAuthedClient();
+  const { data, error } = await supabase
+    .from("user_settings")
+    .select("settings, updated_at")
+    .eq("user_id", session.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function pushSessions(locals) {
+  if (!locals.length) return { upserted: 0 };
+  const { supabase } = await requireAuthedClient();
+  const payload = locals.map(sessionToRemote);
+  const { error } = await supabase.from("sessions").upsert(payload, { onConflict: "id" });
+  if (error) throw error;
+  return { upserted: payload.length };
+}
+
+export async function pushNotes(locals) {
+  if (!locals.length) return { upserted: 0 };
+  const { supabase } = await requireAuthedClient();
+  const payload = locals.map(noteToRemote);
+  const { error } = await supabase.from("notes").upsert(payload, { onConflict: "id" });
+  if (error) throw error;
+  return { upserted: payload.length };
+}
+
+export async function pushUserSettings(settings) {
+  const { supabase, session } = await requireAuthedClient();
+  const { error } = await supabase.from("user_settings").upsert(
+    {
+      user_id: session.user.id,
+      settings,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" }
+  );
+  if (error) throw error;
+}
+
+/**
+ * Full bidirectional sync. Local-first: UI already wrote locally; this pushes dirtied rows
+ * and pulls remote changes since last sync.
+ */
+export async function runSync({ settings, onSettingsFromRemote } = {}) {
+  const state = loadSyncState();
+  try {
+    const since = state.lastSyncAt;
+    const localSessions = await getAllSessions({ includeDeleted: true });
+    const localNotes = await getAllNotes({ includeDeleted: true });
+
+    const remoteSessions = await pullSessionsSince(since);
+    const remoteNotes = await pullNotesSince(since);
+
+    await mergeRemoteIntoLocal(localSessions, remoteSessions, (r) => r.id, putSession);
+    await mergeRemoteIntoLocal(localNotes, remoteNotes, (r) => r.id, putNote);
+
+    // Push local rows newer than last sync (or all on first sync).
+    const sessionsToPush = localSessions.filter(
+      (row) => !since || String(row.updatedAt) > String(since)
+    );
+    const notesToPush = localNotes.filter(
+      (row) => !since || String(row.updatedAt) > String(since)
+    );
+
+    // Re-read after merge so we push winners.
+    const afterSessions = await getAllSessions({ includeDeleted: true });
+    const afterNotes = await getAllNotes({ includeDeleted: true });
+    const pushS = afterSessions.filter((row) => !since || String(row.updatedAt) > String(since));
+    const pushN = afterNotes.filter((row) => !since || String(row.updatedAt) > String(since));
+
+    await pushSessions(pushS.length ? pushS : sessionsToPush);
+    await pushNotes(pushN.length ? pushN : notesToPush);
+
+    if (settings) {
+      const remoteSettings = await pullUserSettings();
+      if (remoteSettings?.settings && typeof onSettingsFromRemote === "function") {
+        const remoteUpdated = remoteSettings.updated_at || null;
+        const localUpdated = settings._updatedAt || null;
+        if (!localUpdated || (remoteUpdated && String(remoteUpdated) >= String(localUpdated))) {
+          onSettingsFromRemote(remoteSettings.settings);
+        } else {
+          await pushUserSettings(settings);
+        }
+      } else {
+        await pushUserSettings(settings);
+      }
+    }
+
+    const next = { lastSyncAt: new Date().toISOString(), lastError: null };
+    saveSyncState(next);
+    return {
+      ok: true,
+      ...next,
+      pulledSessions: remoteSessions.length,
+      pulledNotes: remoteNotes.length,
+      pushedSessions: (pushS.length ? pushS : sessionsToPush).length,
+      pushedNotes: (pushN.length ? pushN : notesToPush).length,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const next = { ...loadSyncState(), lastError: message };
+    saveSyncState(next);
+    return { ok: false, error: message, code: err?.code || null };
+  }
+}
+
+export async function uploadAllLocal({ settings } = {}) {
+  const sessions = await getAllSessions({ includeDeleted: true });
+  const notes = await getAllNotes({ includeDeleted: true });
+  await pushSessions(sessions);
+  await pushNotes(notes);
+  if (settings) await pushUserSettings(settings);
+  const next = { lastSyncAt: new Date().toISOString(), lastError: null };
+  saveSyncState(next);
+  markUploadOffered();
+  return { sessions: sessions.length, notes: notes.length };
+}
+
+/** Graceful probe: signed-out calls should fail without crashing the app. */
+export async function probeRlsWhenSignedOut() {
+  try {
+    const supabase = getSupabase();
+    const { data, error } = await supabase.from("sessions").select("id").limit(1);
+    if (error) return { ok: false, reason: error.message || String(error) };
+    // With RLS, signed-out should return empty or error depending on policies.
+    return { ok: true, rows: data?.length || 0 };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+}
