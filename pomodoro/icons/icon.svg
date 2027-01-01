@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Pomodoro">
+  <rect width="512" height="512" rx="96" fill="#1a1f24"/>
+  <circle cx="256" cy="278" r="150" fill="#e85d4c"/>
+  <ellipse cx="256" cy="150" rx="46" ry="28" fill="#3d8b5a"/>
+  <path d="M256 128c18-42 58-62 96-58-34 18-58 48-72 86-20-8-24-18-24-28z" fill="#2f6f48"/>
+  <circle cx="210" cy="240" r="28" fill="#ff8f7d" opacity="0.45"/>
+</svg>
