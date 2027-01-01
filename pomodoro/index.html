@@ -22,6 +22,18 @@
         <h1>Pomodoro</h1>
       </div>
       <div class="top-actions">
+        <button type="button" class="icon-btn" id="account-open" aria-label="Abrir conta" aria-controls="account-panel" aria-expanded="false" title="Conta">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="8" r="3.5" />
+            <path d="M5 19c1.8-3.2 4.2-4.8 7-4.8s5.2 1.6 7 4.8" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="notes-open" aria-label="Abrir notas" aria-controls="notes-panel" aria-expanded="false" title="Notas">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M5 4h11l3 3v13H5z" />
+            <path d="M16 4v4h4M8 11h8M8 15h6" />
+          </svg>
+        </button>
         <button type="button" class="icon-btn" id="history-open" aria-label="Abrir histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="9" />
@@ -51,13 +63,7 @@
 
       <div class="task-field" id="task-field">
         <label for="task-label">Tarefa (opcional)</label>
-        <input
-          type="text"
-          id="task-label"
-          maxlength="120"
-          autocomplete="off"
-          placeholder="Ex.: Revisar relatório"
-        />
+        <input type="text" id="task-label" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar relatório" />
       </div>
 
       <div class="timer-wrap" role="timer" aria-atomic="true" aria-live="off">
@@ -78,6 +84,7 @@
       </div>
 
       <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
+      <p class="sync-status" id="sync-status" aria-live="polite"></p>
 
       <section class="stats" aria-labelledby="stats-heading">
         <h2 id="stats-heading">Hoje</h2>
@@ -105,79 +112,140 @@
     <div class="settings-header">
       <h2 id="settings-title">Configurações</h2>
       <button type="button" class="icon-btn" id="settings-close" aria-label="Fechar configurações">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
-
     <form id="settings-form" class="settings-form">
       <fieldset>
         <legend>Durações (minutos)</legend>
-        <label>
-          Foco
-          <input type="number" id="setting-focus" name="focus" min="1" max="120" step="1" required />
-        </label>
-        <label>
-          Pausa curta
-          <input type="number" id="setting-short" name="shortBreak" min="1" max="60" step="1" required />
-        </label>
-        <label>
-          Pausa longa
-          <input type="number" id="setting-long" name="longBreak" min="1" max="90" step="1" required />
-        </label>
-        <label>
-          Focos até pausa longa
-          <input type="number" id="setting-cycle" name="sessionsUntilLong" min="1" max="12" step="1" required />
-        </label>
+        <label>Foco<input type="number" id="setting-focus" name="focus" min="1" max="120" step="1" required /></label>
+        <label>Pausa curta<input type="number" id="setting-short" name="shortBreak" min="1" max="60" step="1" required /></label>
+        <label>Pausa longa<input type="number" id="setting-long" name="longBreak" min="1" max="90" step="1" required /></label>
+        <label>Focos até pausa longa<input type="number" id="setting-cycle" name="sessionsUntilLong" min="1" max="12" step="1" required /></label>
       </fieldset>
-
       <fieldset>
         <legend>Comportamento</legend>
-        <label class="check">
-          <input type="checkbox" id="setting-autostart" name="autoStart" />
-          Iniciar automaticamente a próxima fase
+        <label class="check"><input type="checkbox" id="setting-autostart" name="autoStart" />Iniciar automaticamente a próxima fase</label>
+        <label class="check"><input type="checkbox" id="setting-sound" name="sound" />Som ao terminar a fase</label>
+        <label class="check"><input type="checkbox" id="setting-notify" name="notifications" />Notificações do navegador</label>
+      </fieldset>
+      <div class="settings-actions"><button type="submit" class="btn btn-primary">Salvar</button></div>
+    </form>
+  </aside>
+
+  <aside class="account-panel" id="account-panel" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
+    <div class="settings-header">
+      <h2 id="account-title">Conta</h2>
+      <button type="button" class="icon-btn" id="account-close" aria-label="Fechar conta">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+
+    <div id="account-signed-out">
+      <p class="modal-copy">Entre para sincronizar histórico, notas e configurações entre dispositivos. Sem login o app continua 100% local.</p>
+      <form id="magic-link-form" class="settings-form">
+        <label>
+          E-mail
+          <input type="email" id="magic-email" required autocomplete="email" placeholder="voce@exemplo.com" />
         </label>
-        <label class="check">
-          <input type="checkbox" id="setting-sound" name="sound" />
-          Som ao terminar a fase
-        </label>
-        <label class="check">
-          <input type="checkbox" id="setting-notify" name="notifications" />
-          Notificações do navegador
-        </label>
+        <div class="settings-actions">
+          <button type="submit" class="btn btn-primary">Enviar link mágico</button>
+        </div>
+      </form>
+      <p class="import-error" id="auth-error" role="alert" hidden></p>
+      <p class="history-hint" id="auth-success" hidden></p>
+      <div class="oauth-row" id="oauth-row">
+        <button type="button" class="btn btn-secondary" id="oauth-github" hidden disabled>Entrar com GitHub</button>
+        <button type="button" class="btn btn-secondary" id="oauth-google" hidden disabled>Entrar com Google</button>
+      </div>
+      <p class="history-hint">GitHub/Google ficam ocultos até os provedores serem habilitados no painel do Supabase.</p>
+    </div>
+
+    <div id="account-signed-in" hidden>
+      <div class="account-user">
+        <img id="account-avatar" class="account-avatar" alt="" width="48" height="48" hidden />
+        <div>
+          <strong id="account-name"></strong>
+          <p id="account-email" class="account-email"></p>
+        </div>
+      </div>
+      <p class="history-hint" id="account-sync-meta"></p>
+      <div class="history-toolbar">
+        <button type="button" class="btn btn-secondary btn-compact" id="btn-sync-now">Sincronizar agora</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="btn-upload-local">Enviar histórico local</button>
+        <button type="button" class="btn btn-danger btn-compact" id="btn-sign-out">Sair</button>
+      </div>
+    </div>
+  </aside>
+
+  <aside class="notes-panel" id="notes-panel" role="dialog" aria-modal="true" aria-labelledby="notes-title" hidden>
+    <div class="settings-header">
+      <h2 id="notes-title">Notas</h2>
+      <button type="button" class="icon-btn" id="notes-close" aria-label="Fechar notas">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+
+    <div class="notes-toolbar">
+      <input type="search" id="notes-search" placeholder="Buscar notas…" aria-label="Buscar notas" />
+      <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
+    </div>
+
+    <form id="note-editor" class="note-editor" hidden>
+      <label>Título<input type="text" id="note-title" maxlength="160" required /></label>
+      <label>Corpo (Markdown)
+        <textarea id="note-body" rows="8" placeholder="Escreva em Markdown. URLs viram links automaticamente."></textarea>
+      </label>
+      <label>Vincular à sessão
+        <select id="note-session">
+          <option value="">Nenhuma</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="note-pinned" />Fixar no topo</label>
+
+      <fieldset class="note-links-fieldset">
+        <legend>Links explícitos</legend>
+        <div id="note-links-list"></div>
+        <div class="note-link-add">
+          <input type="text" id="note-link-title" placeholder="Título" maxlength="120" />
+          <input type="url" id="note-link-url" placeholder="https://…" />
+          <button type="button" class="btn btn-secondary btn-compact" id="note-link-add">Adicionar</button>
+        </div>
+        <p class="import-error" id="note-link-error" role="alert" hidden></p>
       </fieldset>
 
-      <div class="settings-actions">
-        <button type="submit" class="btn btn-primary">Salvar</button>
+      <div class="note-preview" aria-live="polite">
+        <h3>Prévia</h3>
+        <div id="note-preview-body" class="markdown-body"></div>
+      </div>
+
+      <div class="import-actions">
+        <button type="submit" class="btn btn-primary">Salvar nota</button>
+        <button type="button" class="btn btn-secondary" id="note-cancel">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="note-delete" hidden>Excluir</button>
       </div>
     </form>
+
+    <div id="notes-list" class="notes-list" aria-live="polite"></div>
   </aside>
 
   <aside class="history-panel" id="history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title" hidden>
     <div class="settings-header">
       <h2 id="history-title">Histórico</h2>
       <button type="button" class="icon-btn" id="history-close" aria-label="Fechar histórico">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
 
     <section class="history-summary" aria-label="Totais">
-      <div>
-        <span class="summary-label">Hoje</span>
-        <strong id="history-today-total">0 focos · 0 min</strong>
-      </div>
-      <div>
-        <span class="summary-label">Esta semana</span>
-        <strong id="history-week-total">0 focos · 0 min</strong>
-      </div>
+      <div><span class="summary-label">Hoje</span><strong id="history-today-total">0 focos · 0 min</strong></div>
+      <div><span class="summary-label">Esta semana</span><strong id="history-week-total">0 focos · 0 min</strong></div>
     </section>
 
     <div class="history-toolbar" role="group" aria-label="Exportar e importar">
       <button type="button" class="btn btn-secondary btn-compact" id="export-json">Exportar JSON</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-csv">Exportar CSV</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-csv">Exportar CSV sessões</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-csv">Exportar CSV notas</button>
       <button type="button" class="btn btn-secondary btn-compact" id="import-open">Importar</button>
       <button type="button" class="btn btn-danger btn-compact" id="history-clear">Limpar tudo</button>
     </div>
@@ -185,32 +253,24 @@
       <input type="checkbox" id="export-include-settings" />
       Incluir configurações no JSON
     </label>
-    <p class="history-hint">
-      CSV em UTF-8 com BOM, separado por ponto e vírgula (;), para abrir acentos corretamente no Excel.
-    </p>
-
+    <p class="history-hint">CSV em UTF-8 com BOM, separado por ponto e vírgula (;). JSON schema v2 inclui notas.</p>
     <div id="history-list" class="history-list" aria-live="polite"></div>
   </aside>
 
   <div class="modal" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
     <div class="modal-card">
       <div class="settings-header">
-        <h2 id="import-title">Importar histórico</h2>
+        <h2 id="import-title">Importar</h2>
         <button type="button" class="icon-btn" id="import-close" aria-label="Fechar importação">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
-      <p class="modal-copy">Escolha um arquivo JSON ou CSV exportado por este app.</p>
+      <p class="modal-copy">JSON (sessões + notas) ou CSV de sessões/notas exportado por este app. Schema v1 continua compatível.</p>
       <input type="file" id="import-file" accept=".json,.csv,application/json,text/csv,text/plain" />
       <p class="import-error" id="import-error" role="alert" hidden></p>
       <div class="import-preview" id="import-preview" hidden>
         <p id="import-preview-text"></p>
-        <label class="check">
-          <input type="checkbox" id="import-apply-settings" />
-          Aplicar configurações do arquivo (se houver)
-        </label>
+        <label class="check"><input type="checkbox" id="import-apply-settings" />Aplicar configurações do arquivo (se houver)</label>
         <div class="import-actions">
           <button type="button" class="btn btn-secondary" id="import-merge">Mesclar (sem duplicar id)</button>
           <button type="button" class="btn btn-primary" id="import-replace">Substituir tudo</button>
