@@ -74,21 +74,21 @@ await shot(page, "app-notes-closed.png");
 await page.click("#notes-open");
 await page.waitForTimeout(400);
 if (await page.locator("#notes-panel:not([hidden])").count() !== 1) fail("notes panel should open");
-const timerText = await page.locator("#timers-pane").innerText();
-if (!/Geral/i.test(timerText)) fail("default Geral timer missing");
+await page.evaluate(() => window.__pomodoroTest?.setSideTab?.("notes"));
+await page.waitForTimeout(100);
+if (await page.locator("#notes-pane:not([hidden])").count() !== 1) fail("notes tab should show notes pane");
 await shot(page, "app-notes-open.png");
 
-// Notes view: ensure notes pane is active before creating a note.
-if (await page.locator("#tab-notes").isVisible()) {
-  await page.click("#tab-notes");
-  await page.waitForTimeout(200);
-} else {
-  await page.evaluate(() => {
-    document.getElementById("tab-notes")?.click();
-  });
-  await page.waitForTimeout(200);
-}
-if (await page.locator("#notes-pane:not([hidden])").count() !== 1) fail("notes tab should show notes pane");
+// Confirm default timer exists from Foco rail after leaving notes briefly
+await page.evaluate(() => window.__pomodoroTest?.closeNotes?.());
+await page.waitForTimeout(200);
+await page.click("#nav-foco", { force: true });
+await page.waitForTimeout(200);
+const timerText = await page.locator("#subjects-list, #timers-pane, #subjects-rail").first().innerText();
+if (!/Geral/i.test(timerText)) fail("default Geral timer missing");
+await page.click("#notes-open");
+await page.waitForTimeout(300);
+await page.evaluate(() => window.__pomodoroTest?.setSideTab?.("notes"));
 
 await page.click("#note-new");
 await page.waitForTimeout(1200);
@@ -128,6 +128,11 @@ await shot(page, "editor-reorder.png");
 
 await page.evaluate(() => document.querySelector('#note-editor button[type="submit"]')?.click());
 await page.waitForTimeout(500);
+
+// Return to Foco so the study stage is visible again (Notas is a full-page view).
+await page.evaluate(() => window.__pomodoroTest?.closeNotes?.());
+await page.click("#nav-foco", { force: true });
+await page.waitForTimeout(300);
 
 // Auth modal
 await page.click("#account-open");
