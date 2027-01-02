@@ -385,10 +385,31 @@
             <svg class="icon-inline" width="20" height="20" aria-hidden="true"><use href="#i-back"/></svg>
           </button>
           <h2 id="side-panel-title" data-i18n="notes.title">Notas</h2>
-          <button type="button" class="icon-btn notes-close-desktop-hide" id="notes-close" data-i18n-aria-label="topbar.closeNotes" aria-label="Fechar notas" hidden>
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
+          <div class="notes-header-actions">
+            <button type="button" class="icon-btn" id="notes-lists-toggle" aria-pressed="false" title="Lista" aria-label="Mostrar lista" data-i18n-aria-label="notes.listsToggle" data-i18n-title="notes.listsToggle">
+              <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-panel"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="notes-meta-toggle" aria-pressed="false" title="Detalhes" aria-label="Mostrar detalhes" data-i18n-aria-label="notes.metaToggle" data-i18n-title="notes.metaToggle">
+              <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-more"/></svg>
+            </button>
+            <button type="button" class="btn btn-primary btn-compact btn-icon" id="note-new-header" title="Nova nota" aria-label="Nova nota" data-i18n-aria-label="notes.new" hidden>
+              <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg>
+            </button>
+            <button type="button" class="btn btn-primary btn-compact btn-icon" id="document-new-header" title="Novo documento" aria-label="Novo documento" data-i18n-aria-label="docs.new" hidden>
+              <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="editor-focus-toggle" aria-pressed="false" title="Modo foco (F)" aria-label="Modo foco de escrita" data-i18n-aria-label="notes.editorFocus" data-i18n-title="notes.editorFocusTitle">
+              <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-expand"/></svg>
+            </button>
+            <button type="button" class="icon-btn" id="notes-shortcuts-help" title="Atalhos" aria-label="Atalhos do editor" data-i18n-aria-label="notes.shortcutsHelp" data-i18n-title="notes.shortcutsHelp" aria-describedby="note-editor-hint">
+              <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-help"/></svg>
+            </button>
+            <button type="button" class="icon-btn notes-close-desktop-hide" id="notes-close" data-i18n-aria-label="topbar.closeNotes" aria-label="Fechar notas" hidden>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
         </div>
+        <button type="button" class="editor-focus-exit" id="editor-focus-exit" hidden data-i18n-html="notes.editorFocusExitHtml">Sair do foco <kbd>Esc</kbd></button>
 
         <div class="side-tabs" role="tablist" aria-label="Notas, documentos e matérias" data-i18n-aria-label="side.tabs" hidden>
           <button type="button" class="side-tab" id="tab-timers" role="tab" aria-selected="false" aria-controls="timers-pane" data-i18n="side.timers">Matérias</button>
@@ -446,32 +467,50 @@
           </div>
           <div class="notes-editor-column" id="notes-editor-column">
             <form id="note-editor" class="note-editor" hidden>
-            <label class="note-title-field" data-i18n="common.title">Título<input type="text" id="note-title" maxlength="160" required /></label>
-            <div class="editor-meta-row">
-              <label class="field-stack meta-field" data-i18n="notes.session">Sessão
-                <div class="neu-menu" id="note-session-wrap">
-                  <button type="button" class="neu-menu-trigger" id="note-session-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-session-menu" data-i18n="notes.noneOption">Nenhuma</button>
-                  <ul class="neu-menu-list" id="note-session-menu" role="listbox" hidden></ul>
-                  <input type="hidden" id="note-session" value="" />
+            <div class="editor-meta-drawer" id="note-meta-drawer" hidden>
+              <label class="note-title-field" data-i18n="common.title">Título<input type="text" id="note-title" maxlength="160" required /></label>
+              <div class="editor-meta-row">
+                <label class="field-stack meta-field" data-i18n="notes.session">Sessão
+                  <div class="neu-menu" id="note-session-wrap">
+                    <button type="button" class="neu-menu-trigger" id="note-session-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-session-menu" data-i18n="notes.noneOption">Nenhuma</button>
+                    <ul class="neu-menu-list" id="note-session-menu" role="listbox" hidden></ul>
+                    <input type="hidden" id="note-session" value="" />
+                  </div>
+                </label>
+                <label class="field-stack meta-field" data-i18n="common.subject">Matéria
+                  <div class="neu-menu" id="note-timer-wrap">
+                    <button type="button" class="neu-menu-trigger" id="note-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-timer-menu" data-i18n="notes.activeOption">Ativo</button>
+                    <ul class="neu-menu-list" id="note-timer-menu" role="listbox" hidden></ul>
+                    <input type="hidden" id="note-timer" value="" />
+                  </div>
+                </label>
+                <label class="switch meta-pin" title="Fixar nota" data-i18n-title="notes.pinTitle">
+                  <input type="checkbox" id="note-pinned" />
+                  <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  <span class="switch-label" data-i18n="notes.pin">Fixar</span>
+                </label>
+              </div>
+              <fieldset class="note-links-fieldset">
+                <legend data-i18n="notes.explicitLinks">Links explícitos</legend>
+                <div id="note-links-list"></div>
+                <div class="note-link-add">
+                  <input type="text" id="note-link-title" placeholder="Título" maxlength="120" data-i18n-placeholder="common.title" />
+                  <input type="url" id="note-link-url" placeholder="https://…" />
+                  <button type="button" class="btn btn-secondary btn-compact" id="note-link-add" data-i18n="common.add">Adicionar</button>
                 </div>
-              </label>
-              <label class="field-stack meta-field" data-i18n="common.subject">Matéria
-                <div class="neu-menu" id="note-timer-wrap">
-                  <button type="button" class="neu-menu-trigger" id="note-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-timer-menu" data-i18n="notes.activeOption">Ativo</button>
-                  <ul class="neu-menu-list" id="note-timer-menu" role="listbox" hidden></ul>
-                  <input type="hidden" id="note-timer" value="" />
-                </div>
-              </label>
-              <label class="switch meta-pin" title="Fixar nota" data-i18n-title="notes.pinTitle">
-                <input type="checkbox" id="note-pinned" />
-                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-                <span class="switch-label" data-i18n="notes.pin">Fixar</span>
-              </label>
+                <p class="import-error" id="note-link-error" role="alert" hidden></p>
+              </fieldset>
+              <div class="import-actions import-actions-compact">
+                <button type="submit" class="btn btn-primary btn-compact" data-i18n="notes.save">Salvar nota</button>
+                <button type="button" class="btn btn-secondary btn-icon" id="note-export-pdf" title="Exportar esta nota em PDF" aria-label="Exportar esta nota em PDF" data-i18n-aria-label="notes.exportThisPdf" data-i18n-title="notes.exportThisPdf"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pdf"/></svg></button>
+                <button type="button" class="btn btn-secondary btn-compact" id="note-cancel" data-i18n="common.cancel">Cancelar</button>
+                <button type="button" class="btn btn-danger btn-compact" id="note-delete" hidden data-i18n="common.delete">Excluir</button>
+              </div>
             </div>
 
             <div class="editor-chrome">
               <div class="editor-toolbar" id="note-toolbar" role="toolbar" aria-label="Formatação" data-i18n-aria-label="notes.formatting">
-                <div class="toolbar-group" role="group" aria-label="Texto" data-i18n-aria-label="notes.toolbarText">
+                <div class="toolbar-group toolbar-group-primary" role="group" aria-label="Texto" data-i18n-aria-label="notes.toolbarText">
                   <button type="button" data-command="heading1" class="toolbar-text-btn" title="Título (H1)" aria-label="Título (H1)" data-i18n-aria-label="notes.h1" data-i18n-title="notes.h1"><span class="toolbar-text">H1</span></button>
                   <button type="button" data-command="heading2" class="toolbar-text-btn" title="Subtítulo (H2)" aria-label="Subtítulo (H2)" data-i18n-aria-label="notes.h2" data-i18n-title="notes.h2"><span class="toolbar-text">H2</span></button>
                   <button type="button" data-command="bold" title="Negrito (Ctrl+B)" aria-label="Negrito (Ctrl+B)" data-i18n-aria-label="notes.bold" data-i18n-title="notes.bold"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-bold"/></svg></button>
@@ -480,52 +519,36 @@
                   <button type="button" data-command="code" title="Código inline" aria-label="Código inline" data-i18n-aria-label="notes.inlineCode" data-i18n-title="notes.inlineCode"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-code"/></svg></button>
                 </div>
                 <span class="toolbar-divider" aria-hidden="true"></span>
-                <div class="toolbar-group" role="group" aria-label="Listas" data-i18n-aria-label="notes.toolbarLists">
+                <div class="toolbar-group toolbar-group-primary" role="group" aria-label="Listas" data-i18n-aria-label="notes.toolbarLists">
                   <button type="button" data-command="bulletList" title="Lista" aria-label="Lista" data-i18n-aria-label="notes.list" data-i18n-title="notes.list"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-list"/></svg></button>
                   <button type="button" data-command="orderedList" title="Lista numerada" aria-label="Lista numerada" data-i18n-aria-label="notes.orderedList" data-i18n-title="notes.orderedList"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-list-ordered"/></svg></button>
                   <button type="button" data-command="taskList" title="Checklist" aria-label="Checklist" data-i18n-aria-label="notes.checklist" data-i18n-title="notes.checklist"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-task"/></svg></button>
                 </div>
                 <span class="toolbar-divider" aria-hidden="true"></span>
-                <div class="toolbar-group" role="group" aria-label="Inserir" data-i18n-aria-label="notes.toolbarInsert">
-                  <button type="button" data-command="blockquote" title="Citação" aria-label="Citação" data-i18n-aria-label="notes.quote" data-i18n-title="notes.quote"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-quote"/></svg></button>
-                  <button type="button" data-command="codeBlock" title="Bloco de código" aria-label="Bloco de código" data-i18n-aria-label="notes.codeBlock" data-i18n-title="notes.codeBlock"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-codeblock"/></svg></button>
-                  <button type="button" data-command="link" title="Link" aria-label="Link" data-i18n-aria-label="notes.link" data-i18n-title="notes.link"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-link"/></svg></button>
-                  <button type="button" data-command="image" title="Inserir imagem" aria-label="Inserir imagem" data-i18n-aria-label="images.insert" data-i18n-title="images.insert"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-image"/></svg></button>
-                  <button type="button" data-command="moveUp" title="Mover bloco para cima (Alt+↑)" aria-label="Mover bloco para cima (Alt+↑)" data-i18n-aria-label="notes.moveUp" data-i18n-title="notes.moveUp"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-move-up"/></svg></button>
-                  <button type="button" data-command="moveDown" title="Mover bloco para baixo (Alt+↓)" aria-label="Mover bloco para baixo (Alt+↓)" data-i18n-aria-label="notes.moveDown" data-i18n-title="notes.moveDown"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-move-down"/></svg></button>
-                  <button type="button" id="note-raw-toggle" aria-pressed="false" title="Alternar Markdown" aria-label="Alternar Markdown" data-i18n-aria-label="notes.toggleMarkdown" data-i18n-title="notes.toggleMarkdown"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-markdown"/></svg></button>
-                </div>
-                <span class="toolbar-divider" aria-hidden="true"></span>
-                <div class="toolbar-group" role="group" aria-label="Math">
+                <div class="toolbar-group toolbar-group-primary" role="group" aria-label="Math">
                   <button type="button" data-command="mathInline" title="LaTeX inline" aria-label="LaTeX inline" data-i18n-aria-label="notes.latexInline" data-i18n-title="notes.latexInline"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math"/></svg></button>
                   <button type="button" data-command="mathBlock" title="LaTeX bloco" aria-label="LaTeX bloco" data-i18n-aria-label="notes.latexBlock" data-i18n-title="notes.latexBlock"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math-block"/></svg></button>
+                  <button type="button" data-command="image" title="Inserir imagem" aria-label="Inserir imagem" data-i18n-aria-label="images.insert" data-i18n-title="images.insert"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-image"/></svg></button>
+                  <button type="button" id="note-raw-toggle" aria-pressed="false" title="Alternar Markdown" aria-label="Alternar Markdown" data-i18n-aria-label="notes.toggleMarkdown" data-i18n-title="notes.toggleMarkdown"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-markdown"/></svg></button>
                 </div>
+                <details class="toolbar-more">
+                  <summary class="toolbar-more-summary" title="Mais" aria-label="Mais ferramentas" data-i18n-aria-label="notes.toolbarMore" data-i18n-title="notes.toolbarMore">⋯</summary>
+                  <div class="toolbar-more-panel" role="group" aria-label="Inserir" data-i18n-aria-label="notes.toolbarInsert">
+                    <button type="button" data-command="blockquote" title="Citação" aria-label="Citação" data-i18n-aria-label="notes.quote" data-i18n-title="notes.quote"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-quote"/></svg></button>
+                    <button type="button" data-command="codeBlock" title="Bloco de código" aria-label="Bloco de código" data-i18n-aria-label="notes.codeBlock" data-i18n-title="notes.codeBlock"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-codeblock"/></svg></button>
+                    <button type="button" data-command="link" title="Link" aria-label="Link" data-i18n-aria-label="notes.link" data-i18n-title="notes.link"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-link"/></svg></button>
+                    <button type="button" data-command="moveUp" title="Mover bloco para cima (Alt+↑)" aria-label="Mover bloco para cima (Alt+↑)" data-i18n-aria-label="notes.moveUp" data-i18n-title="notes.moveUp"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-move-up"/></svg></button>
+                    <button type="button" data-command="moveDown" title="Mover bloco para baixo (Alt+↓)" aria-label="Mover bloco para baixo (Alt+↓)" data-i18n-aria-label="notes.moveDown" data-i18n-title="notes.moveDown"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-move-down"/></svg></button>
+                  </div>
+                </details>
               </div>
               <div class="editor-surface" id="note-editor-surface">
                 <div id="note-editor-mount"></div>
                 <textarea id="note-raw-markdown" class="note-raw-markdown" rows="14" hidden aria-label="Markdown bruto" data-i18n-aria-label="notes.rawMarkdown"></textarea>
               </div>
               <p class="note-image-status" id="note-image-status" hidden role="status"></p>
-              <p class="history-hint" id="note-editor-hint" data-i18n-html="notes.hintHtml">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
-            </div>
-
-            <fieldset class="note-links-fieldset">
-              <legend data-i18n="notes.explicitLinks">Links explícitos</legend>
-              <div id="note-links-list"></div>
-              <div class="note-link-add">
-                <input type="text" id="note-link-title" placeholder="Título" maxlength="120" data-i18n-placeholder="common.title" />
-                <input type="url" id="note-link-url" placeholder="https://…" />
-                <button type="button" class="btn btn-secondary btn-compact" id="note-link-add" data-i18n="common.add">Adicionar</button>
-              </div>
-              <p class="import-error" id="note-link-error" role="alert" hidden></p>
-            </fieldset>
-
-            <p class="save-status" id="note-save-status" role="status" aria-live="polite" hidden></p>
-            <div class="import-actions">
-              <button type="submit" class="btn btn-primary" data-i18n="notes.save">Salvar nota</button>
-              <button type="button" class="btn btn-secondary btn-icon" id="note-export-pdf" title="Exportar esta nota em PDF" aria-label="Exportar esta nota em PDF" data-i18n-aria-label="notes.exportThisPdf" data-i18n-title="notes.exportThisPdf"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pdf"/></svg></button>
-              <button type="button" class="btn btn-secondary" id="note-cancel" data-i18n="common.cancel">Cancelar</button>
-              <button type="button" class="btn btn-danger" id="note-delete" hidden data-i18n="common.delete">Excluir</button>
+              <p class="history-hint editor-shortcuts-hint" id="note-editor-hint" hidden data-i18n-html="notes.hintHtml">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
+              <p class="save-status" id="note-save-status" role="status" aria-live="polite" hidden></p>
             </div>
           </form>
             <div class="notes-editor-empty" id="notes-editor-empty">
@@ -560,36 +583,54 @@
           <div class="notes-editor-column docs-editor-shell" id="documents-editor-column">
             <form id="document-editor" class="note-editor document-editor" hidden>
               <div class="docs-editor-main">
-                <div class="docs-editor-top">
-                  <label class="note-title-field" data-i18n="common.title">Título<input type="text" id="document-title" class="neu-input" maxlength="200" required /></label>
-                  <div class="docs-meta-bar">
-                    <label class="field-stack meta-field" data-i18n="common.subject">Matéria
-                      <div class="neu-menu" id="document-timer-wrap">
-                        <button type="button" class="neu-menu-trigger" id="document-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="document-timer-menu" data-i18n="notes.noneOption">Nenhuma</button>
-                        <ul class="neu-menu-list" id="document-timer-menu" role="listbox" hidden></ul>
-                        <input type="hidden" id="document-timer" value="" />
-                      </div>
-                    </label>
-                    <div class="docs-mode-cluster">
-                      <div class="docs-mode-toggle" role="group" aria-label="Modo do documento" data-i18n-aria-label="docs.mode">
-                        <button type="button" class="btn btn-ghost btn-compact is-active" id="document-mode-read" aria-pressed="true" data-i18n="docs.read">Ler</button>
-                        <button type="button" class="btn btn-ghost btn-compact" id="document-mode-edit" aria-pressed="false" data-i18n="notes.edit">Editar</button>
-                      </div>
-                      <button type="button" class="icon-btn" id="document-help" title="Ajuda de wikilinks" aria-label="Ajuda de wikilinks" data-i18n-aria-label="docs.wikiHelp" data-i18n-title="docs.wikiHelp" aria-expanded="false" aria-controls="document-help-popover">
-                        <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-help"/></svg>
-                      </button>
-                      <div class="docs-help-popover" id="document-help-popover" hidden role="dialog" aria-label="Sintaxe de wikilinks" data-i18n-aria-label="docs.wikiSyntax">
-                        <p data-i18n-html="docs.wikiHelpHtml">Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>.</p>
-                        <p data-i18n-html="docs.wikiHelpTypeHtml">Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
-                      </div>
+                <div class="docs-mode-strip">
+                  <div class="docs-mode-toggle" role="group" aria-label="Modo do documento" data-i18n-aria-label="docs.mode">
+                    <button type="button" class="btn btn-ghost btn-compact is-active" id="document-mode-read" aria-pressed="true" data-i18n="docs.read">Ler</button>
+                    <button type="button" class="btn btn-ghost btn-compact" id="document-mode-edit" aria-pressed="false" data-i18n="notes.edit">Editar</button>
+                  </div>
+                  <button type="button" class="icon-btn" id="document-help" title="Ajuda de wikilinks" aria-label="Ajuda de wikilinks" data-i18n-aria-label="docs.wikiHelp" data-i18n-title="docs.wikiHelp" aria-expanded="false" aria-controls="document-help-popover">
+                    <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-help"/></svg>
+                  </button>
+                  <div class="docs-help-popover" id="document-help-popover" hidden role="dialog" aria-label="Sintaxe de wikilinks" data-i18n-aria-label="docs.wikiSyntax">
+                    <p data-i18n-html="docs.wikiHelpHtml">Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>.</p>
+                    <p data-i18n-html="docs.wikiHelpTypeHtml">Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
+                  </div>
+                </div>
+                <div class="editor-meta-drawer" id="document-meta-drawer" hidden>
+                  <div class="docs-editor-top">
+                    <label class="note-title-field" data-i18n="common.title">Título<input type="text" id="document-title" class="neu-input" maxlength="200" required /></label>
+                    <div class="docs-meta-bar">
+                      <label class="field-stack meta-field" data-i18n="common.subject">Matéria
+                        <div class="neu-menu" id="document-timer-wrap">
+                          <button type="button" class="neu-menu-trigger" id="document-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="document-timer-menu" data-i18n="notes.noneOption">Nenhuma</button>
+                          <ul class="neu-menu-list" id="document-timer-menu" role="listbox" hidden></ul>
+                          <input type="hidden" id="document-timer" value="" />
+                        </div>
+                      </label>
                     </div>
+                  </div>
+                  <aside class="docs-side-rail" id="document-side-rail">
+                    <details class="docs-rail-section" id="document-backlinks" open>
+                      <summary data-i18n="docs.citedIn">Citado em</summary>
+                      <ul id="document-backlinks-list"></ul>
+                    </details>
+                    <details class="docs-rail-section" open>
+                      <summary data-i18n="docs.annotations">Anotações</summary>
+                      <div id="document-annotations"></div>
+                    </details>
+                  </aside>
+                  <div class="import-actions import-actions-compact">
+                    <button type="submit" class="btn btn-primary btn-compact" data-i18n="docs.save">Salvar documento</button>
+                    <button type="button" class="btn btn-secondary btn-icon" id="document-copy-block" title="Criar âncora do trecho selecionado" aria-label="Criar âncora do trecho selecionado" data-i18n-aria-label="docs.anchor" data-i18n-title="docs.anchor"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-anchor"/></svg></button>
+                    <button type="button" class="btn btn-secondary btn-compact" id="document-cancel" data-i18n="common.cancel">Cancelar</button>
+                    <button type="button" class="btn btn-danger btn-compact" id="document-delete" hidden data-i18n="common.delete">Excluir</button>
                   </div>
                 </div>
                 <div class="docs-surface">
                   <div class="markdown-body document-reader" id="document-preview-body"></div>
                   <div class="editor-chrome" id="document-editor-chrome" hidden>
                     <div class="editor-toolbar" id="document-toolbar" role="toolbar" aria-label="Formatação">
-                      <div class="toolbar-group" role="group" aria-label="Texto">
+                      <div class="toolbar-group toolbar-group-primary" role="group" aria-label="Texto">
                         <button type="button" data-command="heading1" class="toolbar-text-btn" title="Título (H1)" aria-label="Título (H1)"><span class="toolbar-text">H1</span></button>
                         <button type="button" data-command="heading2" class="toolbar-text-btn" title="Subtítulo (H2)" aria-label="Subtítulo (H2)"><span class="toolbar-text">H2</span></button>
                         <button type="button" data-command="bold" title="Negrito (Ctrl+B)" aria-label="Negrito (Ctrl+B)"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-bold"/></svg></button>
@@ -597,7 +638,7 @@
                         <button type="button" data-command="code" title="Código inline" aria-label="Código inline"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-code"/></svg></button>
                       </div>
                       <span class="toolbar-divider" aria-hidden="true"></span>
-                      <div class="toolbar-group" role="group" aria-label="Math">
+                      <div class="toolbar-group toolbar-group-primary" role="group" aria-label="Math">
                         <button type="button" data-command="image" title="Inserir imagem" aria-label="Inserir imagem" data-i18n-aria-label="images.insert"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-image"/></svg></button>
                         <button type="button" data-command="mathInline" title="LaTeX inline" aria-label="LaTeX inline"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math"/></svg></button>
                         <button type="button" data-command="mathBlock" title="LaTeX bloco" aria-label="LaTeX bloco"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math-block"/></svg></button>
@@ -613,23 +654,7 @@
                 </div>
                 <p class="note-image-status" id="document-image-status" hidden role="status"></p>
                 <p class="save-status" id="document-save-status" role="status" aria-live="polite" hidden></p>
-                <div class="import-actions">
-                  <button type="submit" class="btn btn-primary" data-i18n="docs.save">Salvar documento</button>
-                  <button type="button" class="btn btn-secondary btn-icon" id="document-copy-block" title="Criar âncora do trecho selecionado" aria-label="Criar âncora do trecho selecionado" data-i18n-aria-label="docs.anchor" data-i18n-title="docs.anchor"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-anchor"/></svg></button>
-                  <button type="button" class="btn btn-secondary" id="document-cancel" data-i18n="common.cancel">Cancelar</button>
-                  <button type="button" class="btn btn-danger" id="document-delete" hidden data-i18n="common.delete">Excluir</button>
-                </div>
               </div>
-              <aside class="docs-side-rail" id="document-side-rail">
-                <details class="docs-rail-section" id="document-backlinks" open>
-                  <summary data-i18n="docs.citedIn">Citado em</summary>
-                  <ul id="document-backlinks-list"></ul>
-                </details>
-                <details class="docs-rail-section" open>
-                  <summary data-i18n="docs.annotations">Anotações</summary>
-                  <div id="document-annotations"></div>
-                </details>
-              </aside>
             </form>
             <div class="notes-editor-empty" id="documents-editor-empty">
               <p class="history-hint" data-i18n="docs.selectOrCreate">Selecione um documento ou crie um novo.</p>

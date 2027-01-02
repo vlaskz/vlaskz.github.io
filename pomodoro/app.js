@@ -241,6 +241,9 @@ const DEFAULT_SETTINGS = {
 const STORAGE_NOTES_OPEN = "pomodoro.notesOpen.v1";
 const STORAGE_NOTES_TIMER_FILTER = "pomodoro.notesTimerFilter.v1";
 const STORAGE_ZEN = "pomodoro.zen.v1";
+const STORAGE_EDITOR_FOCUS = "pomodoro.editorFocus.v1";
+const STORAGE_LISTS_DRAWER = "pomodoro.listsDrawer.v1";
+const STORAGE_META_DRAWER = "pomodoro.metaDrawer.v1";
 
 const PHASES = {
   focus: { type: "foco" },
@@ -440,6 +443,15 @@ const els = {
   docsOpen: document.getElementById("docs-open"),
   notesClose: document.getElementById("notes-close"),
   notesPanel: document.getElementById("notes-panel"),
+  notesListsToggle: document.getElementById("notes-lists-toggle"),
+  noteNewHeader: document.getElementById("note-new-header"),
+  documentNewHeader: document.getElementById("document-new-header"),
+  notesMetaToggle: document.getElementById("notes-meta-toggle"),
+  editorFocusToggle: document.getElementById("editor-focus-toggle"),
+  editorFocusExit: document.getElementById("editor-focus-exit"),
+  notesShortcutsHelp: document.getElementById("notes-shortcuts-help"),
+  noteMetaDrawer: document.getElementById("note-meta-drawer"),
+  documentMetaDrawer: document.getElementById("document-meta-drawer"),
   tabTimers: document.getElementById("tab-timers"),
   tabNotes: document.getElementById("tab-notes"),
   tabDocuments: document.getElementById("tab-documents"),
@@ -2867,11 +2879,98 @@ function applyNotesOpen(open, { focusClose = false } = {}) {
     closeAgenda();
     syncChromeNav(sideTab === "documents" ? "documentos" : sideTab === "timers" ? "materias" : "notas");
   } else {
+    setEditorFocus(false);
     syncChromeNav(getActivePrimaryView());
   }
   syncOverlay();
   persistNotesOpen(open);
+  syncEditorChrome();
   if (focusClose && !open) els.notesOpen.focus();
+}
+
+function isEditorSurfaceOpen() {
+  const noteOpen = Boolean(els.noteEditor && !els.noteEditor.hidden);
+  const docOpen = Boolean(els.documentEditor && !els.documentEditor.hidden);
+  return noteOpen || docOpen;
+}
+
+function syncEditorChrome() {
+  const active = !els.notesPanel?.hidden && isEditorSurfaceOpen();
+  document.body.classList.toggle("editor-active", active);
+  const listsOpen = document.body.classList.contains("lists-drawer-open");
+  const metaOpen = document.body.classList.contains("meta-drawer-open");
+  const focusOn = document.body.classList.contains("editor-focus");
+  if (els.notesListsToggle) {
+    els.notesListsToggle.setAttribute("aria-pressed", String(listsOpen));
+    els.notesListsToggle.hidden = !active;
+  }
+  if (els.noteNewHeader) {
+    els.noteNewHeader.hidden = !(active && sideTab === "notes");
+  }
+  if (els.documentNewHeader) {
+    els.documentNewHeader.hidden = !(active && sideTab === "documents");
+  }
+  if (els.notesMetaToggle) {
+    els.notesMetaToggle.setAttribute("aria-pressed", String(metaOpen));
+    els.notesMetaToggle.hidden = !active;
+  }
+  if (els.editorFocusToggle) {
+    els.editorFocusToggle.setAttribute("aria-pressed", String(focusOn));
+    els.editorFocusToggle.hidden = !active;
+  }
+  if (els.notesShortcutsHelp) els.notesShortcutsHelp.hidden = !active;
+  const noteMeta = els.noteMetaDrawer;
+  const docMeta = els.documentMetaDrawer;
+  if (noteMeta) noteMeta.hidden = !(metaOpen && els.noteEditor && !els.noteEditor.hidden);
+  if (docMeta) docMeta.hidden = !(metaOpen && els.documentEditor && !els.documentEditor.hidden);
+  if (els.editorFocusExit) els.editorFocusExit.hidden = !focusOn;
+}
+
+function setListsDrawer(on) {
+  document.body.classList.toggle("lists-drawer-open", Boolean(on));
+  try {
+    localStorage.setItem(STORAGE_LISTS_DRAWER, on ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  syncEditorChrome();
+}
+
+function setMetaDrawer(on) {
+  document.body.classList.toggle("meta-drawer-open", Boolean(on));
+  try {
+    localStorage.setItem(STORAGE_META_DRAWER, on ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  syncEditorChrome();
+}
+
+function setEditorFocus(on) {
+  const next = Boolean(on) && !els.notesPanel?.hidden && isEditorSurfaceOpen();
+  document.body.classList.toggle("editor-focus", next);
+  try {
+    localStorage.setItem(STORAGE_EDITOR_FOCUS, next ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  if (next) {
+    setListsDrawer(false);
+    setMetaDrawer(false);
+    if (els.noteEditorHint) els.noteEditorHint.hidden = true;
+  }
+  syncEditorChrome();
+  if (next) {
+    const mount =
+      els.noteEditor && !els.noteEditor.hidden
+        ? els.noteEditorMount?.querySelector?.(".ProseMirror") || els.noteEditorMount
+        : els.documentEditorMount?.querySelector?.(".ProseMirror") || els.documentEditorMount;
+    mount?.focus?.();
+  }
+}
+
+function toggleEditorFocus() {
+  setEditorFocus(!document.body.classList.contains("editor-focus"));
 }
 
 async function openNotes({ preferActiveTimer = false } = {}) {
@@ -2982,6 +3081,8 @@ async function hideNoteEditor() {
   els.noteDelete.hidden = true;
   setNotesEditing(false);
   setSaveStatus("saved");
+  if (!isEditorSurfaceOpen()) setEditorFocus(false);
+  syncEditorChrome();
 }
 
 function fillNoteSessionOptions(selectedId = "") {
@@ -3189,6 +3290,7 @@ async function startNoteEditor(note = {}) {
   noteDirty = false;
   els.noteEditor.hidden = false;
   setNotesEditing(true);
+  syncEditorChrome();
   els.noteTitle.value = note.title || "";
   els.notePinned.checked = Boolean(note.pinned);
   const sessionSelected = note.sessionId || (!note.id ? lastLoggedSessionId || "" : "") || "";
@@ -3231,7 +3333,8 @@ async function startNoteEditor(note = {}) {
     els.noteEditorMount.hidden = true;
   }
   setSaveStatus("saved");
-  els.noteTitle.focus();
+  const prose = els.noteEditorMount?.querySelector?.(".ProseMirror");
+  (prose || els.noteTitle)?.focus?.();
 }
 
 function persistNotesTimerFilter(value) {
@@ -3428,6 +3531,8 @@ async function hideDocumentEditor() {
   if (els.documentDelete) els.documentDelete.hidden = true;
   if (els.wikiSuggest) els.wikiSuggest.hidden = true;
   if (els.documentHelpPopover) els.documentHelpPopover.hidden = true;
+  if (!isEditorSurfaceOpen()) setEditorFocus(false);
+  syncEditorChrome();
 }
 
 function fillDocumentTimerOptions(selectedId = "") {
@@ -3738,6 +3843,7 @@ async function startDocumentEditor(doc = {}) {
   if (els.documentEditor) els.documentEditor.hidden = false;
   if (els.documentsEditorEmpty) els.documentsEditorEmpty.hidden = true;
   setDocumentsEditing(true);
+  syncEditorChrome();
   if (els.documentTitle) els.documentTitle.value = doc.title || "";
   if (els.documentBody) els.documentBody.value = doc.body || "";
   fillDocumentTimerOptions(doc.timerId || "");
@@ -5013,6 +5119,11 @@ function onKeydown(event) {
       acknowledgeAlarm();
       return;
     }
+    if (document.body.classList.contains("editor-focus")) {
+      event.preventDefault();
+      setEditorFocus(false);
+      return;
+    }
     if (zenMode) {
       event.preventDefault();
       exitZen();
@@ -5086,6 +5197,16 @@ function onKeydown(event) {
     return;
   }
 
+  const focusChord =
+    (event.key === "f" || event.key === "F") &&
+    (event.ctrlKey || event.metaKey) &&
+    event.shiftKey;
+  if (focusChord && !els.notesPanel?.hidden && isEditorSurfaceOpen()) {
+    event.preventDefault();
+    toggleEditorFocus();
+    return;
+  }
+
   if (isTypingTarget(event.target)) return;
   if (anyPanelOpen() && !(zenMode && (event.key === "z" || event.key === "Z" || event.code === "Space"))) return;
   if (event.code === "Space" || event.key === " ") {
@@ -5108,6 +5229,13 @@ function onKeydown(event) {
   } else if (event.key === "z" || event.key === "Z") {
     event.preventDefault();
     toggleZen();
+  } else if (
+    (event.key === "f" || event.key === "F") &&
+    !els.notesPanel?.hidden &&
+    isEditorSurfaceOpen()
+  ) {
+    event.preventDefault();
+    toggleEditorFocus();
   }
 }
 
@@ -5384,6 +5512,21 @@ els.navFoco?.addEventListener("click", () => {
   closeSubjectsRail();
   syncChromeNav("foco");
 });
+
+els.notesListsToggle?.addEventListener("click", () => {
+  setListsDrawer(!document.body.classList.contains("lists-drawer-open"));
+});
+els.notesMetaToggle?.addEventListener("click", () => {
+  setMetaDrawer(!document.body.classList.contains("meta-drawer-open"));
+});
+els.editorFocusToggle?.addEventListener("click", () => toggleEditorFocus());
+els.editorFocusExit?.addEventListener("click", () => setEditorFocus(false));
+els.notesShortcutsHelp?.addEventListener("click", () => {
+  if (!els.noteEditorHint) return;
+  const show = els.noteEditorHint.hidden;
+  els.noteEditorHint.hidden = !show;
+});
+
 els.historyOpen?.addEventListener("click", () => openHistory());
 els.historyClose.addEventListener("click", closeHistory);
 
@@ -5681,12 +5824,14 @@ els.btnUploadLocal.addEventListener("click", async () => {
   }
 });
 
-els.noteNew.addEventListener("click", () => {
+const startNewNoteFromChrome = () => {
   const filterId = resolvedNotesFilterTimerId();
   const timerId =
     filterId && filterId !== "__none__" ? filterId : activeTimerId || null;
   startNoteEditor({ sessionId: lastLoggedSessionId, timerId });
-});
+};
+els.noteNew.addEventListener("click", startNewNoteFromChrome);
+els.noteNewHeader?.addEventListener("click", startNewNoteFromChrome);
 els.noteCancel.addEventListener("click", async () => {
   if (noteDirty) {
     const ok = window.confirm(t("save.undoConfirm"));
@@ -5854,7 +5999,9 @@ els.noteLinksList.addEventListener("click", (event) => {
 els.tabTimers?.addEventListener("click", () => setSideTab("timers"));
 els.tabNotes?.addEventListener("click", () => setSideTab("notes"));
 els.tabDocuments?.addEventListener("click", () => setSideTab("documents"));
-els.documentNew?.addEventListener("click", () => void startDocumentEditor({ timerId: activeTimerId || null }));
+const startNewDocumentFromChrome = () => void startDocumentEditor({ timerId: activeTimerId || null });
+els.documentNew?.addEventListener("click", startNewDocumentFromChrome);
+els.documentNewHeader?.addEventListener("click", startNewDocumentFromChrome);
 els.documentCancel?.addEventListener("click", () => {
   void hideDocumentEditor();
 });
@@ -6434,6 +6581,12 @@ onAuthChange(async (event, session) => {
   await handleAuthUser(session?.user ?? null, { offerUpload: Boolean(session?.user) });
 });
 
+try {
+  if (localStorage.getItem(STORAGE_LISTS_DRAWER) === "1") document.body.classList.add("lists-drawer-open");
+  if (localStorage.getItem(STORAGE_META_DRAWER) === "1") document.body.classList.add("meta-drawer-open");
+} catch {}
+syncEditorChrome();
+
 getUser()
   .then((user) => {
     if (user) {
@@ -6481,6 +6634,11 @@ window.__pomodoroTest = {
   flushDocumentAutosave,
   flushStageNoteAutosave,
   AUTOSAVE_MS,
+  setEditorFocus,
+  syncEditorChrome,
+  toggleEditorFocus,
+  setListsDrawer,
+  setMetaDrawer,
   pickNewer: (a, b) => (String(b.updatedAt) >= String(a.updatedAt) ? b : a),
   renderMarkdown,
   renderNoteMarkdown,
