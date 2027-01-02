@@ -5,6 +5,7 @@
 
 import { renderMarkdown } from "./markdown.js";
 import {
+  classifyKatexError,
   findLatexAround,
   getLoadedKatex,
   isDocRangeUsable,
@@ -95,9 +96,17 @@ export function mathMarkdownToHtml(md, opts = {}) {
   return html;
 }
 
+function latexErrorParts(error) {
+  const raw = String(error || "").trim();
+  const code = classifyKatexError(raw);
+  const friendly = t(`latex.error.${code}`);
+  return { friendly, raw: raw || null };
+}
+
 function latexErrorMessage(error) {
-  const detail = String(error || "").trim() || t("latex.invalidUnknown");
-  return t("latex.invalid", { error: detail });
+  const { friendly, raw } = latexErrorParts(error);
+  if (!raw) return friendly;
+  return t("latex.invalid", { error: `${friendly} — ${raw}` });
 }
 
 function currentShortcutLabel() {
@@ -108,10 +117,14 @@ function currentShortcutLabel() {
 function markMathDom(dom, tex, displayMode, check) {
   const source = String(tex || "");
   if (!check?.ok) {
+    const { friendly, raw } = latexErrorParts(check?.error);
     const message = latexErrorMessage(check?.error);
     dom.classList.add("math-invalid");
     dom.setAttribute("title", message);
     dom.setAttribute("aria-label", message);
+    dom.setAttribute("data-latex-friendly", friendly);
+    if (raw) dom.setAttribute("data-latex-error", raw);
+    else dom.removeAttribute("data-latex-error");
     dom.setAttribute("aria-invalid", "true");
     const tag = displayMode ? "pre" : "code";
     dom.innerHTML = `<${tag} class="latex-invalid-source">${escapeAttr(source)}</${tag}>`;
@@ -157,11 +170,11 @@ function createMathExtensions(Node, InputRule) {
         if (!dom.classList.contains("math-invalid")) return;
         event.preventDefault();
         event.stopPropagation();
-        showLatexError(dom, dom.getAttribute("title") || t("latex.invalidUnknown"));
+        showLatexError(dom);
       };
       dom.addEventListener("mouseenter", (event) => {
         if (!dom.classList.contains("math-invalid")) return;
-        showLatexError(dom, dom.getAttribute("title") || t("latex.invalidUnknown"));
+        showLatexError(dom);
         event.stopPropagation();
       });
       dom.addEventListener("click", async (event) => {
@@ -465,8 +478,7 @@ function createLatexUxExtension(Extension, Plugin, PluginKey, Decoration, Decora
                 hideLatexError();
                 return false;
               }
-              const message = invalid.getAttribute("title") || invalid.getAttribute("data-latex-error") || "";
-              if (message) showLatexError(invalid, message);
+              showLatexError(invalid);
               return false;
             },
           },
@@ -504,12 +516,13 @@ function buildLatexDecorations(doc, Decoration, DecorationSet) {
     if (!span.tex) continue;
     const check = validateTex(span.tex, katex, span.display);
     if (check.ok) continue;
-    const message = latexErrorMessage(check.error);
+    const { friendly, raw } = latexErrorParts(check.error);
     decorations.push(
       Decoration.inline(span.from, span.to, {
         class: "latex-invalid",
-        title: message,
-        "data-latex-error": message,
+        title: latexErrorMessage(check.error),
+        "data-latex-friendly": friendly,
+        "data-latex-error": raw || "",
         "aria-invalid": "true",
       })
     );
@@ -546,9 +559,24 @@ function hideLatexError() {
   if (latexErrorEl) latexErrorEl.hidden = true;
 }
 
-function showLatexError(anchor, message) {
-  if (!latexErrorEl || !latexChromeRoot) return;
-  latexErrorEl.textContent = message;
+function showLatexError(anchor) {
+  if (!latexErrorEl || !latexChromeRoot || !(anchor instanceof Element)) return;
+  const friendly =
+    anchor.getAttribute("data-latex-friendly") ||
+    latexErrorParts(anchor.getAttribute("data-latex-error") || "").friendly ||
+    t("latex.error.unknown");
+  const raw = String(anchor.getAttribute("data-latex-error") || "").trim();
+  latexErrorEl.replaceChildren();
+  const primary = document.createElement("div");
+  primary.className = "latex-error-primary";
+  primary.textContent = friendly;
+  latexErrorEl.appendChild(primary);
+  if (raw) {
+    const detail = document.createElement("div");
+    detail.className = "latex-error-detail";
+    detail.textContent = raw;
+    latexErrorEl.appendChild(detail);
+  }
   latexErrorEl.hidden = false;
   const rootRect = latexChromeRoot.getBoundingClientRect();
   const rect = anchor.getBoundingClientRect();
@@ -1290,8 +1318,7 @@ function onLatexPointer(event) {
     if (event.type === "click") hideLatexError();
     return;
   }
-  const message = invalid.getAttribute("title") || invalid.getAttribute("data-latex-error") || "";
-  if (message) showLatexError(invalid, message);
+  showLatexError(invalid);
 }
 
 export function destroyNotesEditor() {

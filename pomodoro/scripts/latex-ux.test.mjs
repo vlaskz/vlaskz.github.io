@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import {
+  classifyKatexError,
   cleanKatexError,
   findLatexAround,
   isDocRangeUsable,
@@ -16,8 +17,14 @@ import { setLocale, t } from "../i18n.js";
 function fakeKatex() {
   return {
     renderToString(tex, opts = {}) {
-      if (/\\badcmd|\{$|\\frac\{[^}]*$/.test(String(tex))) {
-        const err = new Error("KaTeX parse error: Expected '}', got 'EOF' at position 6: \\frac{");
+      if (/\\badcmd/.test(String(tex))) {
+        const err = new Error("KaTeX parse error: Undefined control sequence \\badcmd at position 1: \\badcmd");
+        if (opts.throwOnError) throw err;
+      }
+      if (/\{$|\\frac\{[^}]*$/.test(String(tex))) {
+        const err = new Error(
+          "KaTeX parse error: Unexpected end of input in a macro argument, expected '}' at end of input: \\frac{a}{"
+        );
         if (opts.throwOnError) throw err;
       }
       const mode = opts.displayMode ? "katex-display" : "katex";
@@ -60,25 +67,36 @@ function fakeKatex() {
   assert.equal(validateTex("E=mc^2", katex, false).ok, true);
   const bad = validateTex("\\frac{a}{", katex, false);
   assert.equal(bad.ok, false);
-  assert.match(bad.error, /Expected/);
+  assert.match(bad.error, /macro argument|Expected|end of input/i);
   assert.equal(cleanKatexError("KaTeX parse error: Undefined control sequence \\foo at position 1"), "Undefined control sequence \\foo");
+  assert.equal(classifyKatexError(bad.error), "unclosed");
+  assert.equal(classifyKatexError("Undefined control sequence \\foo"), "undefined");
+  assert.equal(classifyKatexError("Unexpected end of input"), "eof");
+  assert.equal(classifyKatexError("Double superscript"), "double");
+  assert.equal(classifyKatexError("Expected group after '^'"), "unclosed");
 }
 
 {
   const html = renderMarkdown("ruim $\\frac{a}{$", { latex: true, katex: fakeKatex() });
   assert.match(html, /latex-invalid/);
   assert.match(html, /frac/);
+  assert.match(html, /data-latex-friendly=/);
+  assert.match(html, /Chave ou grupo não fechado|Unclosed brace/);
 }
 
 {
   setLocale("pt-BR");
   assert.match(t("latex.invalid", { error: "EOF" }), /LaTeX inválido/);
+  assert.equal(t("latex.error.unclosed"), "Chave ou grupo não fechado.");
+  assert.equal(t("latex.error.undefined"), "Comando LaTeX desconhecido.");
   assert.match(t("latex.renderHint", { shortcut: "Ctrl+Enter" }), /Ctrl\+Enter/);
   setLocale("en");
   assert.match(t("latex.invalid", { error: "EOF" }), /Invalid LaTeX/);
+  assert.equal(t("latex.error.unclosed"), "Unclosed brace or group.");
   assert.match(t("latex.renderHint", { shortcut: "Cmd+Enter" }), /mobile/i);
   setLocale("es");
   assert.match(t("latex.invalid", { error: "EOF" }), /LaTeX inválido/);
+  assert.equal(t("latex.error.unclosed"), "Llave o grupo sin cerrar.");
   assert.match(t("latex.renderAction"), /Renderizar/);
   setLocale("pt-BR");
 }

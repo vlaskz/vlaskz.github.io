@@ -1,6 +1,6 @@
 /** Minimal markdown → safe HTML (no external deps, XSS-safe). Optional KaTeX for $...$ / $$...$$. */
 
-import { cleanKatexError, renderTex, validateTex } from "./katex-runtime.js";
+import { classifyKatexError, cleanKatexError, renderTex, validateTex } from "./katex-runtime.js";
 import { t } from "./i18n.js";
 
 const ESC = {
@@ -224,8 +224,10 @@ export function renderMarkdown(source, options = {}) {
     const check = options.katex ? validateTex(item.tex, options.katex, item.display) : { ok: true, error: null };
     const rendered = options.katex && check.ok ? renderTex(item.tex, options.katex, item.display) : null;
     const invalid = Boolean(options.katex && !check.ok);
+    const raw = invalid ? String(check.error || cleanKatexError(check.error) || "").trim() : "";
+    const friendly = invalid ? t(`latex.error.${classifyKatexError(raw)}`) : "";
     const title = invalid
-      ? ` title="${escapeHtml(t("latex.invalid", { error: check.error || cleanKatexError(check.error) || t("latex.invalidUnknown") }))}"`
+      ? ` title="${escapeHtml(raw ? t("latex.invalid", { error: `${friendly} — ${raw}` }) : friendly)}" data-latex-friendly="${escapeHtml(friendly)}"${raw ? ` data-latex-error="${escapeHtml(raw)}"` : ""}`
       : "";
     const cls = invalid ? "latex-fallback latex-invalid" : "latex-fallback";
     const fallback = item.display
