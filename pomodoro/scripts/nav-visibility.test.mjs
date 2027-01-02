@@ -96,7 +96,9 @@ async function openView(page, view, mobile) {
 
 async function assertNav(page, vp, view) {
   const mobile = Boolean(vp.mobile) || vp.width <= 900;
-  const info = await page.evaluate(({ mobile }) => {
+  const info = await page.evaluate((args) => {
+    const mobile = Boolean(args.mobile);
+    const currentView = String(args.currentView || "");
     const visible = (el) => {
       if (!el || el.hidden) return false;
       const s = getComputedStyle(el);
@@ -118,6 +120,16 @@ async function assertNav(page, vp, view) {
     const clickable = Boolean(
       hit && target && (hit === target || target.contains(hit) || hit.closest?.("#primary-nav, #mobile-tabbar"))
     );
+    const expectedDesktop = currentView === "materias" ? "foco" : currentView;
+    const activeDesktop = document.querySelector(".nav-seg.is-active")?.getAttribute("data-nav") || null;
+    const activeMobile = document.querySelector(".mobile-tabbar .tabbar-btn.is-active")?.id || null;
+    const mobileMap = {
+      foco: "tabbar-foco",
+      agenda: "tabbar-agenda",
+      materias: "tabbar-materias",
+      notas: "tabbar-notas",
+      documentos: "tabbar-docs",
+    };
     return {
       topbar: visible(topbar),
       primary: visible(primary),
@@ -131,14 +143,23 @@ async function assertNav(page, vp, view) {
       overlayOn: overlay && !overlay.hidden && getComputedStyle(overlay).display !== "none",
       clickable,
       hit: hit?.id || hit?.className || null,
+      activeDesktop,
+      expectedDesktop,
+      activeMobile,
+      expectedMobileId: mobileMap[currentView] || null,
     };
-  }, { mobile });
+  }, { mobile, currentView: view });
 
   if (!info.topbar) fail(`${vp.name}/${view}: topbar not visible`);
   if (mobile) {
     if (!info.tabbar) fail(`${vp.name}/${view}: mobile tabbar not visible`);
+    if (info.activeMobile !== info.expectedMobileId) {
+      fail(`${vp.name}/${view}: mobile active=${info.activeMobile} expected=${info.expectedMobileId}`);
+    }
   } else if (!info.primary) {
     fail(`${vp.name}/${view}: primary-nav not visible`);
+  } else if (info.activeDesktop !== info.expectedDesktop) {
+    fail(`${vp.name}/${view}: desktop active=${info.activeDesktop} expected=${info.expectedDesktop}`);
   }
   if (info.agendaCoversTop) fail(`${vp.name}/${view}: agenda covers full viewport including header`);
   if (view === "agenda" && info.overlayOn) fail(`${vp.name}/${view}: overlay should not cover agenda primary view`);
