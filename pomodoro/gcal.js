@@ -1,20 +1,35 @@
-/** Google Calendar readonly client (browser-only token). */
+/**
+ * Google Calendar readonly client.
+ *
+ * Cause (#76): Supabase `provider_token` is a short-lived Google access token (~1h)
+ * stored only in sessionStorage. After reload / session refresh / expiry the Agenda
+ * connection drops. Fix: request offline access, persist `provider_refresh_token` on
+ * the server (RLS-locked table via Edge Function), and renew access tokens there.
+ * Client secret never ships in this repo — only Edge Function secret
+ * `GOOGLE_OAUTH_CLIENT_SECRET` (+ `GOOGLE_OAUTH_CLIENT_ID`).
+ */
 
 import { getSupabase, getSession } from "./auth.js";
-import { appRedirectUrl } from "./config.js";
+import { appRedirectUrl, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./config.js";
 import { t } from "./i18n.js";
 
 const GCAL_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 const TOKEN_KEY = "pomodoro.gcal.providerToken.v1";
+const EXPIRES_KEY = "pomodoro.gcal.accessExpires.v1";
 const CALENDARS_KEY = "pomodoro.gcal.calendars.v1";
 const ENABLED_KEY = "pomodoro.gcal.enabled.v1";
 const SELECTED_KEY = "pomodoro.gcal.selected.v1";
 const ACCOUNT_KEY = "pomodoro.gcal.accountEmail.v1";
+const SERVER_LINKED_KEY = "pomodoro.gcal.serverLinked.v1";
 
 /** @type {string | null} */
 let memoryToken = null;
+/** @type {number} epoch ms when memory/session access token expires */
+let memoryExpiresAt = 0;
 /** @type {'ok' | 'missing' | 'expired'} */
 let tokenState = "missing";
+/** @type {Promise<string | null> | null} */
+let renewInflight = null;
 
 export function gcalScope() {
   return GCAL_SCOPE;
@@ -58,21 +73,39 @@ function cacheCalendars(list) {
   sessionStorage.setItem(CALENDARS_KEY, JSON.stringify(list || []));
 }
 
+function isServerLinked() {
+  return localStorage.getItem(SERVER_LINKED_KEY) === "1";
+}
+
+function setServerLinked(on) {
+  localStorage.setItem(SERVER_LINKED_KEY, on ? "1" : "0");
+}
+
 export function getStoredGcalToken() {
   if (memoryToken) return memoryToken;
   try {
     memoryToken = sessionStorage.getItem(TOKEN_KEY);
+    const exp = Number(sessionStorage.getItem(EXPIRES_KEY) || 0);
+    memoryExpiresAt = Number.isFinite(exp) ? exp : 0;
   } catch {
     memoryToken = null;
+    memoryExpiresAt = 0;
   }
   return memoryToken;
 }
 
-export function setStoredGcalToken(token) {
+export function setStoredGcalToken(token, expiresAtMs = 0) {
   memoryToken = token || null;
+  memoryExpiresAt = token && expiresAtMs ? expiresAtMs : 0;
   try {
-    if (token) sessionStorage.setItem(TOKEN_KEY, token);
-    else sessionStorage.removeItem(TOKEN_KEY);
+    if (token) {
+      sessionStorage.setItem(TOKEN_KEY, token);
+      if (expiresAtMs) sessionStorage.setItem(EXPIRES_KEY, String(expiresAtMs));
+      else sessionStorage.removeItem(EXPIRES_KEY);
+    } else {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(EXPIRES_KEY);
+    }
   } catch {
     /* ignore */
   }
@@ -85,7 +118,9 @@ export function clearGcalToken() {
 
 export function getGcalTokenState() {
   if (getStoredGcalToken()) return tokenState === "expired" ? "expired" : "ok";
-  return tokenState === "expired" ? "expired" : "missing";
+  if (tokenState === "expired") return "expired";
+  if (isServerLinked() || getGcalAccountEmail()) return "expired";
+  return "missing";
 }
 
 export function setGcalTokenState(state) {
@@ -94,7 +129,7 @@ export function setGcalTokenState(state) {
 
 export function getGcalAccountEmail() {
   try {
-    return sessionStorage.getItem(ACCOUNT_KEY) || "";
+    return sessionStorage.getItem(ACCOUNT_KEY) || localStorage.getItem(ACCOUNT_KEY) || "";
   } catch {
     return "";
   }
@@ -102,32 +137,156 @@ export function getGcalAccountEmail() {
 
 export function setGcalAccountEmail(email) {
   try {
-    if (email) sessionStorage.setItem(ACCOUNT_KEY, String(email));
-    else sessionStorage.removeItem(ACCOUNT_KEY);
-  } catch {
-    /* ignore */
-  }
-}
-
-export function disconnectGoogleCalendar() {
-  clearGcalToken();
-  setGcalAccountEmail("");
-  setGcalLayerEnabled(false);
-  try {
-    sessionStorage.removeItem(CALENDARS_KEY);
+    if (email) {
+      sessionStorage.setItem(ACCOUNT_KEY, String(email));
+      localStorage.setItem(ACCOUNT_KEY, String(email));
+    } else {
+      sessionStorage.removeItem(ACCOUNT_KEY);
+      localStorage.removeItem(ACCOUNT_KEY);
+    }
   } catch {
     /* ignore */
   }
 }
 
 /**
- * Capture provider_token from the current Supabase session when Calendar scope is present.
+ * Call the gcal-oauth Edge Function. Used by production and by tests (injectable).
+ * @param {{ action: string, [k: string]: unknown }} body
+ * @param {{ fetchImpl?: typeof fetch, accessToken?: string }} [opts]
  */
+export async function callGcalOAuthFunction(body, opts = {}) {
+  const fetchImpl = opts.fetchImpl || fetch;
+  let accessToken = opts.accessToken || "";
+  if (!accessToken) {
+    const session = await getSession();
+    accessToken = session?.access_token || "";
+  }
+  if (!accessToken) {
+    const err = new Error(t("gcal.err.connect"));
+    err.code = "GCAL_AUTH_REQUIRED";
+    throw err;
+  }
+  const res = await fetchImpl(`${SUPABASE_URL}/functions/v1/gcal-oauth`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json?.error || `gcal-oauth ${res.status}`);
+    err.code = json?.code || (res.status === 404 ? "NOT_CONNECTED" : "GCAL_FN_ERROR");
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+/**
+ * Persist provider_refresh_token on the server (never keep it in localStorage).
+ */
+export async function storeGcalRefreshOnServer(session) {
+  const refresh = session?.provider_refresh_token || null;
+  const access = session?.provider_token || null;
+  if (!refresh) return null;
+  const email =
+    session?.user?.email || session?.user?.user_metadata?.email || getGcalAccountEmail() || "";
+  const result = await callGcalOAuthFunction({
+    action: "store",
+    refresh_token: refresh,
+    access_token: access || undefined,
+    expires_in: 3600,
+    account_email: email || undefined,
+    scope: GCAL_SCOPE,
+  });
+  setServerLinked(true);
+  if (result?.access_token) {
+    const exp = result.expires_at ? Date.parse(result.expires_at) : Date.now() + 55 * 60 * 1000;
+    setStoredGcalToken(result.access_token, exp);
+    setGcalTokenState("ok");
+  } else if (access) {
+    setStoredGcalToken(access, Date.now() + 55 * 60 * 1000);
+    setGcalTokenState("ok");
+  }
+  if (email) setGcalAccountEmail(email);
+  return result;
+}
+
+/**
+ * Obtain a valid access token: memory/session if still fresh, else Edge Function renew.
+ * @param {{ force?: boolean, fetchImpl?: typeof fetch, now?: number }} [opts]
+ */
+export async function ensureGcalAccessToken(opts = {}) {
+  const now = opts.now ?? Date.now();
+  const existing = getStoredGcalToken();
+  const fresh = existing && memoryExpiresAt && memoryExpiresAt - now > 60_000;
+  if (!opts.force && fresh) {
+    setGcalTokenState("ok");
+    return existing;
+  }
+  if (renewInflight) return renewInflight;
+
+  renewInflight = (async () => {
+    try {
+      // Prefer server refresh (survives reload / >1h).
+      try {
+        const json = await callGcalOAuthFunction(
+          { action: "access" },
+          { fetchImpl: opts.fetchImpl, accessToken: opts.accessToken }
+        );
+        if (json?.access_token) {
+          const exp = json.expires_at ? Date.parse(json.expires_at) : now + 55 * 60 * 1000;
+          setStoredGcalToken(json.access_token, exp);
+          setServerLinked(true);
+          setGcalTokenState("ok");
+          if (json.account_email) setGcalAccountEmail(json.account_email);
+          return json.access_token;
+        }
+      } catch (err) {
+        if (err?.code === "REFRESH_REVOKED" || err?.code === "NOT_CONNECTED") {
+          setServerLinked(false);
+          setStoredGcalToken(null);
+          setGcalTokenState("expired");
+          throw err;
+        }
+        // Fall through to session provider_token for first-connect / offline secrets.
+      }
+
+      const session = await getSession();
+      if (session?.provider_refresh_token) {
+        await storeGcalRefreshOnServer(session);
+      }
+      const token = session?.provider_token || getStoredGcalToken();
+      if (token) {
+        setStoredGcalToken(token, now + 55 * 60 * 1000);
+        setGcalTokenState("ok");
+        return token;
+      }
+      setGcalTokenState(isServerLinked() || getGcalAccountEmail() ? "expired" : "missing");
+      return null;
+    } finally {
+      renewInflight = null;
+    }
+  })();
+
+  return renewInflight;
+}
+
 export async function refreshGcalTokenFromSession() {
   const session = await getSession();
+  if (session?.provider_refresh_token) {
+    try {
+      await storeGcalRefreshOnServer(session);
+    } catch (err) {
+      console.warn("gcal store refresh failed", err);
+    }
+  }
   const token = session?.provider_token || null;
   if (token) {
-    setStoredGcalToken(token);
+    setStoredGcalToken(token, Date.now() + 55 * 60 * 1000);
     setGcalTokenState("ok");
     const email = session?.user?.email || session?.user?.user_metadata?.email || "";
     if (email) setGcalAccountEmail(email);
@@ -136,8 +295,23 @@ export async function refreshGcalTokenFromSession() {
 }
 
 /**
- * Explicit opt-in: link/reauth Google with calendar.readonly. Does not run on normal login.
+ * Probe server link status after login (restores reconnect chrome without access token).
  */
+export async function syncGcalConnectionStatus() {
+  try {
+    const json = await callGcalOAuthFunction({ action: "status" });
+    if (json?.connected) {
+      setServerLinked(true);
+      if (json.account_email) setGcalAccountEmail(json.account_email);
+      if (!getStoredGcalToken()) setGcalTokenState("expired");
+      return json;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 export async function connectGoogleCalendar() {
   const supabase = getSupabase();
   const { data, error } = await supabase.auth.linkIdentity({
@@ -153,7 +327,6 @@ export async function connectGoogleCalendar() {
     },
   });
   if (error) {
-    // Fallback for accounts that need signInWithOAuth instead of linkIdentity
     const retry = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
@@ -177,7 +350,11 @@ export async function connectGoogleCalendar() {
     window.location.assign(data.url);
     return { redirected: true };
   }
-  const token = await refreshGcalTokenFromSession();
+  const session = await getSession();
+  if (session?.provider_refresh_token) {
+    await storeGcalRefreshOnServer(session);
+  }
+  const token = await ensureGcalAccessToken();
   if (!token) {
     const err = new Error(t("gcal.err.scope"));
     err.code = "GCAL_SCOPE_MISSING";
@@ -186,8 +363,25 @@ export async function connectGoogleCalendar() {
   return { redirected: false, token };
 }
 
+export async function disconnectGoogleCalendar() {
+  try {
+    await callGcalOAuthFunction({ action: "disconnect" });
+  } catch (err) {
+    console.warn("gcal disconnect server", err);
+  }
+  clearGcalToken();
+  setGcalAccountEmail("");
+  setGcalLayerEnabled(false);
+  setServerLinked(false);
+  try {
+    sessionStorage.removeItem(CALENDARS_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function gcalFetch(path, params = {}) {
-  const token = getStoredGcalToken() || (await refreshGcalTokenFromSession());
+  let token = await ensureGcalAccessToken();
   if (!token) {
     const err = new Error(t("gcal.err.connect"));
     err.code = "GCAL_TOKEN_MISSING";
@@ -197,9 +391,23 @@ async function gcalFetch(path, params = {}) {
   for (const [k, v] of Object.entries(params)) {
     if (v != null && v !== "") url.searchParams.set(k, String(v));
   }
-  const res = await fetch(url, {
+  let res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
+  if (res.status === 401 || res.status === 403) {
+    // Access token expired — force server renew once.
+    token = await ensureGcalAccessToken({ force: true });
+    if (!token) {
+      setStoredGcalToken(null);
+      setGcalTokenState("expired");
+      const err = new Error(t("gcal.err.expired"));
+      err.code = "GCAL_TOKEN_EXPIRED";
+      throw err;
+    }
+    res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  }
   if (res.status === 401 || res.status === 403) {
     setStoredGcalToken(null);
     setGcalTokenState("expired");
@@ -276,11 +484,14 @@ export function friendlyGcalError(err) {
   if (code === "GCAL_SCOPE_MISSING" || msg.includes("scope")) {
     return t("gcal.err.scopeFriendly");
   }
-  if (code === "GCAL_TOKEN_MISSING") {
+  if (code === "GCAL_TOKEN_MISSING" || code === "NOT_CONNECTED" || code === "GCAL_AUTH_REQUIRED") {
     return t("gcal.err.missingFriendly");
   }
-  if (code === "GCAL_TOKEN_EXPIRED") {
+  if (code === "GCAL_TOKEN_EXPIRED" || code === "REFRESH_REVOKED") {
     return t("gcal.err.expiredFriendly");
+  }
+  if (code === "SECRET_MISSING") {
+    return t("gcal.err.secretMissing");
   }
   if (msg.includes("access_denied") || msg.includes("cancelled") || msg.includes("canceled")) {
     return t("gcal.err.cancelled");

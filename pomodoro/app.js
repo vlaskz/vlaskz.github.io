@@ -191,6 +191,7 @@ import {
   clearGcalToken,
   connectGoogleCalendar,
   disconnectGoogleCalendar,
+  ensureGcalAccessToken,
   friendlyGcalError,
   getGcalAccountEmail,
   getGcalTokenState,
@@ -205,6 +206,7 @@ import {
   setGcalAccountEmail,
   setGcalLayerEnabled,
   setGcalTokenState,
+  syncGcalConnectionStatus,
 } from "./gcal.js";
 import { uiAlert, uiConfirm, uiPrompt } from "./ui-dialog.js";
 
@@ -2789,6 +2791,7 @@ async function handleAuthUser(user, { offerUpload = false } = {}) {
     }
   }
   refreshGcalTokenFromSession().catch(() => {});
+  syncGcalConnectionStatus().then(() => updateGcalChrome()).catch(() => {});
   await doSync();
 }
 
@@ -4550,7 +4553,8 @@ async function loadGcalForRange(range) {
   }
   try {
     await refreshGcalTokenFromSession();
-    if (!getStoredGcalToken()) {
+    const token = await ensureGcalAccessToken();
+    if (!token) {
       if (getGcalAccountEmail()) setGcalTokenState("expired");
       setGcalStatus(friendlyGcalError({ code: "GCAL_TOKEN_MISSING" }), { tone: "warn" });
       gcalEventsCache = [];
@@ -4962,7 +4966,7 @@ async function handleGcalDisconnect() {
     tone: "danger",
   });
   if (!ok) return;
-  disconnectGoogleCalendar();
+  await disconnectGoogleCalendar();
   if (els.gcalToggle) els.gcalToggle.checked = false;
   setGcalStatus(t("agenda.gcalDisconnected"), { tone: "info" });
   updateGcalChrome();
