@@ -1260,9 +1260,11 @@ function setProviderButtonState(btn, provider, enabledMap) {
     return;
   }
   btn.hidden = false;
-  const enabled = enabledMap ? Boolean(enabledMap[provider]) : null;
+  // null map = unknown yet — keep optimistic enabled look without marking Em breve.
+  if (!enabledMap) return;
+  const enabled = Boolean(enabledMap[provider]);
   const soon = btn.querySelector(".provider-soon");
-  if (enabled === false) {
+  if (!enabled) {
     btn.classList.add("is-disabled");
     btn.setAttribute("aria-disabled", "true");
     btn.title = "Em breve";
@@ -1367,7 +1369,8 @@ function openAuthModal({ view = "main", mode = "signin" } = {}) {
   els.authModal.hidden = false;
   els.panelOverlay.hidden = false;
   els.accountOpen.setAttribute("aria-expanded", "true");
-  refreshOAuthButtons({ force: true });
+  renderOAuthButtons(cachedExternalProviders());
+  refreshOAuthButtons({ force: true }).catch(() => {});
   const focusTarget =
     view === "recovery"
       ? els.authNewPassword

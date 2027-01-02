@@ -1,5 +1,5 @@
 /* Pomodoro service worker — relative paths for /pomodoro/ subpath */
-const CACHE_NAME = "pomodoro-v7";
+const CACHE_NAME = "pomodoro-v8";
 const ASSETS = [
   "./",
   "./index.html",
@@ -19,8 +19,12 @@ const ASSETS = [
   "./icons/icon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
-  "./fonts/QGYvz_MVcBeNP4NJtEtq.woff2",
-  "./fonts/QGYvz_MVcBeNP4NJuktqQ4E.woff2",
+  "./fonts/manrope-400.woff2",
+  "./fonts/manrope-500.woff2",
+  "./fonts/manrope-600.woff2",
+  "./fonts/manrope-700.woff2",
+  "./fonts/manrope-ext-400.woff2",
+  "./fonts/manrope-ext-700.woff2",
   "./fonts/JetBrainsMono-Medium.woff2",
   "./fonts/JetBrainsMono-Bold.woff2",
 ];
