@@ -459,6 +459,28 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   await shot(page, "phase-c-documents.png");
 }
 
+// Issue #27: SVG tabbar + appearance accents
+{
+  const visual = await page.evaluate(() => {
+    const svgIcon = document.querySelector("#tabbar-foco .tabbar-ico use");
+    const appearanceBtn = document.querySelector('[data-settings-section="appearance"]');
+    return {
+      tabSvg: Boolean(svgIcon),
+      appearance: Boolean(appearanceBtn),
+    };
+  });
+  if (!visual.tabSvg) fail("tabbar SVG icons missing");
+  if (!visual.appearance) fail("appearance settings missing");
+  await page.click("#settings-open");
+  await page.waitForTimeout(200);
+  await page.locator('[data-settings-section="appearance"]').click({ force: true });
+  await page.waitForTimeout(200);
+  if ((await page.locator("#theme-presets .theme-preset-chip").count()) < 3) fail("theme presets missing");
+  await shot(page, "issue-27-appearance.png");
+  await page.click("#settings-close");
+  console.log("issue 27 visual ok", visual);
+}
+
 // SW version
 const swVersion = await page.evaluate(async () => {
   if (!("serviceWorker" in navigator)) return null;

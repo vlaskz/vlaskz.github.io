@@ -95,6 +95,16 @@ import {
   readMarkdownFile,
 } from "./documents-vault.js";
 import {
+  THEME_PRESETS,
+  applyAccentVars,
+  contrastRatio,
+  ensureAaBackground,
+  loadThemeColors,
+  meetsAa,
+  normalizeThemeColors,
+  saveThemeColors,
+} from "./theme-colors.js";
+import {
   loadSyncState,
   markUploadOffered,
   noteToRemote,
@@ -298,6 +308,10 @@ const els = {
   settingAnimations: document.getElementById("setting-animations"),
   settingZenFullscreen: document.getElementById("setting-zen-fullscreen"),
   settingLatex: document.getElementById("setting-latex"),
+  settingAccentPrimary: document.getElementById("setting-accent-primary"),
+  settingAccentSecondary: document.getElementById("setting-accent-secondary"),
+  themePresets: document.getElementById("theme-presets"),
+  themeContrast: document.getElementById("theme-contrast"),
   settingVolume: document.getElementById("setting-volume"),
   settingFocusSound: document.getElementById("setting-focus-sound"),
   settingBreakSound: document.getElementById("setting-break-sound"),
@@ -527,6 +541,7 @@ let settings = loadSettings();
 let settingsUpdatedAt = localStorage.getItem(STORAGE_SETTINGS_UPDATED) || nowIso();
 let stats = loadStats();
 let theme = loadTheme();
+let themeColors = loadThemeColors();
 /** @type {import('./db.js').SessionRecord[]} */
 let sessionsCache = [];
 /** @type {import('./db.js').NoteRecord[]} */
@@ -691,6 +706,40 @@ function applyTheme() {
   els.themeToggle?.setAttribute("aria-label", `Alternar tema ${next}`);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dark" ? "#2b2f3a" : "#e6e9ef");
+  applyAccentVars(themeColors, theme === "dark" ? "dark" : "light");
+  updateThemeContrastHint();
+}
+
+function updateThemeContrastHint() {
+  if (!els.themeContrast) return;
+  const aa = ensureAaBackground(themeColors.primary);
+  const ratio = contrastRatio(aa.fg, aa.bg);
+  const ok = meetsAa(aa.fg, aa.bg);
+  els.themeContrast.textContent = `Contraste AA do botão: ${ratio.toFixed(2)}:1 — ${ok ? "ok" : "baixo"}`;
+  els.themeContrast.dataset.tone = ok ? "ok" : "warn";
+}
+
+function renderThemePresets() {
+  if (!els.themePresets) return;
+  els.themePresets.innerHTML = THEME_PRESETS.map((p) => {
+    const active = themeColors.preset === p.id;
+    return `<button type="button" class="theme-preset-chip${active ? " is-active" : ""}" data-theme-preset="${p.id}" style="--swatch:${p.primary};--swatch2:${p.secondary}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(p.label)}</button>`;
+  }).join("");
+}
+
+function fillAppearanceForm() {
+  if (els.settingAccentPrimary) els.settingAccentPrimary.value = themeColors.primary;
+  if (els.settingAccentSecondary) els.settingAccentSecondary.value = themeColors.secondary;
+  renderThemePresets();
+  updateThemeContrastHint();
+}
+
+function commitThemeColors(next) {
+  themeColors = normalizeThemeColors(next);
+  saveThemeColors(themeColors);
+  applyTheme();
+  updateAtmosphere();
+  fillAppearanceForm();
 }
 
 function clampInt(value, min, max, fallback) {
@@ -859,10 +908,15 @@ function updateAtmosphere() {
   document.documentElement.dataset.phase = phase;
   document.documentElement.style.setProperty("--phase-progress", String(Math.max(0, Math.min(1, progress))));
   document.documentElement.classList.toggle("animations-off", !animationsEnabled());
+  // Favicon follows theme accent (aligned with Soft UI accents, not industrial traffic-light hues).
   const color =
-    phase === "focus" ? (theme === "light" ? "#c94a3a" : "#e85d4c") :
-    phase === "longBreak" ? (theme === "light" ? "#2f8f6b" : "#3dba8b") :
-    theme === "light" ? "#2f6f8f" : "#5eb0d6";
+    phase === "focus"
+      ? themeColors.primary
+      : phase === "longBreak"
+        ? themeColors.secondary
+        : theme === "light"
+          ? "#1f7d7c"
+          : "#4ec5c5";
   updateFaviconProgress(progress, color, theme === "light" ? "rgba(27,34,41,0.15)" : "rgba(255,255,255,0.15)");
 }
 
@@ -1027,7 +1081,7 @@ function renderSubjectsRail() {
             <span class="entry-meta">${escapeHtml(subtitle)}</span>
           </span>
         </button>
-        <button type="button" class="btn btn-ghost btn-compact subject-quick" data-quick-timer="${t.id}" title="Iniciar com esta matéria">▶</button>
+        <button type="button" class="btn btn-ghost btn-compact subject-quick" data-quick-timer="${t.id}" title="Iniciar com esta matéria" aria-label="Iniciar"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-play"/></svg></button>
       </div>`;
     })
     .join("") || `<div class="rail-empty neu-inset-panel"><p>Nenhuma matéria ainda.</p><p class="history-hint">Crie presets (Cálculo, História…) para reutilizar durações e notas.</p></div>`;
@@ -1502,6 +1556,7 @@ function fillSettingsForm() {
   if (els.settingLoopAlarm) els.settingLoopAlarm.checked = Boolean(settings.loopUntilAck);
   if (els.settingAmbient) els.settingAmbient.checked = Boolean(settings.ambientTick);
   if (els.settingVibrate) els.settingVibrate.checked = Boolean(settings.vibrateEnabled);
+  fillAppearanceForm();
   populateSoundSelects();
 }
 
@@ -4205,12 +4260,37 @@ els.themeToggle?.addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
   localStorage.setItem(STORAGE_THEME, theme);
   applyTheme();
+  updateAtmosphere();
 });
 document.getElementById("btn-mobile-theme")?.addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
   localStorage.setItem(STORAGE_THEME, theme);
   applyTheme();
+  updateAtmosphere();
   closeAccountMenu();
+});
+els.themePresets?.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const id = target.getAttribute("data-theme-preset");
+  if (!id) return;
+  const preset = THEME_PRESETS.find((p) => p.id === id);
+  if (!preset) return;
+  commitThemeColors({ preset: preset.id, primary: preset.primary, secondary: preset.secondary });
+});
+els.settingAccentPrimary?.addEventListener("input", () => {
+  commitThemeColors({
+    preset: null,
+    primary: els.settingAccentPrimary.value,
+    secondary: els.settingAccentSecondary?.value || themeColors.secondary,
+  });
+});
+els.settingAccentSecondary?.addEventListener("input", () => {
+  commitThemeColors({
+    preset: null,
+    primary: els.settingAccentPrimary?.value || themeColors.primary,
+    secondary: els.settingAccentSecondary.value,
+  });
 });
 document.getElementById("btn-mobile-history")?.addEventListener("click", () => {
   closeAccountMenu();
