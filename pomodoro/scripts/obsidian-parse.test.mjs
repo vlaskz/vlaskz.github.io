@@ -21,7 +21,9 @@ import { renderMarkdownWithWiki } from "../wiki-render.js";
   const out = replaceWikiLinks("x [[A]] y", (l) => `<a>${l.title}</a>`);
   assert.equal(out, "x <a>A</a> y");
   const escaped = replaceWikiLinks("x \\[[A]] y", () => "NO");
-  assert.match(escaped, /\[\[A\]\]/);
+  assert.equal(escaped, "x [[A]] y");
+  const turndownEscaped = replaceWikiLinks("x \\[\\[A\\]\\] y", () => "NO");
+  assert.equal(turndownEscaped, "x [[A]] y");
 }
 
 {

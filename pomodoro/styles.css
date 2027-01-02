@@ -7176,9 +7176,9 @@ html {
   flex: 1 1 auto;
   min-height: min(48dvh, 26rem);
   padding: 1rem 1.1rem;
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  box-shadow: var(--neu-inset);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   overflow: auto;
 }
 .document-editor .document-body:not([hidden]) {
@@ -7188,21 +7188,61 @@ html {
 }
 .docs-mode-toggle {
   display: inline-flex;
-  gap: 0.2rem;
-  padding: 0.15rem;
-  border-radius: var(--radius-sm);
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.1rem;
+  margin: 0.45rem 0.55rem 0.15rem;
+  padding: 0.12rem;
+  border-radius: 999px;
   background: var(--bg);
   box-shadow: var(--neu-inset);
+  flex: 0 0 auto;
 }
-.docs-mode-toggle .btn.is-active {
+.docs-mode-toggle[hidden] {
+  display: none !important;
+}
+.docs-mode-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.78rem;
+  min-height: 1.7rem;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.docs-mode-btn.is-active {
   background: var(--bg-soft);
   box-shadow: var(--neu-outset);
-  color: var(--accent-strong);
+  color: var(--text);
+}
+.docs-help-menu[hidden] {
+  display: none !important;
+}
+.docs-help-menu-panel {
+  min-width: 12rem;
+  flex-direction: column;
+}
+.docs-help-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.55rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
 }
 .docs-help-popover {
   position: absolute;
   z-index: 40;
-  right: 0;
+  right: 0.35rem;
   top: calc(100% + 0.35rem);
   width: min(22rem, 90vw);
   padding: 0.75rem 0.85rem;
@@ -8017,6 +8057,7 @@ html {
   flex: 0 0 auto;
   min-height: 2.4rem;
   padding: 0.25rem 0.15rem;
+  position: relative;
 }
 .notes-view-header h2 {
   margin: 0;
@@ -8106,12 +8147,22 @@ html {
 }
 .toolbar-more:not([open]) .toolbar-more-panel { display: none; }
 
-.docs-mode-strip {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  flex: 0 0 auto;
-  position: relative;
+.docs-surface {
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--neu-inset);
+  overflow: hidden;
+}
+.document-reader {
+  box-shadow: none;
+  border-radius: 0;
+  background: transparent;
+}
+#document-editor-chrome {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  margin-top: 0;
 }
 
 /* Editor-first master/detail: list is a drawer */
@@ -8171,6 +8222,10 @@ html {
   min-height: 0 !important;
   display: flex;
   flex-direction: column;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--neu-inset);
+  overflow: hidden;
 }
 #document-editor-chrome {
   flex: 1 1 auto;
@@ -8279,7 +8334,8 @@ body.editor-focus .notes-list-column,
 body.editor-focus #notes-list-column,
 body.editor-focus #documents-list-column,
 body.editor-focus .editor-meta-drawer,
-body.editor-focus .docs-mode-strip,
+body.editor-focus .docs-mode-toggle,
+body.editor-focus .document-help-menu,
 body.editor-focus .editor-toolbar,
 body.editor-focus .history-hint,
 body.editor-focus .note-image-status,
@@ -8361,12 +8417,7 @@ body.editor-active .document-reader {
 }
 body.editor-active .notes-view-header {
   min-height: 2.1rem;
-  max-height: 2.4rem;
-}
-body.editor-active .docs-mode-strip {
-  min-height: 2rem;
-  max-height: 2.2rem;
-  margin: 0;
+  max-height: 2.6rem;
 }
 @media (min-width: 901px) {
   .app:has(.app-layout.notes-open) {
@@ -8394,7 +8445,6 @@ body.editor-active .docs-mode-strip {
   }
 }
 /* Focus: kill remaining chrome height */
-body.editor-focus .docs-mode-strip,
 body.editor-focus .notes-header-actions {
   display: none !important;
 }
@@ -8429,11 +8479,10 @@ body.editor-active:not(.editor-focus) #document-editor-chrome:not([hidden]) {
 }
 body.editor-active:not(.editor-focus) #note-toolbar,
 body.editor-active:not(.editor-focus) #document-toolbar,
-body.editor-active:not(.editor-focus) .docs-mode-strip,
 body.editor-active:not(.editor-focus) .notes-view-header {
   flex: 0 0 auto !important;
   height: auto !important;
-  max-height: 2.35rem !important;
+  max-height: 2.6rem !important;
 }
 body.editor-active:not(.editor-focus) #note-editor-mount .ProseMirror,
 body.editor-active:not(.editor-focus) #document-editor-mount .ProseMirror,
@@ -8613,5 +8662,27 @@ html.ctx-menu-open body {
   .ctx-menu-trigger {
     opacity: 1;
     pointer-events: auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .notes-view-header {
+    gap: 0.25rem;
+  }
+  .notes-header-actions {
+    gap: 0.12rem;
+  }
+  .notes-header-actions .icon-btn,
+  .notes-header-actions .btn-icon,
+  .notes-header-actions .toolbar-more-summary {
+    width: 2.15rem;
+    height: 2.15rem;
+    min-width: 2.15rem;
+    min-height: 2.15rem;
+  }
+  .docs-help-popover {
+    right: 0.2rem;
+    left: 0.2rem;
+    width: auto;
   }
 }

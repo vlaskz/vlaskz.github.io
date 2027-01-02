@@ -503,6 +503,8 @@ const els = {
   documentsEditorEmpty: document.getElementById("documents-editor-empty"),
   documentHelp: document.getElementById("document-help"),
   documentHelpPopover: document.getElementById("document-help-popover"),
+  documentHelpMenu: document.getElementById("document-help-menu"),
+  documentModeToggle: document.getElementById("document-mode-toggle"),
   documentModeRead: document.getElementById("document-mode-read"),
   documentModeEdit: document.getElementById("document-mode-edit"),
   agendaRangeLabel: document.getElementById("agenda-range-label"),
@@ -2912,7 +2914,16 @@ function syncEditorChrome() {
     els.editorFocusToggle.setAttribute("aria-pressed", String(focusOn));
     els.editorFocusToggle.hidden = !active;
   }
-  if (els.notesShortcutsHelp) els.notesShortcutsHelp.hidden = !active;
+  const docsEditorOpen = Boolean(active && sideTab === "documents" && els.documentEditor && !els.documentEditor.hidden);
+  if (els.notesShortcutsHelp) els.notesShortcutsHelp.hidden = !active || docsEditorOpen;
+  if (els.documentHelpMenu) {
+    els.documentHelpMenu.hidden = !docsEditorOpen;
+    if (!docsEditorOpen) els.documentHelpMenu.open = false;
+  }
+  if (!docsEditorOpen && els.documentHelpPopover) {
+    els.documentHelpPopover.hidden = true;
+    els.documentHelp?.setAttribute("aria-expanded", "false");
+  }
   const noteMeta = els.noteMetaDrawer;
   const docMeta = els.documentMetaDrawer;
   if (noteMeta) noteMeta.hidden = !(metaOpen && els.noteEditor && !els.noteEditor.hidden);
@@ -6884,7 +6895,7 @@ els.documentHelp?.addEventListener("click", (event) => {
 document.addEventListener("click", (event) => {
   if (!els.documentHelpPopover || els.documentHelpPopover.hidden) return;
   const t = event.target;
-  if (t instanceof Element && t.closest("#document-help-popover, #document-help")) return;
+  if (t instanceof Element && t.closest("#document-help-popover, #document-help, #document-help-menu")) return;
   els.documentHelpPopover.hidden = true;
   els.documentHelp?.setAttribute("aria-expanded", "false");
 });

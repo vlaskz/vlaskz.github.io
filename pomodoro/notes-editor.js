@@ -5,6 +5,10 @@
 
 import { renderMarkdown } from "./markdown.js";
 import {
+  restoreWikiLinksAfterTurndown,
+  stashEscapedWikiLiterals,
+} from "./obsidian-parse.js";
+import {
   classifyKatexError,
   findLatexAround,
   getLoadedKatex,
@@ -61,7 +65,8 @@ function escapeAttr(value) {
  * @param {{ enabled?: boolean, parseMarkdown?: (s: string) => string }} [opts]
  */
 export function mathMarkdownToHtml(md, opts = {}) {
-  const source = String(md || "");
+  const stashed = stashEscapedWikiLiterals(String(md || ""));
+  const source = stashed.text;
   const enabled = opts.enabled != null ? Boolean(opts.enabled) : mathEnabled;
   const parseMd =
     opts.parseMarkdown ||
@@ -74,7 +79,16 @@ export function mathMarkdownToHtml(md, opts = {}) {
       }
     });
 
-  if (!enabled) return parseMd(source);
+  const restoreEscapedWiki = (html) => {
+    let out = String(html || "");
+    for (const item of stashed.items) {
+      const span = `<span data-wiki-escaped="1">${escapeAttr(item.literal)}</span>`;
+      out = out.split(item.id).join(span);
+    }
+    return out;
+  };
+
+  if (!enabled) return restoreEscapedWiki(parseMd(source));
 
   const tokens = [];
   const stash = (tex, display) => {
@@ -93,7 +107,7 @@ export function mathMarkdownToHtml(md, opts = {}) {
       : `<span data-math-inline="" data-tex="${escapeAttr(token.tex)}"></span>`;
     html = html.split(token.id).join(replacement);
   }
-  return html;
+  return restoreEscapedWiki(html);
 }
 
 function latexErrorParts(error) {
@@ -702,6 +716,20 @@ async function loadDeps() {
         filter: (node) => node.nodeName === "SPAN" && node.hasAttribute?.("data-math-inline"),
         replacement: (_content, node) => `$${node.getAttribute("data-tex") || ""}$`,
       });
+      turndownService.addRule("wikiEscaped", {
+        filter: (node) =>
+          node.nodeName === "SPAN" && node.getAttribute?.("data-wiki-escaped") != null,
+        replacement: (_content, node) => {
+          const literal = String(node.textContent || "");
+          const embed = literal.startsWith("![[") && literal.endsWith("]]");
+          const inner = embed
+            ? literal.slice(3, -2)
+            : literal.startsWith("[[") && literal.endsWith("]]")
+              ? literal.slice(2, -2)
+              : literal;
+          return `${embed ? "!" : ""}\\[[${inner}]]`;
+        },
+      });
       turndownService.addRule("noteImage", {
         filter: (node) =>
           node.nodeName === "IMG" ||
@@ -748,7 +776,7 @@ async function loadDeps() {
 
 function htmlToMarkdown(html) {
   if (!turndownService) return "";
-  return turndownService.turndown(html || "").trim();
+  return restoreWikiLinksAfterTurndown(turndownService.turndown(html || "").trim());
 }
 
 function sanitizeEditorHtml(html) {
@@ -817,6 +845,39 @@ async function insertStoredImages(files, statusEl) {
   }
   emitChange();
   await hydrateEditorImages();
+}
+
+function createWikiEscapedExtension(Node) {
+  return Node.create({
+    name: "wikiEscaped",
+    group: "inline",
+    inline: true,
+    atom: true,
+    selectable: true,
+    addAttributes() {
+      return {
+        literal: { default: "[[]]" },
+      };
+    },
+    parseHTML() {
+      return [
+        {
+          tag: "span[data-wiki-escaped]",
+          getAttrs: (el) => ({
+            literal: el.getAttribute("data-literal") || el.textContent || "[[]]",
+          }),
+        },
+      ];
+    },
+    renderHTML({ node }) {
+      const literal = String(node.attrs.literal || "[[]]");
+      return [
+        "span",
+        { "data-wiki-escaped": "1", "data-literal": literal, class: "wiki-escaped" },
+        literal,
+      ];
+    },
+  });
 }
 
 function createImageExtension(Node) {
@@ -1158,6 +1219,7 @@ export async function mountNotesEditor(opts) {
   ];
   if (deps.Node) {
     extensions.push(createImageExtension(deps.Node));
+    extensions.push(createWikiEscapedExtension(deps.Node));
   }
   if (!mathEnabled) {
     extensions.push(deps.Typography);
