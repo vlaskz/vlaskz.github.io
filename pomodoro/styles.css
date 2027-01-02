@@ -5,6 +5,12 @@
 [data-theme="light"] {
   color-scheme: light;
 
+  /* SOS brand mark — indigo figure on light; cream on indigo in dark */
+  --brand-indigo: #1f1d4f;
+  --brand-cream: #f5f3ee;
+  --brand-logo-tile: transparent;
+  --brand-logo-fg: var(--brand-indigo);
+
   /* Shared-hue Soft UI surface (classic) */
   --bg-deep: #d8dde8;
   --bg: #e6e9ef;
@@ -86,6 +92,9 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
+
+  --brand-logo-tile: var(--brand-indigo);
+  --brand-logo-fg: var(--brand-cream);
 
   --bg-deep: #22262f;
   --bg: #2b2f3a;
@@ -676,13 +685,25 @@ html.animations-off .ring-progress {
 }
 
 .brand-logo {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 0.72rem;
-  object-fit: cover;
   flex-shrink: 0;
+  overflow: hidden;
   box-shadow: var(--neu-outset);
-  background: linear-gradient(135deg, #c2a0f4, #8cd2ec);
+  background: var(--brand-logo-tile);
+}
+
+.brand-logo-glyph {
+  display: block;
+  width: 86%;
+  height: 86%;
+  background-color: var(--brand-logo-fg);
+  -webkit-mask: url("icons/logo.svg") center / contain no-repeat;
+  mask: url("icons/logo.svg") center / contain no-repeat;
 }
 
 .brand-logo-app {
@@ -2452,7 +2473,7 @@ body.notes-drawer-open {
   object-fit: cover;
   animation: mock-float 5.5s ease-in-out infinite;
   box-shadow: var(--shadow-soft), var(--neu-outset);
-  background: linear-gradient(135deg, #c2a0f4, #8cd2ec);
+  background: var(--brand-indigo);
 }
 
 .landing-mock {
