@@ -503,6 +503,8 @@ const els = {
   documentsEditorEmpty: document.getElementById("documents-editor-empty"),
   documentHelp: document.getElementById("document-help"),
   documentHelpPopover: document.getElementById("document-help-popover"),
+  documentHelpMenu: document.getElementById("document-help-menu"),
+  documentModeToggle: document.getElementById("document-mode-toggle"),
   documentModeRead: document.getElementById("document-mode-read"),
   documentModeEdit: document.getElementById("document-mode-edit"),
   agendaRangeLabel: document.getElementById("agenda-range-label"),
@@ -1332,8 +1334,10 @@ function renderStageNotePanel(note, linksExtra = []) {
   if (els.stageRunNoteTitle) els.stageRunNoteTitle.textContent = note?.title || t("stage.note");
   if (els.stageRunNoteBody) {
     els.stageRunNoteBody.hidden = stageNoteEditing || !hasBody;
-    els.stageRunNoteBody.innerHTML = hasBody ? renderNoteMarkdown(note.body, { limit: 2400 }) : "";
+    els.stageRunNoteBody.innerHTML = hasBody ? renderNoteMarkdown(note.body) : "";
     if (hasBody) void hydrateImagesIn(els.stageRunNoteBody);
+    bindReaderScrollports();
+    syncReaderFade(els.stageRunNoteBody);
   }
   // Empty invite fills the note area until the user clicks to type.
   if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = hasBody || stageNoteEditing;
@@ -2912,7 +2916,16 @@ function syncEditorChrome() {
     els.editorFocusToggle.setAttribute("aria-pressed", String(focusOn));
     els.editorFocusToggle.hidden = !active;
   }
-  if (els.notesShortcutsHelp) els.notesShortcutsHelp.hidden = !active;
+  const docsEditorOpen = Boolean(active && sideTab === "documents" && els.documentEditor && !els.documentEditor.hidden);
+  if (els.notesShortcutsHelp) els.notesShortcutsHelp.hidden = !active || docsEditorOpen;
+  if (els.documentHelpMenu) {
+    els.documentHelpMenu.hidden = !docsEditorOpen;
+    if (!docsEditorOpen) els.documentHelpMenu.open = false;
+  }
+  if (!docsEditorOpen && els.documentHelpPopover) {
+    els.documentHelpPopover.hidden = true;
+    els.documentHelp?.setAttribute("aria-expanded", "false");
+  }
   const noteMeta = els.noteMetaDrawer;
   const docMeta = els.documentMetaDrawer;
   if (noteMeta) noteMeta.hidden = !(metaOpen && els.noteEditor && !els.noteEditor.hidden);
@@ -2955,12 +2968,21 @@ function setEditorFocus(on) {
   }
   syncEditorChrome();
   if (next) {
-    const mount =
-      els.noteEditor && !els.noteEditor.hidden
-        ? els.noteEditorMount?.querySelector?.(".ProseMirror") || els.noteEditorMount
-        : els.documentEditorMount?.querySelector?.(".ProseMirror") || els.documentEditorMount;
+    const readingNote = noteReadingMode && els.noteReadPreview && !els.noteReadPreview.hidden;
+    const readingDoc = els.documentPreviewBody && !els.documentPreviewBody.hidden && els.documentEditor && !els.documentEditor.hidden;
+    const mount = readingNote
+      ? els.noteReadPreview
+      : readingDoc
+        ? els.documentPreviewBody
+        : els.noteEditor && !els.noteEditor.hidden
+          ? els.noteEditorMount?.querySelector?.(".ProseMirror") || els.noteEditorMount
+          : els.documentEditorMount?.querySelector?.(".ProseMirror") || els.documentEditorMount;
     mount?.focus?.();
   }
+  requestAnimationFrame(() => {
+    bindReaderScrollports();
+    syncAllReaderFades();
+  });
 }
 
 function toggleEditorFocus() {
@@ -3273,6 +3295,63 @@ async function flushNoteAutosave({ force = false } = {}) {
 
 let noteReadingMode = false;
 
+const READER_SCROLL_SELECTOR = [
+  "#note-read-preview",
+  "#document-preview-body",
+  "#note-editor-mount .ProseMirror",
+  "#document-editor-mount .ProseMirror",
+  "#note-raw-markdown",
+  "#stage-run-note-body",
+  "#stage-run-note-editor",
+].join(", ");
+
+function readerScrollports() {
+  return [...document.querySelectorAll(READER_SCROLL_SELECTOR)];
+}
+
+function syncReaderFade(el) {
+  if (!(el instanceof HTMLElement) || el.hidden) return;
+  const max = el.scrollHeight - el.clientHeight;
+  const canScroll = max > 2;
+  el.classList.toggle("has-fade-top", canScroll && el.scrollTop > 2);
+  el.classList.toggle("has-fade-bottom", canScroll && el.scrollTop < max - 2);
+}
+
+function syncAllReaderFades() {
+  for (const el of readerScrollports()) syncReaderFade(el);
+}
+
+function onReaderScrollKeydown(event) {
+  const el = event.currentTarget;
+  if (!(el instanceof HTMLElement)) return;
+  if (el.isContentEditable || el.tagName === "TEXTAREA") return;
+  const page = Math.max(48, el.clientHeight - 28);
+  let next = null;
+  if (event.key === "ArrowDown") next = el.scrollTop + 40;
+  else if (event.key === "ArrowUp") next = el.scrollTop - 40;
+  else if (event.key === "PageDown") next = el.scrollTop + page;
+  else if (event.key === "PageUp") next = el.scrollTop - page;
+  else if (event.key === " " || event.key === "Spacebar") next = el.scrollTop + (event.shiftKey ? -page : page);
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = el.scrollHeight;
+  else return;
+  event.preventDefault();
+  el.scrollTop = next;
+  syncReaderFade(el);
+}
+
+function bindReaderScrollports() {
+  for (const el of readerScrollports()) {
+    if (!(el instanceof HTMLElement) || el.dataset.readerScrollBound === "1") continue;
+    el.dataset.readerScrollBound = "1";
+    if (!el.hasAttribute("tabindex") && !el.isContentEditable && el.tagName !== "TEXTAREA") {
+      el.tabIndex = 0;
+    }
+    el.addEventListener("keydown", onReaderScrollKeydown);
+    syncReaderFade(el);
+  }
+}
+
 async function setNoteReadingMode(on) {
   noteReadingMode = Boolean(on);
   if (!els.noteReadPreview) return;
@@ -3284,6 +3363,9 @@ async function setNoteReadingMode(on) {
     if (els.noteToolbar) els.noteToolbar.hidden = true;
     setNotesEditorEditable(false);
     void hydrateImagesIn(els.noteReadPreview);
+    els.noteReadPreview.scrollTop = 0;
+    bindReaderScrollports();
+    syncReaderFade(els.noteReadPreview);
   } else {
     els.noteReadPreview.hidden = true;
     if (els.noteEditorMount) els.noteEditorMount.hidden = false;
@@ -3346,6 +3428,8 @@ async function startNoteEditor(note = {}, { reading = false } = {}) {
       statusEl: els.noteImageStatus,
       onChange: () => scheduleNoteAutosave(),
     });
+    bindReaderScrollports();
+    syncAllReaderFades();
   } catch (err) {
     console.error(err);
     showToast(t("notes.editorFail"), { tone: "error" });
@@ -3693,6 +3777,8 @@ function updateDocumentPreview() {
   const body = currentDocumentMarkdown();
   els.documentPreviewBody.innerHTML = renderNoteMarkdown(body);
   void hydrateImagesIn(els.documentPreviewBody);
+  bindReaderScrollports();
+  syncReaderFade(els.documentPreviewBody);
 }
 
 function unmountDocumentEditor() {
@@ -3728,6 +3814,8 @@ async function mountDocumentEditor() {
     if (els.documentEditorChrome) els.documentEditorChrome.hidden = false;
     if (els.documentBody) els.documentBody.hidden = true;
     updateDocumentEditorHint();
+    bindReaderScrollports();
+    syncAllReaderFades();
   } catch (err) {
     console.error(err);
     documentEditorMounted = false;
@@ -6884,7 +6972,7 @@ els.documentHelp?.addEventListener("click", (event) => {
 document.addEventListener("click", (event) => {
   if (!els.documentHelpPopover || els.documentHelpPopover.hidden) return;
   const t = event.target;
-  if (t instanceof Element && t.closest("#document-help-popover, #document-help")) return;
+  if (t instanceof Element && t.closest("#document-help-popover, #document-help, #document-help-menu")) return;
   els.documentHelpPopover.hidden = true;
   els.documentHelp?.setAttribute("aria-expanded", "false");
 });
@@ -6980,6 +7068,17 @@ els.gcalCalendars?.addEventListener("change", async () => {
 });
 
 document.addEventListener("keydown", onKeydown);
+bindReaderScrollports();
+document.addEventListener(
+  "scroll",
+  (event) => {
+    if (event.target instanceof HTMLElement && event.target.matches(READER_SCROLL_SELECTOR)) {
+      syncReaderFade(event.target);
+    }
+  },
+  true
+);
+window.addEventListener("resize", () => syncAllReaderFades());
 
 let stageAutosaveTimer = null;
 

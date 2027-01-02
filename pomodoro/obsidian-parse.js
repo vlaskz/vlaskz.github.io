@@ -58,8 +58,108 @@ export function normalizeTitleKey(title) {
     .replace(/\s+/g, " ");
 }
 
+/** Canonical stored escape: `\[[Title]]`. Also accept Obsidian/Turndown `\[\[Title\]\]`. */
+const ESCAPED_WIKI_FULL_RE = /(!)?\\\[\\\[([^\]\n]+?)\\\]\\\]/g;
+const ESCAPED_WIKI_OPEN_RE = /(!)?\\\[\[([^\]\n]+?)\]\]/g;
+const TURNDOWN_WIKI_RE = /(!)?\\\[\\\[([^\]\n]+?)\\\]\\\]/g;
+
 /**
- * Parse wikilinks and embeds. Escaped `\[[` is left alone (backslash kept for later strip).
+ * @param {string} text
+ * @param {number} index
+ */
+function isUnescapedBackslash(text, index) {
+  if (index < 0 || text[index] !== "\\") return false;
+  let n = 0;
+  for (let i = index - 1; i >= 0 && text[i] === "\\"; i -= 1) n += 1;
+  return n % 2 === 0;
+}
+
+/**
+ * @param {string} embedBang
+ * @param {string} inner
+ */
+export function wikiLiteral(embedBang, inner) {
+  return `${embedBang ? "!" : ""}[[${inner}]]`;
+}
+
+/**
+ * @param {string} embedBang
+ * @param {string} inner
+ */
+export function canonicalEscapedWiki(embedBang, inner) {
+  return `${embedBang ? "!" : ""}\\[[${inner}]]`;
+}
+
+/**
+ * Find escaped wikilinks outside code. Supports `\[[x]]` and `\[\[x\]\]`.
+ * @param {string} source
+ * @returns {{ raw: string, embed: boolean, inner: string, index: number, length: number }[]}
+ */
+export function findEscapedWikiLiterals(source) {
+  const { text } = protectCodeRegions(source);
+  /** @type {{ raw: string, embed: boolean, inner: string, index: number, length: number }[]} */
+  const matches = [];
+  const seen = new Set();
+  const collect = (re) => {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      if (!isUnescapedBackslash(text, m.index + (m[1] ? 1 : 0))) continue;
+      if (seen.has(m.index)) continue;
+      seen.add(m.index);
+      matches.push({
+        raw: m[0],
+        embed: Boolean(m[1]),
+        inner: m[2],
+        index: m.index,
+        length: m[0].length,
+      });
+    }
+  };
+  collect(ESCAPED_WIKI_FULL_RE);
+  collect(ESCAPED_WIKI_OPEN_RE);
+  matches.sort((a, b) => a.index - b.index);
+  return matches;
+}
+
+/**
+ * Replace escaped wikilinks with tokens so markdown parsers cannot turn them into links.
+ * @param {string} source
+ * @returns {{ text: string, items: { id: string, literal: string, embed: boolean, inner: string }[] }}
+ */
+export function stashEscapedWikiLiterals(source) {
+  const { text, protected: regions } = protectCodeRegions(source);
+  const items = [];
+  const found = findEscapedWikiLiterals(text);
+  let out = text;
+  for (let i = found.length - 1; i >= 0; i -= 1) {
+    const item = found[i];
+    const id = `WIKIESC${items.length}X`;
+    items.push({
+      id,
+      literal: wikiLiteral(item.embed, item.inner),
+      embed: item.embed,
+      inner: item.inner,
+    });
+    out = out.slice(0, item.index) + id + out.slice(item.index + item.length);
+  }
+  items.reverse();
+  return { text: restoreProtectedRegions(out, regions), items };
+}
+
+/**
+ * Turndown escapes `[` / `]` so a real wikilink `[[Title]]` becomes `\[\[Title\]\]`.
+ * Restore those unescaped links. Canonical escaped `\[[Title]]` is left alone.
+ * @param {string} source
+ */
+export function restoreWikiLinksAfterTurndown(source) {
+  const { text, protected: regions } = protectCodeRegions(source);
+  const out = text.replace(TURNDOWN_WIKI_RE, (_, bang, inner) => wikiLiteral(bang, inner));
+  return restoreProtectedRegions(out, regions);
+}
+
+/**
+ * Parse wikilinks and embeds. Escaped `\[[` / `\[\[` is left alone.
  * @param {string} source
  * @returns {WikiLinkMatch[]}
  */
@@ -70,7 +170,10 @@ export function parseWikiLinks(source) {
   const re = /!?\[\[([^\]\n]+?)\]\]/g;
   let m;
   while ((m = re.exec(text))) {
-    if (m.index > 0 && text[m.index - 1] === "\\") continue;
+    const bang = m[0].startsWith("!") ? 1 : 0;
+    const slashAt = m.index - 1;
+    if (slashAt >= 0 && text[slashAt] === "\\" && isUnescapedBackslash(text, slashAt)) continue;
+    if (bang && m.index > 0 && text[m.index - 1] === "\\") continue;
     const rawInner = m[1];
     const embed = m[0].startsWith("!");
     let title = rawInner;
@@ -118,13 +221,17 @@ export function parseWikiLinks(source) {
  */
 export function replaceWikiLinks(source, mapper) {
   const { text, protected: regions } = protectCodeRegions(source);
-  // First turn escaped \[[ into a protected literal so parse won't see it.
+  // Turn escaped wiki syntax into a literal `[[...]]` so parse won't link it
+  // and Read mode does not show the backslashes.
   const escaped = [];
-  let work = text.replace(/\\\[\[/g, () => {
+  const found = findEscapedWikiLiterals(text);
+  let work = text;
+  for (let i = found.length - 1; i >= 0; i -= 1) {
+    const item = found[i];
     const id = `@@ESC${escaped.length}@@`;
-    escaped.push({ id, value: "[[" });
-    return id;
-  });
+    escaped.push({ id, value: wikiLiteral(item.embed, item.inner) });
+    work = work.slice(0, item.index) + id + work.slice(item.index + item.length);
+  }
 
   const links = parseWikiLinks(work);
   // Replace from end to start to keep indexes stable

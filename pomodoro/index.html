@@ -327,7 +327,7 @@
               </div>
             </div>
             <div class="stage-note-scroll">
-              <div class="stage-note-body markdown-body" id="stage-run-note-body"></div>
+              <div class="stage-note-body markdown-body" id="stage-run-note-body" tabindex="0"></div>
               <textarea id="stage-run-note-editor" class="neu-input stage-note-editor writing-surface" hidden rows="18" aria-label="Editar nota" data-i18n-aria-label="stage.editNote"></textarea>
               <p class="save-status stage-save-status" id="stage-save-status" role="status" aria-live="polite" hidden></p>
               <button type="button" class="stage-note-empty-invite" id="stage-run-note-empty" hidden data-i18n="stage.noteEmptyInvite">Escreva o que importa nesta sessão…</button>
@@ -404,6 +404,19 @@
             <button type="button" class="icon-btn" id="notes-shortcuts-help" title="Atalhos" aria-label="Atalhos do editor" data-i18n-aria-label="notes.shortcutsHelp" data-i18n-title="notes.shortcutsHelp" aria-describedby="note-editor-hint">
               <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-help"/></svg>
             </button>
+            <details class="toolbar-more docs-help-menu" id="document-help-menu" hidden>
+              <summary class="toolbar-more-summary" title="Mais" aria-label="Mais ações" data-i18n-aria-label="common.moreActions" data-i18n-title="common.moreActions">⋯</summary>
+              <div class="toolbar-more-panel docs-help-menu-panel" role="group" aria-label="Ajuda de wikilinks" data-i18n-aria-label="docs.wikiHelp">
+                <button type="button" class="docs-help-menu-btn" id="document-help" title="Ajuda de wikilinks" aria-label="Ajuda de wikilinks" data-i18n-aria-label="docs.wikiHelp" data-i18n-title="docs.wikiHelp" aria-expanded="false" aria-controls="document-help-popover">
+                  <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-help"/></svg>
+                  <span data-i18n="docs.wikiHelp">Ajuda de wikilinks</span>
+                </button>
+              </div>
+            </details>
+            <div class="docs-help-popover" id="document-help-popover" hidden role="dialog" aria-label="Sintaxe de wikilinks" data-i18n-aria-label="docs.wikiSyntax">
+              <p data-i18n-html="docs.wikiHelpHtml">Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>.</p>
+              <p data-i18n-html="docs.wikiHelpTypeHtml">Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
+            </div>
             <button type="button" class="icon-btn notes-close-desktop-hide" id="notes-close" data-i18n-aria-label="topbar.closeNotes" aria-label="Fechar notas" hidden>
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
@@ -544,7 +557,7 @@
               </div>
               <div class="editor-surface" id="note-editor-surface">
                 <div id="note-editor-mount"></div>
-                <div class="markdown-body note-read-preview" id="note-read-preview" hidden></div>
+                <div class="markdown-body note-read-preview" id="note-read-preview" hidden tabindex="0"></div>
                 <textarea id="note-raw-markdown" class="note-raw-markdown" rows="14" hidden aria-label="Markdown bruto" data-i18n-aria-label="notes.rawMarkdown"></textarea>
               </div>
               <p class="note-image-status" id="note-image-status" hidden role="status"></p>
@@ -584,19 +597,6 @@
           <div class="notes-editor-column docs-editor-shell" id="documents-editor-column">
             <form id="document-editor" class="note-editor document-editor" hidden>
               <div class="docs-editor-main">
-                <div class="docs-mode-strip">
-                  <div class="docs-mode-toggle" role="group" aria-label="Modo do documento" data-i18n-aria-label="docs.mode">
-                    <button type="button" class="btn btn-ghost btn-compact is-active" id="document-mode-read" aria-pressed="true" data-i18n="docs.read">Ler</button>
-                    <button type="button" class="btn btn-ghost btn-compact" id="document-mode-edit" aria-pressed="false" data-i18n="notes.edit">Editar</button>
-                  </div>
-                  <button type="button" class="icon-btn" id="document-help" title="Ajuda de wikilinks" aria-label="Ajuda de wikilinks" data-i18n-aria-label="docs.wikiHelp" data-i18n-title="docs.wikiHelp" aria-expanded="false" aria-controls="document-help-popover">
-                    <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-help"/></svg>
-                  </button>
-                  <div class="docs-help-popover" id="document-help-popover" hidden role="dialog" aria-label="Sintaxe de wikilinks" data-i18n-aria-label="docs.wikiSyntax">
-                    <p data-i18n-html="docs.wikiHelpHtml">Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>.</p>
-                    <p data-i18n-html="docs.wikiHelpTypeHtml">Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
-                  </div>
-                </div>
                 <div class="editor-meta-drawer" id="document-meta-drawer" hidden>
                   <div class="docs-editor-top">
                     <label class="note-title-field" data-i18n="common.title">Título<input type="text" id="document-title" class="neu-input" maxlength="200" required /></label>
@@ -628,7 +628,11 @@
                   </div>
                 </div>
                 <div class="docs-surface">
-                  <div class="markdown-body document-reader" id="document-preview-body"></div>
+                  <div class="docs-mode-toggle" id="document-mode-toggle" role="group" aria-label="Modo do documento" data-i18n-aria-label="docs.mode">
+                    <button type="button" class="docs-mode-btn is-active" id="document-mode-read" aria-pressed="true" data-i18n="docs.read">Ler</button>
+                    <button type="button" class="docs-mode-btn" id="document-mode-edit" aria-pressed="false" data-i18n="notes.edit">Editar</button>
+                  </div>
+                  <div class="markdown-body document-reader" id="document-preview-body" tabindex="0"></div>
                   <div class="editor-chrome" id="document-editor-chrome" hidden>
                     <div class="editor-toolbar" id="document-toolbar" role="toolbar" aria-label="Formatação">
                       <div class="toolbar-group toolbar-group-primary" role="group" aria-label="Texto">
