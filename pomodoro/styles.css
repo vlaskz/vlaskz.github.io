@@ -9554,7 +9554,20 @@ html.ctx-menu-open body {
   padding: 0.5rem 0.7rem;
   border-radius: 14px;
   font-size: 0.85rem;
+  display: grid;
+  gap: 0.35rem;
 }
+.foco-idle-cycle[hidden] { display: none !important; }
+.foco-idle-cycle-now { margin: 0; font-weight: 700; }
+.foco-idle-cycle-progress { margin: 0; color: var(--text-muted); font-size: 0.75rem; }
+.foco-idle-cycle-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.foco-idle-cycle-actions select { min-height: 2rem; max-width: 12rem; }
+.stage-idle.has-cycle .foco-idle-seq-wrap { display: none; }
+.ciclo-list { display: grid; gap: 0.55rem; }
+.ciclo-row { display: grid; gap: 0.25rem; padding: 0.4rem 0; }
+.ciclo-row label { display: flex; justify-content: space-between; gap: 0.4rem; align-items: center; font-size: 0.78rem; }
+.ciclo-row input { width: 4.5rem; }
+.ciclo-order { display: flex; gap: 0.3rem; }
 
 .foco-idle-lib-actions {
   display: flex;
@@ -9770,12 +9783,34 @@ html.ctx-menu-open body {
     top: auto;
     left: auto;
     flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .foco-idle-grid {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .foco-idle-start {
+    overflow: auto !important;
+    max-height: 100%;
+    min-height: 0;
   }
 
   .foco-idle-grid[data-pane="start"] .foco-idle-start,
   .foco-idle-grid[data-pane="subjects"] .foco-idle-subjects,
   .foco-idle-grid[data-pane="library"] .foco-idle-library {
     display: flex;
+  }
+
+  .foco-idle-grid[data-pane="start"] .foco-idle-start {
+    overflow: auto !important;
+    min-height: 0;
+  }
+
+  .foco-idle-cycle-actions select {
+    max-width: none;
+    flex: 1 1 9rem;
   }
 
   .foco-idle-drawers {

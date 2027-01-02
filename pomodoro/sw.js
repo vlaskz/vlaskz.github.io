@@ -1,5 +1,5 @@
 /* SOS service worker — relative paths for /pomodoro/ subpath (URL kept stable). */
-const CACHE_NAME = "pomodoro-3c843faf7a";
+const CACHE_NAME = "pomodoro-9816c65818";
 const ASSETS = [
   "./",
   "./index.html",
@@ -37,6 +37,7 @@ const ASSETS = [
   "./edital.js",
   "./edital-parse.js",
   "./edital-panel.js",
+  "./ciclo.js",
   "./manifest.webmanifest",
   "./icons/logo.svg",
   "./icons/logo-simple.svg",

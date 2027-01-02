@@ -15,6 +15,7 @@ import {
   getAllNotes,
   getAllSessions,
   getAllScheduled,
+  getAllStudyCycles,
   getAllStudyTopics,
   getAllTimers,
   getDocument,
@@ -33,6 +34,7 @@ import {
   putScheduledSessions,
   putSession,
   putSessions,
+  putStudyCycle,
   putStudyTopic,
   putTimer,
   putTimers,
@@ -245,6 +247,12 @@ import {
 import { uiAlert, uiConfirm, uiPrompt } from "./ui-dialog.js";
 import { createEditalPanel } from "./edital-panel.js";
 import { loadActiveTopicId, saveActiveTopicId } from "./edital.js";
+import {
+  creditCycle,
+  cycleNow,
+  selectCycleItem,
+  skipCycle,
+} from "./ciclo.js";
 import { bindDadosPanel } from "./dados-panel.js";
 import { APP_BUILD } from "./build-id.js";
 
@@ -717,6 +725,8 @@ let documentsCache = [];
 let documentDraft = { id: null, annotations: [] };
 /** @type {import('./db.js').TimerRecord[]} */
 let timersCache = [];
+let studyTopicsCache = [];
+let studyCycleCache = null;
 /** @type {import('./db.js').ScheduledRecord[]} */
 let scheduledCache = [];
 /** @type {string | null} */
@@ -1637,13 +1647,32 @@ function renderFocoIdle({ busy = false } = {}) {
   }
 
   if (els.focoIdleCycle) {
-    const cycle = hooks.cycleNow;
+    const cycle = cycleNow(studyCycleCache, studyTopicsCache) || hooks.cycleNow;
     if (cycle?.subject) {
+      const label = cycle.topic
+        ? t("ciclo.now", { subject: cycle.subject, topic: cycle.topic, minutes: cycle.minutes })
+        : t("ciclo.nowSubject", { subject: cycle.subject, minutes: cycle.minutes });
+      const progress = (studyCycleCache?.items || [])
+        .map((item) => `${item.title}: ${item.doneMinutes || 0}/${item.minutes || 0}`)
+        .join(" · ");
+      const options = (studyCycleCache?.items || [])
+        .map((item) => `<option value="${escapeHtml(item.subjectId)}"${item.subjectId === cycle.subjectId ? " selected" : ""}>${escapeHtml(item.title)}</option>`)
+        .join("");
       els.focoIdleCycle.hidden = false;
-      els.focoIdleCycle.textContent = cycle.label || cycle.subject;
+      els.stageIdle?.classList.add("has-cycle");
+      els.focoIdleCycle.innerHTML = `
+        <p class="foco-idle-cycle-now">${escapeHtml(label)}</p>
+        <p class="foco-idle-cycle-progress">${escapeHtml(progress)}</p>
+        <div class="foco-idle-cycle-actions">
+          <button type="button" class="btn btn-primary btn-compact" id="ciclo-start">${escapeHtml(t("ciclo.start"))}</button>
+          <button type="button" class="btn btn-secondary btn-compact" id="ciclo-skip">${escapeHtml(t("ciclo.skip"))}</button>
+          <label class="sr-only" for="ciclo-switch">${escapeHtml(t("ciclo.switch"))}</label>
+          <select class="neu-input" id="ciclo-switch">${options}</select>
+        </div>`;
     } else {
       els.focoIdleCycle.hidden = true;
-      els.focoIdleCycle.textContent = "";
+      els.stageIdle?.classList.remove("has-cycle");
+      els.focoIdleCycle.innerHTML = "";
     }
   }
 
@@ -1990,6 +2019,9 @@ async function refreshCaches() {
   }
   timersCache = await getAllTimers({ includeArchived: false });
   scheduledCache = await getAllScheduled();
+  studyTopicsCache = await getAllStudyTopics();
+  const cycles = await getAllStudyCycles();
+  studyCycleCache = cycles[0] || null;
   if (!timersCache.length) {
     const created = await putTimer(createDefaultTimerRecord());
     timersCache = [created];
@@ -2134,6 +2166,12 @@ async function logPhase(status) {
     const topic = topics.find((row) => row.id === record.topicId);
     if (topic && topic.status === "unseen") {
       await putStudyTopic({ ...topic, status: "studied", updatedAt: nowIso() });
+    }
+    if (studyCycleCache) {
+      const credited = creditCycle(studyCycleCache, record, topics);
+      if (credited !== studyCycleCache) {
+        studyCycleCache = await putStudyCycle({ ...credited, updatedAt: nowIso() });
+      }
     }
   }
   lastLoggedSessionId = record.id;
@@ -5851,6 +5889,55 @@ function registerServiceWorker() {
 }
 
 /* events */
+async function ensureSubjectTimer(title) {
+  const key = normalizeTimerNameKey(title || "");
+  let timer = liveTimers().find((row) => normalizeTimerNameKey(row.name || row.subject) === key);
+  if (timer) return timer;
+  const base = createDefaultTimerRecord();
+  timer = await putTimer({
+    ...base,
+    id: createId(),
+    name: title || "Geral",
+    subject: title || "Geral",
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  });
+  await refreshCaches();
+  return timer;
+}
+
+async function startCycleNow() {
+  const now = cycleNow(studyCycleCache, studyTopicsCache);
+  if (!now || running) return;
+  if (now.topicId) saveActiveTopicId(now.topicId);
+  const timer = await ensureSubjectTimer(now.subject);
+  await selectIdleSubject(timer.id);
+  const plan = normalizeSessionPlan({ ...getEffectivePlan(), focus: now.minutes, custom: true });
+  applySessionPlan(plan, { reset: true });
+  if (els.taskLabel) els.taskLabel.value = now.topic || now.subject;
+  start();
+  render(true);
+}
+
+els.focoIdleCycle?.addEventListener("click", async (event) => {
+  if (event.target.closest("#ciclo-start")) {
+    await startCycleNow();
+    return;
+  }
+  if (event.target.closest("#ciclo-skip") && studyCycleCache) {
+    studyCycleCache = await putStudyCycle({ ...skipCycle(studyCycleCache), updatedAt: nowIso() });
+    renderFocoIdle();
+    scheduleSync();
+  }
+});
+
+els.focoIdleCycle?.addEventListener("change", async (event) => {
+  if (event.target?.id !== "ciclo-switch" || !studyCycleCache) return;
+  studyCycleCache = await putStudyCycle({ ...selectCycleItem(studyCycleCache, event.target.value), updatedAt: nowIso() });
+  renderFocoIdle();
+  scheduleSync();
+});
+
 els.btnToggle.addEventListener("click", () => {
   ensureAudio();
   toggle();
@@ -7918,6 +8005,32 @@ const editalPanelApi = createEditalPanel({
   afterClose: () => {
     els.editalOpen?.setAttribute("aria-expanded", "false");
     syncChromeNav(getActivePrimaryView());
+  },
+  getScheduled: () => scheduledCache,
+  timerIdForSubject: (subjectId) => {
+    const subject = studyTopicsCache.find((row) => row.id === subjectId);
+    const timer = liveTimers().find(
+      (row) => normalizeTimerNameKey(row.name || row.subject) === normalizeTimerNameKey(subject?.title || "")
+    );
+    return timer?.id || null;
+  },
+  onCycleSaved: async () => {
+    await refreshCaches();
+    renderFocoIdle();
+  },
+  scheduleCycle: async (blocks) => {
+    for (const block of blocks || []) {
+      await putScheduled({
+        id: createId(),
+        ...block,
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+        deletedAt: null,
+      });
+    }
+    await refreshCaches();
+    scheduleSync();
+    if (els.agendaPanel && !els.agendaPanel.hidden) renderAgenda().catch(() => {});
   },
   studyTopic: async (topicId) => {
     saveActiveTopicId(topicId);
