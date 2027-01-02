@@ -3156,14 +3156,15 @@ function currentFilteredDocuments() {
 function renderDocumentBacklinks(doc) {
   if (!els.documentBacklinks || !els.documentBacklinksList) return;
   if (!doc?.id) {
-    els.documentBacklinks.hidden = true;
+    els.documentBacklinks.hidden = false;
+    els.documentBacklinksList.innerHTML = `<li class="history-hint">${escapeHtml(t("docs.noBacklinks"))}</li>`;
     return;
   }
   const index = buildBacklinkIndex(notesCache, documentsCache);
   const rows = listBacklinksFor(index, { ...doc, kind: "document" });
   if (!rows.length) {
-    els.documentBacklinks.hidden = true;
-    els.documentBacklinksList.innerHTML = "";
+    els.documentBacklinks.hidden = false;
+    els.documentBacklinksList.innerHTML = `<li class="history-hint">${escapeHtml(t("docs.noBacklinks"))}</li>`;
     return;
   }
   els.documentBacklinks.hidden = false;
@@ -3219,10 +3220,65 @@ function setDocumentViewMode(mode) {
   if (!editing) updateDocumentPreview();
 }
 
+let documentAutosaveTimer = null;
+
+function buildDocumentRecordFromEditor(overrides = {}) {
+  const now = nowIso();
+  const id = documentDraft.id || createId();
+  documentDraft.id = id;
+  const existing = documentsCache.find((d) => d.id === id);
+  const title =
+    (els.documentTitle?.value || "").trim() ||
+    existing?.title ||
+    t("docs.untitled") ||
+    "Documento";
+  return {
+    id,
+    title,
+    body: els.documentBody?.value || "",
+    timerId: els.documentTimer?.value || null,
+    scheduledId: existing?.scheduledId || null,
+    sessionId: existing?.sessionId || null,
+    filename: existing?.filename || `${title}.md`,
+    links: existing?.links || [],
+    annotations: documentDraft.annotations || existing?.annotations || [],
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+function upsertOptimisticDocument(record) {
+  const idx = documentsCache.findIndex((d) => d.id === record.id);
+  if (idx >= 0) documentsCache[idx] = { ...documentsCache[idx], ...record };
+  else documentsCache = [record, ...documentsCache];
+  renderDocumentsList();
+}
+
+function scheduleDocumentAutosave() {
+  if (documentAutosaveTimer) clearTimeout(documentAutosaveTimer);
+  documentAutosaveTimer = setTimeout(() => {
+    void flushDocumentAutosave();
+  }, 450);
+}
+
+async function flushDocumentAutosave() {
+  if (!els.documentEditor || els.documentEditor.hidden) return;
+  const record = buildDocumentRecordFromEditor();
+  upsertOptimisticDocument(record);
+  try {
+    await putDocument(record);
+    scheduleSync();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
 function startDocumentEditor(doc = {}) {
   setSideTab("documents");
   documentDraft = {
-    id: doc.id || null,
+    id: doc.id || createId(),
     annotations: Array.isArray(doc.annotations) ? doc.annotations.slice() : [],
   };
   if (els.documentEditor) els.documentEditor.hidden = false;
@@ -3233,11 +3289,19 @@ function startDocumentEditor(doc = {}) {
   fillDocumentTimerOptions(doc.timerId || "");
   if (els.documentDelete) els.documentDelete.hidden = !doc.id;
   renderDocumentAnnotations();
-  renderDocumentBacklinks(doc.id ? doc : null);
+  renderDocumentBacklinks({ ...doc, id: documentDraft.id });
   updateDocumentPreview();
   setDocumentViewMode(doc.body ? "read" : "edit");
   const help = document.getElementById("document-help-popover");
   if (help) help.hidden = true;
+  upsertOptimisticDocument(
+    buildDocumentRecordFromEditor({
+      title: doc.title || t("docs.untitled") || "Documento",
+      body: doc.body || "",
+      timerId: doc.timerId || els.documentTimer?.value || null,
+    })
+  );
+  void flushDocumentAutosave();
   if (documentViewMode === "edit") els.documentTitle?.focus();
 }
 
@@ -4768,6 +4832,7 @@ wireNeuMenu("#document-timer-wrap", {
   btn: els.documentTimerBtn,
   menu: els.documentTimerMenu,
   refill: () => fillDocumentTimerOptions(els.documentTimer?.value || ""),
+  onChange: () => scheduleDocumentAutosave(),
 });
 wireNeuMenu("#schedule-timer-wrap", {
   input: els.scheduleTimer,
@@ -5283,8 +5348,10 @@ document.addEventListener("click", (event) => {
   els.documentsTimerFilterMenu.hidden = true;
   els.documentsTimerFilterBtn?.setAttribute("aria-expanded", "false");
 });
+els.documentTitle?.addEventListener("input", () => scheduleDocumentAutosave());
 els.documentBody?.addEventListener("input", () => {
   updateDocumentPreview();
+  scheduleDocumentAutosave();
   const area = els.documentBody;
   const caret = area.selectionStart || 0;
   const before = area.value.slice(0, caret);
