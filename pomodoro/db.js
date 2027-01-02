@@ -1,10 +1,11 @@
 /** IndexedDB persistence for Pomodoro sessions, notes, and timers (local-first). */
 
 const DB_NAME = "pomodoro-db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const SESSIONS = "sessions";
 const NOTES = "notes";
 const TIMERS = "timers";
+const SCHEDULED = "scheduled";
 
 /**
  * @typedef {'foco' | 'pausa_curta' | 'pausa_longa'} SessionType
@@ -53,6 +54,20 @@ const TIMERS = "timers";
  *   updatedAt: string,
  *   deletedAt: string | null,
  * }} TimerRecord
+ * @typedef {{
+ *   id: string,
+ *   timerId: string | null,
+ *   subject: string | null,
+ *   title: string | null,
+ *   startsAt: string,
+ *   endsAt: string,
+ *   noteId: string | null,
+ *   links: NoteLink[],
+ *   status: 'planned' | 'active' | 'done' | 'skipped' | 'cancelled',
+ *   createdAt: string,
+ *   updatedAt: string,
+ *   deletedAt: string | null,
+ * }} ScheduledRecord
  */
 
 /** @type {Promise<IDBDatabase> | null} */
@@ -137,6 +152,13 @@ function openDb() {
         const timers = db.createObjectStore(TIMERS, { keyPath: "id" });
         timers.createIndex("updatedAt", "updatedAt", { unique: false });
         timers.createIndex("sortOrder", "sortOrder", { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(SCHEDULED)) {
+        const scheduled = db.createObjectStore(SCHEDULED, { keyPath: "id" });
+        scheduled.createIndex("startsAt", "startsAt", { unique: false });
+        scheduled.createIndex("updatedAt", "updatedAt", { unique: false });
+        scheduled.createIndex("timerId", "timerId", { unique: false });
       }
     };
     req.onsuccess = async () => {
@@ -648,4 +670,83 @@ export function timerToSettingsMinutes(timer) {
     longBreak: Math.max(1, Math.round(Number(timer.longBreakSeconds || 900) / 60)),
     sessionsUntilLong: Math.max(1, Number(timer.longBreakEvery) || 4),
   };
+}
+
+function normalizeLinks(links) {
+  if (!Array.isArray(links)) return [];
+  return links
+    .map((l) => ({ title: String(l?.title || "").trim(), url: String(l?.url || "").trim() }))
+    .filter((l) => l.url);
+}
+
+function normalizeScheduledLocal(row) {
+  return {
+    id: row.id || createId(),
+    timerId: row.timerId || null,
+    subject: row.subject || null,
+    title: row.title || null,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    noteId: row.noteId || null,
+    links: normalizeLinks(row.links),
+    status: row.status || "planned",
+    createdAt: row.createdAt || nowIso(),
+    updatedAt: row.updatedAt || nowIso(),
+    deletedAt: row.deletedAt ?? null,
+  };
+}
+
+export async function getAllScheduled({ includeDeleted = false } = {}) {
+  const db = await openDb();
+  const tx = db.transaction(SCHEDULED, "readonly");
+  const rows = (await requestToPromise(tx.objectStore(SCHEDULED).getAll())) || [];
+  await txDone(tx);
+  const list = rows.map(normalizeScheduledLocal).filter((r) => includeDeleted || !r.deletedAt);
+  return list.sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
+}
+
+export async function putScheduled(record) {
+  const db = await openDb();
+  const next = normalizeScheduledLocal({ ...record, updatedAt: record.updatedAt || nowIso() });
+  const tx = db.transaction(SCHEDULED, "readwrite");
+  tx.objectStore(SCHEDULED).put(next);
+  await txDone(tx);
+  return next;
+}
+
+export async function deleteScheduled(id, { hard = false } = {}) {
+  const db = await openDb();
+  const tx = db.transaction(SCHEDULED, "readwrite");
+  const store = tx.objectStore(SCHEDULED);
+  if (hard) {
+    store.delete(id);
+  } else {
+    const existing = await requestToPromise(store.get(id));
+    if (existing) {
+      existing.deletedAt = nowIso();
+      existing.updatedAt = nowIso();
+      store.put(normalizeScheduledLocal(existing));
+    }
+  }
+  await txDone(tx);
+}
+
+/** Next upcoming planned block at or after `from`. */
+export function pickNextScheduled(list, from = new Date()) {
+  const t = from.getTime();
+  return (list || [])
+    .filter((s) => !s.deletedAt && s.status === "planned" && new Date(s.endsAt).getTime() > t)
+    .sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)))[0] || null;
+}
+
+/** Planned block that contains `at` (due now). */
+export function pickDueScheduled(list, at = new Date()) {
+  const t = at.getTime();
+  return (list || []).find(
+    (s) =>
+      !s.deletedAt &&
+      s.status === "planned" &&
+      new Date(s.startsAt).getTime() <= t &&
+      new Date(s.endsAt).getTime() > t
+  ) || null;
 }

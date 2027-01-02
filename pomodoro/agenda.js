@@ -199,18 +199,79 @@ export function hourLabel(hour) {
   return `${String(hour).padStart(2, "0")}:00`;
 }
 
-export function blockStyleForDay(block, dayStart) {
+export const SMART_HOUR_START = 6;
+export const SMART_HOUR_END = 23;
+
+/** Visible hour window for day/week boards (smart 06–23 or full day). */
+export function visibleHourRange(blocks, { fullDay = false } = {}) {
+  if (fullDay) return { startHour: 0, endHour: 24, hourCount: 24 };
+  let startHour = SMART_HOUR_START;
+  let endHour = SMART_HOUR_END;
+  for (const block of blocks || []) {
+    if (block.allDay) continue;
+    const start = block.start instanceof Date ? block.start : new Date(block.start);
+    const end = block.end instanceof Date ? block.end : new Date(block.end);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+    const startMin = start.getHours() * 60 + start.getMinutes();
+    let endMin = end.getHours() * 60 + end.getMinutes();
+    if (end.getSeconds() || end.getMilliseconds()) endMin += 1;
+    if (endMin <= startMin) {
+      startHour = 0;
+      endHour = 24;
+      break;
+    }
+    startHour = Math.min(startHour, Math.floor(startMin / 60));
+    endHour = Math.max(endHour, Math.min(24, Math.ceil(endMin / 60)));
+  }
+  startHour = Math.max(0, Math.min(23, startHour));
+  endHour = Math.max(startHour + 1, Math.min(24, endHour));
+  return { startHour, endHour, hourCount: endHour - startHour };
+}
+
+export function blockStyleForDay(block, dayStart, hourRange) {
+  const startHour = hourRange?.startHour ?? 0;
+  const endHour = hourRange?.endHour ?? 24;
+  const spanMin = Math.max(60, (endHour - startHour) * 60);
+  const rangeStartMin = startHour * 60;
   const dayEnd = endOfDay(dayStart);
   const start = block.start < dayStart ? dayStart : block.start;
   const end = block.end > dayEnd ? dayEnd : block.end;
   const startMin = (start - dayStart) / 60000;
   const endMin = Math.max(startMin + 15, (end - dayStart) / 60000);
-  const top = (startMin / (24 * 60)) * 100;
-  const height = ((endMin - startMin) / (24 * 60)) * 100;
+  const clippedStart = Math.max(startMin, rangeStartMin);
+  const clippedEnd = Math.min(endMin, endHour * 60);
+  const top = ((clippedStart - rangeStartMin) / spanMin) * 100;
+  const height = ((Math.max(clippedStart + 12, clippedEnd) - clippedStart) / spanMin) * 100;
+  const safeTop = Math.max(0, Math.min(99, top));
   return {
-    top: `${Math.max(0, top)}%`,
-    height: `${Math.min(100 - top, Math.max(1.2, height))}%`,
+    top: `${safeTop}%`,
+    height: `${Math.min(100 - safeTop, Math.max(1.4, height))}%`,
   };
+}
+
+export function nowLineTop(now, hourRange) {
+  const startHour = hourRange?.startHour ?? 0;
+  const endHour = hourRange?.endHour ?? 24;
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const start = startHour * 60;
+  const end = endHour * 60;
+  if (minutes < start || minutes > end) return null;
+  return ((minutes - start) / Math.max(1, end - start)) * 100;
+}
+
+/** Snap a pointer Y position in a day column to a Date on that day. */
+export function slotTimeFromPointer(dayStart, clientY, rect, hourRange, snapMin = 15) {
+  const startHour = hourRange?.startHour ?? 0;
+  const endHour = hourRange?.endHour ?? 24;
+  const height = Math.max(1, rect.height);
+  const ratio = Math.min(1, Math.max(0, (clientY - rect.top) / height));
+  const raw = startHour * 60 + ratio * (endHour - startHour) * 60;
+  const snapped = Math.round(raw / snapMin) * snapMin;
+  const maxMin = endHour * 60 - snapMin;
+  const minutes = Math.max(startHour * 60, Math.min(maxMin, snapped));
+  const date = startOfDay(dayStart);
+  date.setMinutes(minutes);
+  return date;
 }
 
 export function weekdayLabels(locale = "pt-BR") {

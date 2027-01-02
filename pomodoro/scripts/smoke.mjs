@@ -70,9 +70,16 @@ const timerText = await page.locator("#timers-pane").innerText();
 if (!/Geral/i.test(timerText)) fail("default Geral timer missing");
 await shot(page, "app-notes-open.png");
 
-// Timers tab is default; switch to notes before creating a note.
-await page.click("#tab-notes");
-await page.waitForTimeout(200);
+// Notes view: ensure notes pane is active before creating a note.
+if (await page.locator("#tab-notes").isVisible()) {
+  await page.click("#tab-notes");
+  await page.waitForTimeout(200);
+} else {
+  await page.evaluate(() => {
+    document.getElementById("tab-notes")?.click();
+  });
+  await page.waitForTimeout(200);
+}
 if (await page.locator("#notes-pane:not([hidden])").count() !== 1) fail("notes tab should show notes pane");
 
 await page.click("#note-new");
@@ -142,11 +149,15 @@ await page.evaluate(() => {
 await shot(page, "gradient-break-dark.png");
 
 // Title while running briefly
-await page.click("#btn-toggle");
+await page.locator("#btn-toggle").click({ force: true });
 await page.waitForTimeout(1200);
 const title = await page.title();
 if (!/⏱|⏸/.test(title)) fail(`unexpected title ${title}`);
-await page.click("#btn-toggle");
+if (await page.locator("#btn-pause:not([hidden])").count()) {
+  await page.locator("#btn-pause").click({ force: true });
+} else {
+  await page.keyboard.press("Space");
+}
 
 // SW version
 const swVersion = await page.evaluate(async () => {
@@ -176,7 +187,11 @@ await mpage.evaluate(() => {
 await mpage.reload({ waitUntil: "networkidle" });
 await mpage.waitForTimeout(400);
 await shot(mpage, "landing-or-app-mobile.png");
-await mpage.click("#notes-open");
+if (await mpage.locator("#tabbar-notas").isVisible()) {
+  await mpage.click("#tabbar-notas");
+} else {
+  await mpage.click("#notes-open");
+}
 await mpage.waitForTimeout(400);
 await shot(mpage, "mobile-notes-drawer.png");
 await mpage.goto(BASE, { waitUntil: "networkidle" });

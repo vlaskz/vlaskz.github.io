@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Pomodoro — foque com ciclos clássicos, histórico, notas e sincronização entre aparelhos. Funciona offline e pode ser instalado." />
-  <meta name="theme-color" content="#13162b" />
+  <meta name="theme-color" content="#e6e9ef" />
   <meta property="og:title" content="Pomodoro — Foque com calma" />
   <meta property="og:description" content="Timer Pomodoro com histórico, notas e sync. Offline e instalável." />
   <meta property="og:type" content="website" />
@@ -183,76 +183,117 @@
     </header>
 
     <div class="app-layout" id="app-layout">
-      <main id="main" class="main">
-        <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
+      <aside class="subjects-rail neu-surface zen-hide" id="subjects-rail" aria-label="Matérias" hidden>
+        <div class="rail-head">
+          <h2>Matérias</h2>
+          <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new-rail">Nova</button>
+        </div>
+        <input type="search" id="subjects-filter" class="neu-input" placeholder="Buscar matéria…" aria-label="Buscar matéria" />
+        <div id="subjects-list" class="subjects-list" aria-live="polite"></div>
+        <div class="pager" id="subjects-pager" hidden>
+          <button type="button" class="btn btn-ghost btn-compact" id="subjects-page-prev" aria-label="Anterior">‹</button>
+          <span id="subjects-page-label">1</span>
+          <button type="button" class="btn btn-ghost btn-compact" id="subjects-page-next" aria-label="Próxima">›</button>
+        </div>
+      </aside>
 
-        <div class="task-field" id="task-field">
-          <label for="task-label">Tarefa (opcional)</label>
-          <input type="text" id="task-label" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar relatório" />
+      <main id="main" class="main study-stage">
+        <div class="stage-idle" id="stage-idle">
+          <section class="neu-card stage-card stage-next" id="stage-next" hidden>
+            <p class="stage-kicker" id="stage-next-kicker">Próxima sessão</p>
+            <h2 class="stage-subject" id="stage-next-subject">—</h2>
+            <p class="stage-goal" id="stage-next-goal"></p>
+            <p class="stage-when" id="stage-next-when"></p>
+            <div class="stage-links" id="stage-next-links"></div>
+            <div class="stage-actions">
+              <button type="button" class="btn btn-primary" id="stage-next-start">Iniciar esta sessão</button>
+            </div>
+          </section>
+
+          <section class="neu-card stage-card stage-avulso" id="stage-avulso">
+            <p class="stage-kicker">Avulso</p>
+            <h2 class="stage-subject">Começar agora</h2>
+            <div class="task-field" id="task-field">
+              <label for="task-label">Objetivo da sessão</label>
+              <input type="text" id="task-label" class="neu-input" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar limites" />
+            </div>
+            <p class="active-timer-chip" id="active-timer-chip" hidden></p>
+            <div class="stage-actions">
+              <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)">Iniciar foco</button>
+              <button type="button" class="btn btn-secondary" id="btn-pick-subject">Escolher matéria</button>
+            </div>
+          </section>
         </div>
 
-        <div class="timer-wrap" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Clique para iniciar ou pausar">
-          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
-            <circle class="ring-track" cx="60" cy="60" r="54" />
-            <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
-          </svg>
-          <div class="timer-readout">
-            <span class="time" id="time-display">25:00</span>
-            <span class="sr-only" id="time-announce" aria-live="polite"></span>
+        <div class="stage-running" id="stage-running" hidden>
+          <div class="stage-run-hero">
+            <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
+            <h2 class="stage-subject" id="stage-run-subject">Estudo</h2>
+            <p class="stage-goal" id="stage-run-goal"></p>
+          </div>
+          <div class="stage-note neu-inset-panel" id="stage-run-note" hidden>
+            <h3 id="stage-run-note-title">Nota</h3>
+            <div class="stage-note-body" id="stage-run-note-body"></div>
+            <div class="stage-links" id="stage-run-links"></div>
+          </div>
+
+          <div class="stage-run-ambient">
+            <div class="ambient-bar neu-inset-panel" aria-hidden="true">
+              <div class="ambient-bar-fill" id="ambient-bar-fill"></div>
+            </div>
+            <div class="stage-run-controls">
+              <button type="button" class="ambient-time" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Toque para ver o tempo exato">
+                <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="ring-track" cx="60" cy="60" r="54" />
+                  <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
+                </svg>
+                <span class="time time-ambient" id="time-display">25:00</span>
+                <span class="sr-only" id="time-announce" aria-live="polite"></span>
+              </button>
+              <div class="controls" id="timer-controls" role="group" aria-label="Controles do timer">
+                <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)">Reiniciar</button>
+                <button type="button" class="btn btn-primary" id="btn-pause" title="Pausar (Espaço)">Pausar</button>
+                <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)">Pular</button>
+              </div>
+            </div>
+            <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
           </div>
         </div>
 
-        <div class="controls" id="timer-controls" role="group" aria-label="Controles do timer">
-          <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)">Reiniciar</button>
-          <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)">Iniciar</button>
-          <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)">Pular</button>
-        </div>
+        <p class="sync-status zen-hide" id="sync-status" aria-live="polite"></p>
 
-        <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
-        <p class="sync-status" id="sync-status" aria-live="polite"></p>
-
-        <section class="stats zen-hide" aria-labelledby="stats-heading">
-          <h2 id="stats-heading">Hoje</h2>
-          <dl class="stats-grid">
+        <section class="stats neu-inset-panel zen-hide" aria-labelledby="stats-heading">
+          <h2 id="stats-heading" class="sr-only">Hoje</h2>
+          <dl class="stats-grid compact">
             <div>
-              <dt>Focos concluídos</dt>
+              <dt>Focos</dt>
               <dd id="stat-sessions">0</dd>
             </div>
             <div>
-              <dt>Minutos de foco</dt>
+              <dt>Minutos</dt>
               <dd id="stat-minutes">0</dd>
             </div>
           </dl>
         </section>
-
-        <p class="active-timer-chip zen-hide" id="active-timer-chip" hidden></p>
-        <p class="shortcuts-hint zen-hide">
-          Atalhos: <kbd>Espaço</kbd> · <kbd>R</kbd> · <kbd>S</kbd> · <kbd>N</kbd> painel · <kbd>A</kbd> agenda · <kbd>Z</kbd> zen
-        </p>
-        <p class="app-footer-links zen-hide">
-          <button type="button" class="text-btn" id="btn-home-link">Página inicial</button>
-          ·
-          <button type="button" class="text-btn" id="btn-privacy-link">Privacidade</button>
-        </p>
       </main>
 
-      <aside class="notes-panel side-panel" id="notes-panel" role="complementary" aria-labelledby="side-panel-title" hidden>
+      <aside class="notes-panel side-panel fit-fallback" id="notes-panel" role="complementary" aria-labelledby="side-panel-title" hidden>
         <div class="settings-header">
-          <h2 id="side-panel-title">Painel</h2>
-          <button type="button" class="icon-btn" id="notes-close" aria-label="Ocultar painel">
+          <h2 id="side-panel-title">Notas</h2>
+          <button type="button" class="icon-btn" id="notes-close" aria-label="Fechar notas">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
-        <div class="side-tabs" role="tablist" aria-label="Timers e notas">
-          <button type="button" class="side-tab is-active" id="tab-timers" role="tab" aria-selected="true" aria-controls="timers-pane">Timers</button>
-          <button type="button" class="side-tab" id="tab-notes" role="tab" aria-selected="false" aria-controls="notes-pane">Notas</button>
+        <div class="side-tabs" role="tablist" aria-label="Notas e matérias">
+          <button type="button" class="side-tab" id="tab-timers" role="tab" aria-selected="false" aria-controls="timers-pane">Matérias</button>
+          <button type="button" class="side-tab is-active" id="tab-notes" role="tab" aria-selected="true" aria-controls="notes-pane">Notas</button>
         </div>
 
-        <div class="side-pane" id="timers-pane" role="tabpanel" aria-labelledby="tab-timers">
+        <div class="side-pane" id="timers-pane" role="tabpanel" aria-labelledby="tab-timers" hidden>
           <div class="notes-toolbar timers-toolbar">
-            <p class="side-pane-lead">Timers por disciplina. Selecione para usar no centro.</p>
-            <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new">Novo timer</button>
+            <p class="side-pane-lead">Biblioteca de matérias (presets).</p>
+            <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new">Nova matéria</button>
           </div>
           <form id="timer-editor" class="note-editor timer-editor" hidden>
             <label>Nome<input type="text" id="timer-name" maxlength="80" required placeholder="Ex.: Matemática" /></label>
@@ -276,7 +317,7 @@
           <div id="timers-list" class="timers-list" aria-live="polite"></div>
         </div>
 
-        <div class="side-pane" id="notes-pane" role="tabpanel" aria-labelledby="tab-notes" hidden>
+        <div class="side-pane" id="notes-pane" role="tabpanel" aria-labelledby="tab-notes">
           <div class="notes-toolbar">
             <input type="search" id="notes-search" placeholder="Buscar notas…" aria-label="Buscar notas" />
             <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
@@ -345,6 +386,25 @@
       </aside>
     </div>
 
+    <nav class="mobile-tabbar zen-hide" id="mobile-tabbar" aria-label="Navegação principal">
+      <button type="button" class="tabbar-btn is-active" id="tabbar-foco" data-view="foco" aria-current="page">
+        <span class="tabbar-ico" aria-hidden="true">◎</span>
+        <span>Foco</span>
+      </button>
+      <button type="button" class="tabbar-btn" id="tabbar-agenda" data-view="agenda">
+        <span class="tabbar-ico" aria-hidden="true">▦</span>
+        <span>Agenda</span>
+      </button>
+      <button type="button" class="tabbar-btn" id="tabbar-materias" data-view="materias">
+        <span class="tabbar-ico" aria-hidden="true">◈</span>
+        <span>Matérias</span>
+      </button>
+      <button type="button" class="tabbar-btn" id="tabbar-notas" data-view="notas">
+        <span class="tabbar-ico" aria-hidden="true">✎</span>
+        <span>Notas</span>
+      </button>
+    </nav>
+
     <button type="button" class="zen-exit" id="zen-exit" hidden>Sair do zen <kbd>Esc</kbd></button>
     <div class="alarm-banner" id="alarm-banner" hidden role="alertdialog" aria-labelledby="alarm-title">
       <div>
@@ -357,7 +417,7 @@
 
   <div class="overlay" id="panel-overlay" hidden></div>
 
-  <aside class="settings" id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <aside class="settings fit-fallback" id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="settings-header">
       <h2 id="settings-title">Configurações</h2>
       <button type="button" class="icon-btn" id="settings-close" aria-label="Fechar configurações">
@@ -412,7 +472,7 @@
   </aside>
 
   <div class="auth-modal" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
-    <div class="auth-sheet" id="auth-sheet">
+    <div class="auth-sheet fit-fallback" id="auth-sheet">
       <button type="button" class="icon-btn auth-close" id="auth-close" aria-label="Fechar">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
@@ -578,7 +638,9 @@
         <button type="button" class="side-tab is-active" id="agenda-view-week" data-view="week" role="tab" aria-selected="true">Semana</button>
         <button type="button" class="side-tab" id="agenda-view-month" data-view="month" role="tab">Mês</button>
       </div>
+      <button type="button" class="btn btn-secondary btn-compact" id="agenda-range-toggle" aria-pressed="false" title="Mostrar o dia inteiro">06–23</button>
     </div>
+    <p class="agenda-create-hint">Clique ou arraste um horário vazio para agendar um bloco de estudo.</p>
     <div class="agenda-gcal-bar glass-surface">
       <label class="switch" title="Mostrar eventos do Google Agenda">
         <input type="checkbox" id="gcal-toggle" />
@@ -625,6 +687,58 @@
       <div id="agenda-detail-body" class="agenda-detail-body"></div>
     </div>
   </aside>
+
+  <div class="modal" id="schedule-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-title" hidden>
+    <div class="modal-card schedule-card fit-fallback neu-surface">
+      <div class="settings-header">
+        <h2 id="schedule-title">Novo bloco de estudo</h2>
+        <button type="button" class="icon-btn" id="schedule-close" aria-label="Fechar bloco">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <form id="schedule-form" class="schedule-form">
+        <input type="hidden" id="schedule-id" />
+        <label>Matéria / timer
+          <select id="schedule-timer"></select>
+        </label>
+        <label>Assunto
+          <input type="text" id="schedule-subject" class="neu-input" maxlength="80" placeholder="Ex.: Cálculo" />
+        </label>
+        <label>Objetivo
+          <input type="text" id="schedule-goal" class="neu-input" maxlength="160" required placeholder="Ex.: Revisar derivadas" />
+        </label>
+        <div class="schedule-time-grid">
+          <label>Início
+            <input type="datetime-local" id="schedule-start" required />
+          </label>
+          <label>Duração (min)
+            <input type="number" id="schedule-duration" min="5" max="480" step="5" required />
+          </label>
+        </div>
+        <label>Nota vinculada
+          <select id="schedule-note">
+            <option value="">Nenhuma</option>
+          </select>
+        </label>
+        <fieldset class="note-links-fieldset">
+          <legend>Links / materiais</legend>
+          <div id="schedule-links-list"></div>
+          <div class="note-link-add">
+            <input type="text" id="schedule-link-title" placeholder="Título" maxlength="120" />
+            <input type="url" id="schedule-link-url" placeholder="https://…" />
+            <button type="button" class="btn btn-secondary btn-compact" id="schedule-link-add">Adicionar</button>
+          </div>
+          <p class="import-error" id="schedule-link-error" role="alert" hidden></p>
+        </fieldset>
+        <p class="import-error" id="schedule-error" role="alert" hidden></p>
+        <div class="import-actions">
+          <button type="submit" class="btn btn-primary">Salvar bloco</button>
+          <button type="button" class="btn btn-secondary" id="schedule-cancel">Cancelar</button>
+          <button type="button" class="btn btn-danger" id="schedule-delete" hidden>Excluir</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div class="modal" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
     <div class="modal-card">
