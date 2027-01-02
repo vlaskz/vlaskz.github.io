@@ -585,6 +585,27 @@
                 </div>
                 <div class="docs-surface">
                   <div class="markdown-body document-reader" id="document-preview-body"></div>
+                  <div class="editor-chrome" id="document-editor-chrome" hidden>
+                    <div class="editor-toolbar" id="document-toolbar" role="toolbar" aria-label="Formatação">
+                      <div class="toolbar-group" role="group" aria-label="Texto">
+                        <button type="button" data-command="heading1" class="toolbar-text-btn" title="Título (H1)" aria-label="Título (H1)"><span class="toolbar-text">H1</span></button>
+                        <button type="button" data-command="heading2" class="toolbar-text-btn" title="Subtítulo (H2)" aria-label="Subtítulo (H2)"><span class="toolbar-text">H2</span></button>
+                        <button type="button" data-command="bold" title="Negrito (Ctrl+B)" aria-label="Negrito (Ctrl+B)"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-bold"/></svg></button>
+                        <button type="button" data-command="italic" title="Itálico (Ctrl+I)" aria-label="Itálico (Ctrl+I)"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-italic"/></svg></button>
+                        <button type="button" data-command="code" title="Código inline" aria-label="Código inline"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-code"/></svg></button>
+                      </div>
+                      <span class="toolbar-divider" aria-hidden="true"></span>
+                      <div class="toolbar-group" role="group" aria-label="Math">
+                        <button type="button" data-command="image" title="Inserir imagem" aria-label="Inserir imagem" data-i18n-aria-label="images.insert"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-image"/></svg></button>
+                        <button type="button" data-command="mathInline" title="LaTeX inline" aria-label="LaTeX inline"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math"/></svg></button>
+                        <button type="button" data-command="mathBlock" title="LaTeX bloco" aria-label="LaTeX bloco"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math-block"/></svg></button>
+                      </div>
+                    </div>
+                    <div class="editor-surface" id="document-editor-surface">
+                      <div id="document-editor-mount"></div>
+                    </div>
+                    <p class="history-hint" id="document-editor-hint"></p>
+                  </div>
                   <textarea id="document-body" class="neu-input document-body" rows="14" hidden aria-label="Conteúdo do documento" data-i18n-aria-label="docs.bodyAria"></textarea>
                   <div id="wiki-suggest" class="wiki-suggest" hidden role="listbox" aria-label="Sugestões de link" data-i18n-aria-label="docs.wikiSuggest"></div>
                 </div>

@@ -1,6 +1,7 @@
 /** Minimal markdown → safe HTML (no external deps, XSS-safe). Optional KaTeX for $...$ / $$...$$. */
 
-import { renderTex } from "./katex-runtime.js";
+import { cleanKatexError, renderTex, validateTex } from "./katex-runtime.js";
+import { t } from "./i18n.js";
 
 const ESC = {
   "&": "&amp;",
@@ -220,10 +221,16 @@ export function renderMarkdown(source, options = {}) {
   let out = html.join("\n");
 
   for (const item of extracted.math) {
-    const rendered = options.katex ? renderTex(item.tex, options.katex, item.display) : null;
+    const check = options.katex ? validateTex(item.tex, options.katex, item.display) : { ok: true, error: null };
+    const rendered = options.katex && check.ok ? renderTex(item.tex, options.katex, item.display) : null;
+    const invalid = Boolean(options.katex && !check.ok);
+    const title = invalid
+      ? ` title="${escapeHtml(t("latex.invalid", { error: check.error || cleanKatexError(check.error) || t("latex.invalidUnknown") }))}"`
+      : "";
+    const cls = invalid ? "latex-fallback latex-invalid" : "latex-fallback";
     const fallback = item.display
-      ? `<pre class="latex-fallback">${escapeHtml(item.tex)}</pre>`
-      : `<code class="latex-fallback">${escapeHtml(item.tex)}</code>`;
+      ? `<pre class="${cls}"${title}>${escapeHtml(item.tex)}</pre>`
+      : `<code class="${cls}"${title}>${escapeHtml(item.tex)}</code>`;
     out = out.split(item.id).join(rendered || fallback);
   }
 

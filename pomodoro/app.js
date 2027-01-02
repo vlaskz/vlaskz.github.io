@@ -78,7 +78,7 @@ import {
   normalizeLinks,
   renderMarkdown,
 } from "./markdown.js";
-import { loadKatex } from "./katex-runtime.js";
+import { latexShortcutLabel, loadKatex } from "./katex-runtime.js";
 import { filterNotes, groupNotesByTimer } from "./notes-query.js";
 import { notesToPrintHtml, openPrintHtml } from "./notes-export.js";
 import { ensureBlockAnchor } from "./obsidian-parse.js";
@@ -144,8 +144,14 @@ import {
 } from "./routing.js";
 import {
   destroyNotesEditor,
+  getEditorSelectedText,
+  getEditorTextBeforeCursor,
   getMarkdown,
+  getNotesEditor,
+  insertEditorText,
   mountNotesEditor,
+  replaceTextBeforeCursor,
+  setMarkdown,
 } from "./notes-editor.js";
 import {
   SOUND_OPTIONS,
@@ -454,6 +460,11 @@ const els = {
   documentTimerMenu: document.getElementById("document-timer-menu"),
   documentBody: document.getElementById("document-body"),
   documentPreviewBody: document.getElementById("document-preview-body"),
+  documentEditorChrome: document.getElementById("document-editor-chrome"),
+  documentEditorMount: document.getElementById("document-editor-mount"),
+  documentToolbar: document.getElementById("document-toolbar"),
+  documentEditorHint: document.getElementById("document-editor-hint"),
+  documentEditorSurface: document.getElementById("document-editor-surface"),
   documentsEditorEmpty: document.getElementById("documents-editor-empty"),
   documentHelp: document.getElementById("document-help"),
   documentHelpPopover: document.getElementById("document-help-popover"),
@@ -920,6 +931,8 @@ function applyLocale(locale) {
   fillSettingsForm();
   applyTheme();
   renderThemePresets();
+  updateNoteEditorHint();
+  updateDocumentEditorHint();
   render();
   renderSessionPlan();
   renderAccount();
@@ -2931,6 +2944,10 @@ function setNotesEditing(on) {
 }
 
 function hideNoteEditor() {
+  if (documentEditorMounted) {
+    syncDocumentBodyFromEditor();
+    documentEditorMounted = false;
+  }
   destroyNotesEditor();
   if (els.noteRawMarkdown) {
     els.noteRawMarkdown.value = "";
@@ -3043,6 +3060,7 @@ async function flushNoteAutosave() {
 }
 
 async function startNoteEditor(note = {}) {
+  unmountDocumentEditor();
   setSideTab("notes");
   noteDraft = {
     id: note.id || createId(),
@@ -3199,7 +3217,8 @@ function renderNotesList() {
 
 function updateNoteEditorHint() {
   if (!els.noteEditorHint) return;
-  const latexHint = settings.latex ? t("notes.hintLatex") : "";
+  const shortcut = latexShortcutLabel() === "Cmd+Enter" ? t("latex.shortcutMac") : t("latex.shortcut");
+  const latexHint = settings.latex ? t("notes.hintLatex", { shortcut }) : "";
   els.noteEditorHint.textContent = `${t("notes.hint")}${t("notes.hintImages")}${latexHint}`;
 }
 
@@ -3275,6 +3294,7 @@ function setDocumentsEditing(on) {
 }
 
 function hideDocumentEditor() {
+  unmountDocumentEditor();
   if (els.documentEditor) els.documentEditor.hidden = true;
   if (els.documentsEditorEmpty) els.documentsEditorEmpty.hidden = false;
   documentDraft = { id: null, annotations: [] };
@@ -3399,15 +3419,76 @@ function renderDocumentAnnotations() {
 }
 
 let documentViewMode = "read";
+let documentEditorMounted = false;
+
+function currentDocumentMarkdown() {
+  if (documentEditorMounted && getNotesEditor()) return getMarkdown() || "";
+  return els.documentBody?.value || "";
+}
+
+function syncDocumentBodyFromEditor() {
+  if (!els.documentBody) return;
+  if (documentEditorMounted && getNotesEditor()) {
+    els.documentBody.value = getMarkdown() || "";
+  }
+}
+
+function updateDocumentEditorHint() {
+  if (!els.documentEditorHint) return;
+  const shortcut = latexShortcutLabel() === "Cmd+Enter" ? t("latex.shortcutMac") : t("latex.shortcut");
+  const latexHint = settings.latex ? t("notes.hintLatex", { shortcut }) : "";
+  els.documentEditorHint.textContent = `${t("notes.hint")}${t("notes.hintImages")}${latexHint}`;
+}
 
 function updateDocumentPreview() {
   if (!els.documentPreviewBody) return;
-  const body = els.documentBody?.value || "";
+  const body = currentDocumentMarkdown();
   els.documentPreviewBody.innerHTML = renderNoteMarkdown(body);
   void hydrateImagesIn(els.documentPreviewBody);
 }
 
-function setDocumentViewMode(mode) {
+function unmountDocumentEditor() {
+  if (documentEditorMounted) {
+    syncDocumentBodyFromEditor();
+    destroyNotesEditor();
+    documentEditorMounted = false;
+  }
+  if (els.documentEditorChrome) els.documentEditorChrome.hidden = true;
+}
+
+async function mountDocumentEditor() {
+  if (!els.documentEditorMount || !els.documentToolbar) {
+    if (els.documentBody) els.documentBody.hidden = false;
+    return;
+  }
+  if (settings.latex) await ensureKatexReady();
+  try {
+    await mountNotesEditor({
+      element: els.documentEditorMount,
+      toolbar: els.documentToolbar,
+      initialMarkdown: els.documentBody?.value || "",
+      enableMath: Boolean(settings.latex),
+      statusEl: els.documentImageStatus,
+      onChange: () => {
+        syncDocumentBodyFromEditor();
+        updateDocumentPreview();
+        scheduleDocumentAutosave();
+        maybeShowWikiSuggestFromEditor();
+      },
+    });
+    documentEditorMounted = true;
+    if (els.documentEditorChrome) els.documentEditorChrome.hidden = false;
+    if (els.documentBody) els.documentBody.hidden = true;
+    updateDocumentEditorHint();
+  } catch (err) {
+    console.error(err);
+    documentEditorMounted = false;
+    if (els.documentEditorChrome) els.documentEditorChrome.hidden = true;
+    if (els.documentBody) els.documentBody.hidden = false;
+  }
+}
+
+async function setDocumentViewMode(mode) {
   documentViewMode = mode === "edit" ? "edit" : "read";
   const editing = documentViewMode === "edit";
   const readBtn = document.getElementById("document-mode-read");
@@ -3417,8 +3498,13 @@ function setDocumentViewMode(mode) {
   readBtn?.setAttribute("aria-pressed", String(!editing));
   editBtn?.setAttribute("aria-pressed", String(editing));
   if (els.documentPreviewBody) els.documentPreviewBody.hidden = editing;
-  if (els.documentBody) els.documentBody.hidden = !editing;
-  if (!editing) updateDocumentPreview();
+  if (editing) {
+    await mountDocumentEditor();
+  } else {
+    unmountDocumentEditor();
+    if (els.documentBody) els.documentBody.hidden = true;
+    updateDocumentPreview();
+  }
 }
 
 let documentAutosaveTimer = null;
@@ -3435,7 +3521,7 @@ function buildDocumentRecordFromEditor(overrides = {}) {
   return {
     id,
     title,
-    body: els.documentBody?.value || "",
+    body: currentDocumentMarkdown(),
     timerId: els.documentTimer?.value || null,
     scheduledId: existing?.scheduledId || null,
     sessionId: existing?.sessionId || null,
@@ -3475,7 +3561,7 @@ async function flushDocumentAutosave() {
   }
 }
 
-function startDocumentEditor(doc = {}) {
+async function startDocumentEditor(doc = {}) {
   setSideTab("documents");
   documentDraft = {
     id: doc.id || createId(),
@@ -3491,7 +3577,7 @@ function startDocumentEditor(doc = {}) {
   renderDocumentAnnotations();
   renderDocumentBacklinks({ ...doc, id: documentDraft.id });
   updateDocumentPreview();
-  setDocumentViewMode(doc.body ? "read" : "edit");
+  await setDocumentViewMode(doc.body ? "read" : "edit");
   const help = document.getElementById("document-help-popover");
   if (help) help.hidden = true;
   upsertOptimisticDocument(
@@ -3552,7 +3638,7 @@ async function saveDocument(event) {
   const record = {
     id: documentDraft.id || createId(),
     title,
-    body: els.documentBody?.value || "",
+    body: currentDocumentMarkdown(),
     timerId: els.documentTimer?.value || null,
     scheduledId: null,
     sessionId: null,
@@ -3593,7 +3679,7 @@ async function openWikiTarget(kind, id) {
   if (kind === "document") {
     await openDocuments();
     const doc = documentsCache.find((d) => d.id === id) || (await getDocument(id));
-    if (doc) startDocumentEditor(doc);
+    if (doc) await startDocumentEditor(doc);
     return;
   }
   await openNotes();
@@ -3625,7 +3711,38 @@ function showWikiSuggest(query, caret) {
     .join("");
 }
 
+function maybeShowWikiSuggestFromEditor() {
+  if (!els.wikiSuggest || !documentEditorMounted) return;
+  const before = getEditorTextBeforeCursor();
+  const at = before.lastIndexOf("@");
+  const br = before.lastIndexOf("[[");
+  const trigger = Math.max(at, br);
+  if (trigger < 0) {
+    els.wikiSuggest.hidden = true;
+    return;
+  }
+  const chunk = before.slice(trigger);
+  if (chunk.includes("]]") || chunk.includes("\n")) {
+    els.wikiSuggest.hidden = true;
+    return;
+  }
+  const query = chunk.replace(/^(\[\[|@)/, "");
+  showWikiSuggest(query, trigger);
+}
+
 function insertWikiSuggestion(title) {
+  if (documentEditorMounted && getNotesEditor()) {
+    const before = getEditorTextBeforeCursor();
+    const trigger = Math.max(before.lastIndexOf("[["), before.lastIndexOf("@"));
+    if (trigger < 0) return;
+    const chunk = before.slice(trigger);
+    const insert = chunk.startsWith("@") ? `[[${title}]]` : `[[${title}]]`;
+    replaceTextBeforeCursor(chunk.length, insert);
+    if (els.wikiSuggest) els.wikiSuggest.hidden = true;
+    syncDocumentBodyFromEditor();
+    updateDocumentPreview();
+    return;
+  }
   const area = els.documentBody;
   if (!area) return;
   const value = area.value;
@@ -3646,11 +3763,17 @@ function insertWikiSuggestion(title) {
 }
 
 async function copyDocumentPermalink() {
+  syncDocumentBodyFromEditor();
   const area = els.documentBody;
   if (!area) return;
+  const selected = documentEditorMounted ? getEditorSelectedText().trim() : "";
   const start = area.selectionStart || 0;
   const end = area.selectionEnd || 0;
-  const quote = area.value.slice(start, end).trim() || area.value.split("\n").find((l) => l.trim()) || "";
+  const quote =
+    selected ||
+    area.value.slice(start, end).trim() ||
+    area.value.split("\n").find((l) => l.trim()) ||
+    "";
   if (!quote) {
     showToast(t("docs.selectPassage"), { tone: "warn" });
     return;
@@ -3658,6 +3781,7 @@ async function copyDocumentPermalink() {
   const blockId = createId().slice(0, 8);
   const title = els.documentTitle?.value?.trim() || t("docs.untitled");
   area.value = ensureBlockAnchor(area.value, quote, blockId);
+  if (documentEditorMounted) setMarkdown(area.value);
   documentDraft.annotations = [
     ...(documentDraft.annotations || []),
     { id: blockId, quote: quote.slice(0, 500), body: "", createdAt: nowIso(), updatedAt: nowIso() },
@@ -5521,7 +5645,7 @@ els.noteLinksList.addEventListener("click", (event) => {
 els.tabTimers?.addEventListener("click", () => setSideTab("timers"));
 els.tabNotes?.addEventListener("click", () => setSideTab("notes"));
 els.tabDocuments?.addEventListener("click", () => setSideTab("documents"));
-els.documentNew?.addEventListener("click", () => startDocumentEditor({ timerId: activeTimerId || null }));
+els.documentNew?.addEventListener("click", () => void startDocumentEditor({ timerId: activeTimerId || null }));
 els.documentCancel?.addEventListener("click", hideDocumentEditor);
 els.documentEditor?.addEventListener("submit", (event) => saveDocument(event));
 els.documentDelete?.addEventListener("click", () => deleteCurrentDocument());
@@ -5612,7 +5736,7 @@ els.documentsList?.addEventListener("click", (event) => {
   const id = target.getAttribute("data-edit-document");
   if (!id) return;
   const doc = documentsCache.find((d) => d.id === id);
-  if (doc) startDocumentEditor(doc);
+  if (doc) void startDocumentEditor(doc);
 });
 els.documentBacklinksList?.addEventListener("click", (event) => {
   const target = event.target;
@@ -5824,8 +5948,8 @@ els.agendaRangeToggle?.addEventListener("click", async () => {
   }
   await renderAgenda();
 });
-els.documentModeRead?.addEventListener("click", () => setDocumentViewMode("read"));
-els.documentModeEdit?.addEventListener("click", () => setDocumentViewMode("edit"));
+els.documentModeRead?.addEventListener("click", () => void setDocumentViewMode("read"));
+els.documentModeEdit?.addEventListener("click", () => void setDocumentViewMode("edit"));
 els.documentHelp?.addEventListener("click", (event) => {
   event.stopPropagation();
   if (!els.documentHelpPopover) return;
