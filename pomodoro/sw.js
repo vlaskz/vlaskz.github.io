@@ -1,5 +1,5 @@
 /* SOS service worker — relative paths for /pomodoro/ subpath (URL kept stable). */
-const CACHE_NAME = "pomodoro-v55";
+const CACHE_NAME = "pomodoro-v56";
 const ASSETS = [
   "./",
   "./index.html",
