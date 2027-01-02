@@ -1,11 +1,12 @@
 /* SOS service worker — relative paths for /pomodoro/ subpath (URL kept stable). */
-const CACHE_NAME = "pomodoro-v64";
+const CACHE_NAME = "pomodoro-bf24a47173";
 const ASSETS = [
   "./",
   "./index.html",
   "./fonts.css",
   "./styles.css",
   "./app.js",
+  "./build-id.js",
   "./db.js",
   "./session-io.js",
   "./session-plan.js",
@@ -58,9 +59,9 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
-  );
+  // Stay waiting until the page asks to activate, so an open session can
+  // finish autosave and the owner can confirm the update.
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
 });
 
 self.addEventListener("activate", (event) => {
@@ -71,12 +72,63 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (data === "SKIP_WAITING" || data?.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
 function isSupabaseRequest(url) {
   return (
     url.hostname.endsWith("supabase.co") ||
     url.pathname.includes("/auth/v1") ||
     url.hostname.includes("supabase")
   );
+}
+
+function isNetworkFirst(request, url) {
+  if (request.mode === "navigate") return true;
+  if (url.pathname.endsWith("/")) return true;
+  return /\.(?:html|js|css|webmanifest)$/.test(url.pathname);
+}
+
+async function matchCached(request) {
+  const exact = await caches.match(request);
+  if (exact) return exact;
+  return caches.match(request, { ignoreSearch: true });
+}
+
+async function networkFirst(request) {
+  try {
+    // Revalidate with the origin. GitHub Pages sends max-age=600, and the
+    // default fetch cache would otherwise keep serving the previous deploy.
+    const response = await fetch(request, { cache: "no-cache" });
+    if (response && response.status === 200) {
+      const copy = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+    }
+    return response;
+  } catch (err) {
+    const cached = await matchCached(request);
+    if (cached) return cached;
+    if (request.mode === "navigate") {
+      const shell = await caches.match("./index.html", { ignoreSearch: true });
+      if (shell) return shell;
+    }
+    throw err;
+  }
+}
+
+async function cacheFirst(request) {
+  const cached = await matchCached(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response && response.status === 200 && response.type !== "opaque") {
+    const copy = response.clone();
+    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+  }
+  return response;
 }
 
 self.addEventListener("fetch", (event) => {
@@ -107,40 +159,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  const isAppShell =
-    url.pathname.endsWith("/") ||
-    /\/(index\.html|app\.js|db\.js|session-io\.js|session-plan\.js|config\.js|auth\.js|sync\.js|markdown\.js|katex-runtime\.js|notes-query\.js|notes-export\.js|theme-colors\.js|export-formats\.js|i18n\.js|obsidian-parse\.js|wiki-resolve\.js|wiki-render\.js|documents-vault\.js|routing\.js|notes-editor\.js|note-images\.js|alerts\.js|ui-dialog\.js|agenda\.js|gcal\.js|context-menu\.js|dados-panel\.js|styles\.css|sw\.js)$/.test(
-      url.pathname
-    );
-
-  if (isAppShell) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match("./index.html")))
-    );
+  if (isNetworkFirst(request, url)) {
+    event.respondWith(networkFirst(request));
     return;
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request)
-        .then((response) => {
-          if (!response || response.status !== 200 || response.type === "opaque") {
-            return response;
-          }
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          return response;
-        })
-        .catch(() => caches.match("./index.html"));
-    })
+    cacheFirst(request).catch(() => caches.match("./index.html", { ignoreSearch: true }))
   );
 });
