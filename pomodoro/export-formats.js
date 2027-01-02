@@ -152,7 +152,7 @@ export async function buildOdtBlob(docs) {
     "meta.xml",
     `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.2">
-  <office:meta><meta:generator>Pomodoro</meta:generator></office:meta>
+  <office:meta><meta:generator>SOS</meta:generator></office:meta>
 </office:document-meta>`
   );
   zip.file(

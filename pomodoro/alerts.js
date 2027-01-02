@@ -258,7 +258,26 @@ export function notifyPhase(title, body, opts = {}) {
   }
 }
 
-/** Draw a circular progress favicon. */
+const FAVICON_BASE = "icons/favicon-32.png";
+let faviconBaseImg = null;
+let faviconBaseFailed = false;
+
+function loadFaviconBase() {
+  if (faviconBaseImg || faviconBaseFailed) return faviconBaseImg;
+  const img = new Image();
+  img.decoding = "async";
+  img.src = FAVICON_BASE;
+  img.onload = () => {
+    faviconBaseImg = img;
+  };
+  img.onerror = () => {
+    faviconBaseFailed = true;
+  };
+  faviconBaseImg = img;
+  return img;
+}
+
+/** Draw crow favicon with an optional circular progress ring. */
 export function updateFaviconProgress(ratio, color = "#e85d4c", track = "rgba(255,255,255,0.15)") {
   const size = 64;
   const canvas = document.createElement("canvas");
@@ -266,25 +285,33 @@ export function updateFaviconProgress(ratio, color = "#e85d4c", track = "rgba(25
   canvas.height = size;
   const c = canvas.getContext("2d");
   if (!c) return;
-  const r = 26;
-  c.clearRect(0, 0, size, size);
+
+  const base = loadFaviconBase();
+  const pad = 6;
+  if (base?.complete && base.naturalWidth > 0) {
+    c.drawImage(base, pad, pad, size - pad * 2, size - pad * 2);
+  } else {
+    // Fallback ring center until the crow asset loads.
+    c.beginPath();
+    c.arc(32, 32, 10, 0, Math.PI * 2);
+    c.fillStyle = color;
+    c.fill();
+  }
+
+  const r = 28;
   c.beginPath();
   c.arc(32, 32, r, 0, Math.PI * 2);
   c.strokeStyle = track;
-  c.lineWidth = 6;
+  c.lineWidth = 5;
   c.stroke();
   const start = -Math.PI / 2;
   const end = start + Math.PI * 2 * Math.max(0, Math.min(1, ratio));
   c.beginPath();
   c.arc(32, 32, r, start, end);
   c.strokeStyle = color;
-  c.lineWidth = 6;
+  c.lineWidth = 5;
   c.lineCap = "round";
   c.stroke();
-  c.beginPath();
-  c.arc(32, 32, 10, 0, Math.PI * 2);
-  c.fillStyle = color;
-  c.fill();
 
   let link = document.querySelector("link[rel='icon'][data-dynamic='1']");
   if (!link) {
@@ -293,5 +320,6 @@ export function updateFaviconProgress(ratio, color = "#e85d4c", track = "rgba(25
     link.dataset.dynamic = "1";
     document.head.appendChild(link);
   }
+  link.type = "image/png";
   link.href = canvas.toDataURL("image/png");
 }
