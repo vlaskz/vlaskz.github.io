@@ -220,7 +220,10 @@ function createMathExtensions(Node, InputRule) {
       return [{ tag: "span[data-math-inline]", getAttrs: (el) => ({ tex: el.getAttribute("data-tex") || "" }) }];
     },
     renderHTML({ node }) {
-      return ["span", { "data-math-inline": "", "data-tex": node.attrs.tex || "" }];
+      const tex = node.attrs.tex || "";
+      // Turndown drops blank nodes before custom rules run, so the tex must be
+      // real text content or saving the note would erase the expression.
+      return ["span", { "data-math-inline": "", "data-tex": tex }, tex];
     },
     addNodeView() {
       return makeView(false);
@@ -259,7 +262,8 @@ function createMathExtensions(Node, InputRule) {
       return [{ tag: "div[data-math-block]", getAttrs: (el) => ({ tex: el.getAttribute("data-tex") || "" }) }];
     },
     renderHTML({ node }) {
-      return ["div", { "data-math-block": "", "data-tex": node.attrs.tex || "" }];
+      const tex = node.attrs.tex || "";
+      return ["div", { "data-math-block": "", "data-tex": tex }, tex];
     },
     addNodeView() {
       return makeView(true);
@@ -628,6 +632,15 @@ async function loadDeps() {
         headingStyle: "atx",
         codeBlockStyle: "fenced",
         bulletListMarker: "-",
+        blankReplacement(content, node) {
+          if (node.getAttribute?.("data-math-inline") != null) {
+            return `$${node.getAttribute("data-tex") || ""}$`;
+          }
+          if (node.getAttribute?.("data-math-block") != null) {
+            return `\n$$\n${node.getAttribute("data-tex") || ""}\n$$\n`;
+          }
+          return node.isBlock ? "\n\n" : "";
+        },
       });
       turndownService.addRule("taskListItems", {
         filter: (node) =>
