@@ -1,9 +1,16 @@
 # Soft UI (Neumorphism) — design note
 
-## References
-- Alexander Plyuto’s Soft UI banking shots (Dribbble, 2019): extruded controls on a shared surface
-- neumorphism.io / CSS-Tricks Soft UI: dual-shadow recipe (light top-left, dark bottom-right)
-- Accessibility critiques (Malewicz, Axess Lab, WCAG 1.4.11): shadows alone fail non-text contrast
+## References (what we take)
+1. **Alexander Plyuto Soft UI banking (Dribbble, 2019)** — shared surface + extruded CTAs; we keep one-family backgrounds.
+2. **neumorphism.io** — dual-shadow recipe; we bias Soft UI to *soft dark* outset only (no bright white top-left triangles).
+3. **CSS-Tricks Soft UI primer** — inset for pressed; used on chips/presets/`aria-pressed`.
+4. **Malewicz / Axess Lab Soft UI critiques** — shadows ≠ contrast; we gate accents with WCAG AA text-on-button checks.
+5. **Music player Soft UI shots (Behance/Dribbble)** — large hero media + tiny transport; mirrors study-first stage (note big, timer foot).
+6. **Smart-home Soft UI dashboards** — sparse icon rails; informed SVG tabbar icons (stroke 1.75, optical 22px).
+7. **Timer Soft UI concepts** — ambient progress washes; phase glow stays low-sat radial, respects `prefers-reduced-motion`.
+8. **Apple HIG color & typography** — letter-spacing on display subjects; secondary meta quieter.
+9. **Material 3 tonal surfaces (inverse lesson)** — avoid stacked bordered cards; Soft UI uses depth not chrome boxes.
+10. **IBM Carbon contrast guidance** — interactive focus ring ≥ 3:1; `--focus-ring` tracks user accent.
 
 ## Principles we ship
 1. **Monochrome surface** — page background and raised cards share one hue/lightness family (classic Soft UI gray-lavender for light; deep slate for dark).

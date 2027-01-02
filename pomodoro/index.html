@@ -34,6 +34,15 @@
   </script>
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-foco" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-agenda" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-materias" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></symbol>
+    <symbol id="i-notas" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10l4 4v12H5V4z"/><path d="M15 4v4h4M8 12h8M8 16h6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l12 6-12 6V6z"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></symbol>
+  </svg>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
 
   <div id="landing" class="landing" hidden>
@@ -489,19 +498,19 @@
 
     <nav class="mobile-tabbar zen-hide" id="mobile-tabbar" aria-label="Navegação principal">
       <button type="button" class="tabbar-btn is-active" id="tabbar-foco" data-view="foco" aria-current="page">
-        <span class="tabbar-ico" aria-hidden="true">◎</span>
+        <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-foco"/></svg></span>
         <span>Foco</span>
       </button>
       <button type="button" class="tabbar-btn" id="tabbar-agenda" data-view="agenda">
-        <span class="tabbar-ico" aria-hidden="true">▦</span>
+        <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-agenda"/></svg></span>
         <span>Agenda</span>
       </button>
       <button type="button" class="tabbar-btn" id="tabbar-materias" data-view="materias">
-        <span class="tabbar-ico" aria-hidden="true">◈</span>
+        <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-materias"/></svg></span>
         <span>Matérias</span>
       </button>
       <button type="button" class="tabbar-btn" id="tabbar-notas" data-view="notas">
-        <span class="tabbar-ico" aria-hidden="true">✎</span>
+        <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-notas"/></svg></span>
         <span>Notas</span>
       </button>
     </nav>
@@ -528,6 +537,7 @@
     <div class="settings-layout">
       <nav class="settings-nav" aria-label="Seções">
         <button type="button" class="settings-nav-btn is-active" data-settings-section="durations">Durações</button>
+        <button type="button" class="settings-nav-btn" data-settings-section="appearance">Aparência</button>
         <button type="button" class="settings-nav-btn" data-settings-section="behavior">Comportamento</button>
         <button type="button" class="settings-nav-btn" data-settings-section="alerts">Alertas</button>
       </nav>
@@ -538,6 +548,20 @@
           <label>Pausa curta<input type="number" id="setting-short" name="shortBreak" min="1" max="60" step="1" required /></label>
           <label>Pausa longa<input type="number" id="setting-long" name="longBreak" min="1" max="90" step="1" required /></label>
           <label>Focos até pausa longa<input type="number" id="setting-cycle" name="sessionsUntilLong" min="1" max="12" step="1" required /></label>
+        </fieldset>
+        <fieldset class="settings-section" data-settings-panel="appearance" hidden>
+          <legend>Aparência</legend>
+          <p class="history-hint">Cores do tema (claro/escuro). Contraste AA é verificado automaticamente no botão primário.</p>
+          <div class="theme-presets" id="theme-presets" role="group" aria-label="Paletas prontas"></div>
+          <div class="theme-color-fields">
+            <label>Primária
+              <input type="color" id="setting-accent-primary" name="accentPrimary" />
+            </label>
+            <label>Secundária
+              <input type="color" id="setting-accent-secondary" name="accentSecondary" />
+            </label>
+          </div>
+          <p class="theme-contrast" id="theme-contrast" aria-live="polite">Contraste AA: —</p>
         </fieldset>
         <fieldset class="settings-section" data-settings-panel="behavior" hidden>
           <legend>Comportamento</legend>

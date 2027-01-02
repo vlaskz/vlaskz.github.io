@@ -5906,3 +5906,114 @@ select.neu-select::-ms-expand,
 .side-tabs {
   flex-wrap: wrap;
 }
+
+/* ——— Issue #27: Soft visual polish ——— */
+.icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.tabbar-ico svg,
+.icon-inline {
+  display: block;
+  stroke: currentColor;
+}
+
+.tabbar-btn.is-active .tabbar-ico {
+  color: var(--accent-strong);
+}
+
+.theme-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.35rem 0 0.75rem;
+}
+
+.theme-preset-chip {
+  appearance: none;
+  border: 0;
+  min-height: 2.35rem;
+  padding: 0.35rem 0.75rem 0.35rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  box-shadow: var(--neu-outset);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.theme-preset-chip::before {
+  content: "";
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--swatch), var(--swatch2));
+  box-shadow: var(--neu-outset);
+}
+
+.theme-preset-chip.is-active,
+.theme-preset-chip[aria-pressed="true"] {
+  box-shadow: var(--neu-inset);
+  color: var(--accent-strong);
+}
+
+.theme-color-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+.theme-color-fields input[type="color"] {
+  width: 100%;
+  min-height: 2.5rem;
+  border: 0;
+  background: var(--bg);
+  box-shadow: var(--neu-inset);
+  border-radius: var(--radius-sm);
+  padding: 0.2rem;
+}
+
+.theme-contrast {
+  margin: 0.55rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.theme-contrast[data-tone="warn"] {
+  color: var(--danger);
+}
+
+html {
+  background-image:
+    radial-gradient(120% 80% at 12% -10%, color-mix(in srgb, var(--phase-glow, var(--accent-soft)) 55%, transparent), transparent 58%),
+    radial-gradient(90% 70% at 100% 0%, color-mix(in srgb, var(--user-accent-secondary, var(--accent)) 10%, transparent), transparent 52%),
+    linear-gradient(160deg, var(--bg-deep), var(--bg) 48%, color-mix(in srgb, var(--bg) 92%, var(--accent-soft)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    background-image: linear-gradient(180deg, var(--bg-deep), var(--bg));
+  }
+}
+
+.stage-subject {
+  letter-spacing: -0.03em;
+}
+
+.stage-idle .stage-card,
+.stage-running.neu-card {
+  padding: var(--space-4) var(--space-5);
+}
+
+.side-pane-lead,
+.history-hint {
+  line-height: 1.5;
+}

@@ -1,5 +1,5 @@
 /* Pomodoro service worker — relative paths for /pomodoro/ subpath */
-const CACHE_NAME = "pomodoro-v22";
+const CACHE_NAME = "pomodoro-v23";
 const ASSETS = [
   "./",
   "./index.html",
@@ -16,6 +16,7 @@ const ASSETS = [
   "./katex-runtime.js",
   "./notes-query.js",
   "./notes-export.js",
+  "./theme-colors.js",
   "./obsidian-parse.js",
   "./wiki-resolve.js",
   "./wiki-render.js",
@@ -92,7 +93,7 @@ self.addEventListener("fetch", (event) => {
 
   const isAppShell =
     url.pathname.endsWith("/") ||
-    /\/(index\.html|app\.js|db\.js|session-io\.js|session-plan\.js|config\.js|auth\.js|sync\.js|markdown\.js|katex-runtime\.js|notes-query\.js|notes-export\.js|obsidian-parse\.js|wiki-resolve\.js|wiki-render\.js|documents-vault\.js|routing\.js|notes-editor\.js|alerts\.js|ui-dialog\.js|agenda\.js|gcal\.js|styles\.css|sw\.js)$/.test(
+    /\/(index\.html|app\.js|db\.js|session-io\.js|session-plan\.js|config\.js|auth\.js|sync\.js|markdown\.js|katex-runtime\.js|notes-query\.js|notes-export\.js|theme-colors\.js|obsidian-parse\.js|wiki-resolve\.js|wiki-render\.js|documents-vault\.js|routing\.js|notes-editor\.js|alerts\.js|ui-dialog\.js|agenda\.js|gcal\.js|styles\.css|sw\.js)$/.test(
       url.pathname
     );
 
