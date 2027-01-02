@@ -52,15 +52,28 @@ const visited = await page.evaluate(() => localStorage.getItem("pomodoro.visited
 if (visited !== "1") fail("visited flag not set");
 
 await page.reload({ waitUntil: "networkidle" });
-await page.waitForTimeout(400);
+await page.waitForTimeout(500);
 if (await page.locator("#app-shell:not([hidden])").count() !== 1) fail("returning visit should skip landing");
+
+// Side panel defaults open on desktop; capture closed then open.
+if (await page.locator("#notes-panel:not([hidden])").count() === 1) {
+  await page.click("#notes-open");
+  await page.waitForTimeout(300);
+}
+if (await page.locator("#notes-panel[hidden]").count() !== 1) fail("notes panel should close");
 await shot(page, "app-notes-closed.png");
 
-// Notes panel
 await page.click("#notes-open");
 await page.waitForTimeout(400);
 if (await page.locator("#notes-panel:not([hidden])").count() !== 1) fail("notes panel should open");
+const timerText = await page.locator("#timers-pane").innerText();
+if (!/Geral/i.test(timerText)) fail("default Geral timer missing");
 await shot(page, "app-notes-open.png");
+
+// Timers tab is default; switch to notes before creating a note.
+await page.click("#tab-notes");
+await page.waitForTimeout(200);
+if (await page.locator("#notes-pane:not([hidden])").count() !== 1) fail("notes tab should show notes pane");
 
 await page.click("#note-new");
 await page.waitForTimeout(1200);

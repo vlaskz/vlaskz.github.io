@@ -3208,3 +3208,133 @@ html:not([data-auth-ready="1"])[data-auth-guess="out"] .auth-when-in {
 body.ui-dialog-open {
   overflow: hidden;
 }
+
+/* App shell: no page scrollbar on tablet/desktop */
+@media (min-width: 768px) {
+  body:has(#app-shell:not([hidden])) {
+    overflow: hidden;
+    height: 100dvh;
+  }
+}
+
+.file-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+
+.file-field-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.file-field input[type="file"],
+#import-file {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px dashed var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--text);
+  font: inherit;
+}
+
+.agenda-cal-picker select,
+#gcal-calendars {
+  min-width: min(100%, 16rem);
+  min-height: 4.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--text);
+  font: inherit;
+  box-shadow: var(--neu-inset);
+}
+
+.agenda-cal-picker select option {
+  background: var(--bg-soft);
+  color: var(--text);
+}
+
+/* Subtle / hidden scrollbars for inner panels */
+.notes-panel,
+.agenda-panel,
+.agenda-board,
+.settings,
+.history-panel,
+.side-pane,
+.timers-list,
+.notes-list {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--accent) 35%, transparent) transparent;
+}
+
+.notes-panel::-webkit-scrollbar,
+.agenda-panel::-webkit-scrollbar,
+.agenda-board::-webkit-scrollbar,
+.settings::-webkit-scrollbar,
+.history-panel::-webkit-scrollbar,
+.side-pane::-webkit-scrollbar,
+.timers-list::-webkit-scrollbar,
+.notes-list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.notes-panel::-webkit-scrollbar-thumb,
+.agenda-panel::-webkit-scrollbar-thumb,
+.agenda-board::-webkit-scrollbar-thumb,
+.settings::-webkit-scrollbar-thumb,
+.history-panel::-webkit-scrollbar-thumb,
+.side-pane::-webkit-scrollbar-thumb,
+.timers-list::-webkit-scrollbar-thumb,
+.notes-list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 999px;
+}
+
+.check input[type="checkbox"],
+.settings-form input[type="checkbox"],
+.export-settings-toggle input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent-btn);
+}
+
+input[type="range"] {
+  accent-color: var(--accent-btn);
+}
+
+.editor-toolbar button {
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: var(--glass-bg);
+  color: var(--text);
+  min-height: 2rem;
+  padding: 0.25rem 0.45rem;
+  font: inherit;
+  font-size: 0.78rem;
+  box-shadow: var(--neu-outset);
+}
+
+.editor-toolbar button:hover {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--glass-border));
+}
+
+.history-empty,
+.notes-list:empty::before,
+.timers-list:empty::before {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.timers-list:empty::before {
+  content: "Nenhum timer ainda.";
+}
+
+.notes-list:empty::before {
+  content: "Nenhuma nota ainda.";
+}

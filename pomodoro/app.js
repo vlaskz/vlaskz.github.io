@@ -2220,9 +2220,11 @@ function setAgendaView(view) {
 function updateGcalChrome() {
   const enabled = isGcalLayerEnabled();
   const token = getStoredGcalToken();
-  if (els.gcalReconnect) els.gcalReconnect.hidden = !(enabled && currentUser);
+  const signedIn = Boolean(currentUser);
+  // Connect for first opt-in; Reconectar when the layer is on but the token is missing/expired.
+  if (els.gcalConnect) els.gcalConnect.hidden = !signedIn || Boolean(token) || enabled;
+  if (els.gcalReconnect) els.gcalReconnect.hidden = !signedIn || Boolean(token) || !enabled;
   if (els.gcalPickerWrap) els.gcalPickerWrap.hidden = !(enabled && token);
-  if (els.gcalConnect) els.gcalConnect.hidden = !currentUser || Boolean(token && enabled);
 }
 
 function setGcalStatus(message, { tone = "info" } = {}) {
