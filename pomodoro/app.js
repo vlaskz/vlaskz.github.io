@@ -18,6 +18,7 @@ import {
   getAllTimers,
   getDocument,
   getNote,
+  getScheduledSession,
   getTimer,
   normalizeTimerNameKey,
   nowIso,
@@ -145,15 +146,29 @@ import {
 } from "./routing.js";
 import {
   destroyNotesEditor,
+  getEditorLinkHref,
   getEditorSelectedText,
   getEditorTextBeforeCursor,
   getMarkdown,
   getNotesEditor,
   insertEditorText,
   mountNotesEditor,
+  pasteIntoNotesEditor,
   replaceTextBeforeCursor,
+  runNotesEditorCommand,
   setMarkdown,
+  setEditorLinkFromPrompt,
+  setNotesEditorEditable,
+  transformSelectionToLatex,
 } from "./notes-editor.js";
+import {
+  attachContextOpeners,
+  closeContextMenu,
+  consumeContextClick,
+  ctxMenuTriggerButton,
+  isContextMenuOpen,
+  openContextMenu,
+} from "./context-menu.js";
 import {
   SOUND_OPTIONS,
   VIBRATE_OPTIONS,
@@ -521,6 +536,7 @@ const els = {
   noteTitle: document.getElementById("note-title"),
   noteToolbar: document.getElementById("note-toolbar"),
   noteEditorMount: document.getElementById("note-editor-mount"),
+  noteReadPreview: document.getElementById("note-read-preview"),
   noteRawToggle: document.getElementById("note-raw-toggle"),
   noteRawMarkdown: document.getElementById("note-raw-markdown"),
   noteImageStatus: document.getElementById("note-image-status"),
@@ -2508,18 +2524,33 @@ async function clearAllHistory() {
 
 /* -------------------- Auth / sync -------------------- */
 
-function showToast(message, { tone = "info" } = {}) {
+function showToast(message, { tone = "info", actionLabel = "", onAction = null, duration = 4200 } = {}) {
   if (!els.toastHost || !message) return;
   const el = document.createElement("div");
-  el.className = `toast toast-${tone}`;
-  el.textContent = message;
+  el.className = `toast toast-${tone}${actionLabel ? " toast-undo" : ""}`;
+  if (actionLabel && typeof onAction === "function") {
+    const text = document.createElement("span");
+    text.textContent = message;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-secondary btn-compact";
+    btn.textContent = actionLabel;
+    btn.addEventListener("click", () => {
+      el.remove();
+      void onAction();
+    });
+    el.append(text, btn);
+  } else {
+    el.textContent = message;
+  }
   els.toastHost.appendChild(el);
   requestAnimationFrame(() => el.classList.add("is-in"));
   setTimeout(() => {
+    if (!el.isConnected) return;
     el.classList.remove("is-in");
     el.classList.add("is-out");
     setTimeout(() => el.remove(), 280);
-  }, 4200);
+  }, duration);
 }
 
 function setStatus(el, message, { tone = "info" } = {}) {
@@ -3069,6 +3100,11 @@ async function hideNoteEditor() {
     els.noteRawMarkdown.hidden = true;
   }
   if (els.noteEditorMount) els.noteEditorMount.hidden = false;
+  if (els.noteReadPreview) {
+    els.noteReadPreview.hidden = true;
+    els.noteReadPreview.innerHTML = "";
+  }
+  noteReadingMode = false;
   if (els.noteRawToggle) {
     els.noteRawToggle.setAttribute("aria-pressed", "false");
     const icon = els.noteRawToggle.querySelector("svg");
@@ -3180,6 +3216,7 @@ function buildNoteRecordFromEditor(overrides = {}) {
     body: getMarkdown() || els.noteRawMarkdown?.value || "",
     links: normalizeLinks(noteDraft.links || []),
     pinned: Boolean(els.notePinned?.checked),
+    sortOrder: Number(existing?.sortOrder) || 0,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
     deletedAt: null,
@@ -3271,7 +3308,28 @@ async function flushNoteAutosave({ force = false } = {}) {
   }
 }
 
-async function startNoteEditor(note = {}) {
+let noteReadingMode = false;
+
+async function setNoteReadingMode(on) {
+  noteReadingMode = Boolean(on);
+  if (!els.noteReadPreview) return;
+  if (noteReadingMode) {
+    const md = getMarkdown() || els.noteRawMarkdown?.value || "";
+    els.noteReadPreview.innerHTML = renderNoteMarkdown(md);
+    els.noteReadPreview.hidden = false;
+    if (els.noteEditorMount) els.noteEditorMount.hidden = true;
+    if (els.noteToolbar) els.noteToolbar.hidden = true;
+    setNotesEditorEditable(false);
+    void hydrateImagesIn(els.noteReadPreview);
+  } else {
+    els.noteReadPreview.hidden = true;
+    if (els.noteEditorMount) els.noteEditorMount.hidden = false;
+    if (els.noteToolbar) els.noteToolbar.hidden = false;
+    setNotesEditorEditable(true);
+  }
+}
+
+async function startNoteEditor(note = {}, { reading = false } = {}) {
   await flushNoteAutosave({ force: true });
   unmountDocumentEditor();
   setSideTab("notes");
@@ -3333,6 +3391,11 @@ async function startNoteEditor(note = {}) {
     els.noteEditorMount.hidden = true;
   }
   setSaveStatus("saved");
+  await setNoteReadingMode(Boolean(reading));
+  if (reading) {
+    els.noteReadPreview?.focus?.();
+    return;
+  }
   const prose = els.noteEditorMount?.querySelector?.(".ProseMirror");
   (prose || els.noteTitle)?.focus?.();
 }
@@ -3412,7 +3475,8 @@ function renderNotesList() {
           const snippet = (n.body || "").slice(0, 160);
           const pin = n.pinned ? `<span class="entry-status" data-status="concluida">${escapeHtml(t("notes.pinned"))}</span>` : "";
           return `
-        <article class="note-card" data-timer-id="${escapeHtml(n.timerId || "")}">
+        <article class="note-card" data-note-id="${escapeHtml(n.id)}" data-timer-id="${escapeHtml(n.timerId || "")}" tabindex="0">
+          ${ctxMenuTriggerButton(t("ctx.more"))}
           <header>
             <h3>${escapeHtml(n.title || t("notes.untitled"))}</h3>
             ${pin}
@@ -3479,6 +3543,7 @@ async function saveNote(event) {
     body: getMarkdown() || els.noteRawMarkdown.value || "",
     links: normalizeLinks(noteDraft.links),
     pinned: els.notePinned.checked,
+    sortOrder: Number(notesCache.find((n) => n.id === noteDraft.id)?.sortOrder) || 0,
     createdAt: noteDraft.id
       ? notesCache.find((n) => n.id === noteDraft.id)?.createdAt || now
       : now,
@@ -3494,18 +3559,7 @@ async function saveNote(event) {
 
 async function deleteCurrentNote() {
   if (!noteDraft.id) return;
-  const ok = await uiConfirm({
-    title: t("notes.deleteTitle"),
-    message: t("notes.deleteMessage"),
-    okLabel: t("common.delete"),
-    tone: "danger",
-  });
-  if (!ok) return;
-  await deleteNote(noteDraft.id);
-  await refreshCaches();
-  hideNoteEditor();
-  renderNotesList();
-  scheduleSync();
+  await deleteNoteWithUndo(noteDraft.id);
 }
 
 /* -------------------- Documents (Phase C) -------------------- */
@@ -3759,6 +3813,8 @@ function buildDocumentRecordFromEditor(overrides = {}) {
     filename: existing?.filename || `${title}.md`,
     links: existing?.links || [],
     annotations: documentDraft.annotations || existing?.annotations || [],
+    pinned: Boolean(existing?.pinned),
+    sortOrder: Number(existing?.sortOrder) || 0,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
     deletedAt: null,
@@ -3881,10 +3937,13 @@ function renderDocumentsList() {
       const cards = group.notes
         .map((d) => {
           const snippet = (d.body || "").slice(0, 140);
+          const pin = d.pinned ? `<span class="entry-status" data-status="concluida">${escapeHtml(t("notes.pinned"))}</span>` : "";
           return `
-        <article class="note-card document-card">
+        <article class="note-card document-card" data-document-id="${escapeHtml(d.id)}" tabindex="0">
+          ${ctxMenuTriggerButton(t("ctx.more"))}
           <header>
             <h3>${escapeHtml(d.title || t("docs.untitled"))}</h3>
+            ${pin}
           </header>
           <div class="markdown-body note-snippet">${renderNoteMarkdown(snippet)}</div>
           <div class="import-actions">
@@ -3921,6 +3980,8 @@ async function saveDocument(event) {
     filename: documentsCache.find((d) => d.id === documentDraft.id)?.filename || `${title}.md`,
     links: [],
     annotations: documentDraft.annotations || [],
+    pinned: Boolean(documentsCache.find((d) => d.id === documentDraft.id)?.pinned),
+    sortOrder: Number(documentsCache.find((d) => d.id === documentDraft.id)?.sortOrder) || 0,
     createdAt: documentDraft.id
       ? documentsCache.find((d) => d.id === documentDraft.id)?.createdAt || now
       : now,
@@ -3937,18 +3998,7 @@ async function saveDocument(event) {
 
 async function deleteCurrentDocument() {
   if (!documentDraft.id) return;
-  const ok = await uiConfirm({
-    title: t("docs.deleteTitle"),
-    message: t("docs.deleteMessage"),
-    okLabel: t("common.delete"),
-    tone: "danger",
-  });
-  if (!ok) return;
-  await deleteDocument(documentDraft.id);
-  await refreshCaches();
-  hideDocumentEditor();
-  renderDocumentsList();
-  scheduleSync();
+  await deleteDocumentWithUndo(documentDraft.id);
 }
 
 async function openWikiTarget(kind, id) {
@@ -4587,14 +4637,14 @@ function renderTimedBoard(days, blocks) {
         .filter((b) => b.end > dayStart && b.start < addDays(dayStart, 1))
         .map((block) => {
           const style = blockStyleForDay(block, dayStart, agendaHourRange);
-          return `<button type="button" class="agenda-block agenda-block-${block.source}" data-block-id="${escapeHtml(block.id)}" style="top:${style.top};height:${style.height};--block-color:${escapeHtml(block.color)}"><span>${escapeHtml(block.title)}</span></button>`;
+          return `<div class="agenda-block-wrap" style="top:${style.top};height:${style.height}"><button type="button" class="agenda-block agenda-block-${block.source}" data-block-id="${escapeHtml(block.id)}" data-block-source="${escapeHtml(block.source)}" style="--block-color:${escapeHtml(block.color)}"><span>${escapeHtml(block.title)}</span></button>${ctxMenuTriggerButton(t("ctx.more"))}</div>`;
         })
         .join("");
       const nowLine =
         isToday && nowPct != null
           ? `<div class="agenda-now-line" style="top:${nowPct}%" aria-hidden="true"><span></span></div>`
           : "";
-      return `<div class="agenda-day-col${isToday ? " is-today" : ""}" data-day="${dayStart.toISOString()}">${nowLine}${items}</div>`;
+      return `<div class="agenda-day-col${isToday ? " is-today" : ""}" data-day="${dayStart.toISOString()}" tabindex="0">${nowLine}${items}</div>`;
     })
     .join("");
   return `
@@ -4637,12 +4687,12 @@ function renderMonthBoard(range, blocks) {
         .slice(0, 1)
         .map(
           (block) =>
-            `<button type="button" class="agenda-month-pill agenda-block-${block.source}" data-block-id="${escapeHtml(block.id)}" style="--block-color:${escapeHtml(block.color)}">${escapeHtml(block.title)}</button>`
+            `<span class="agenda-month-pill-wrap"><button type="button" class="agenda-month-pill agenda-block-${block.source}" data-block-id="${escapeHtml(block.id)}" data-block-source="${escapeHtml(block.source)}" style="--block-color:${escapeHtml(block.color)}">${escapeHtml(block.title)}</button>${ctxMenuTriggerButton(t("ctx.more"))}</span>`
         )
         .join("");
       const more = dayBlocks.length > 1 ? `<span class="agenda-month-more">+${dayBlocks.length - 1}</span>` : "";
       return `
-        <div class="agenda-month-cell${inMonth ? "" : " is-outside"}">
+        <div class="agenda-month-cell${inMonth ? "" : " is-outside"}" data-day="${dayStart.toISOString()}" tabindex="0">
           <span class="agenda-month-daynum">${day.getDate()}</span>
           <div class="agenda-month-pills">${pills}${more}</div>
         </div>`;
@@ -4892,18 +4942,8 @@ async function saveScheduleForm(event) {
 async function deleteScheduleFromForm() {
   const id = els.scheduleId?.value;
   if (!id) return;
-  const ok = await uiConfirm({
-    title: t("schedule.deleteTitle"),
-    message: t("schedule.deleteMessage"),
-    okLabel: t("common.delete"),
-    tone: "danger",
-  });
-  if (!ok) return;
-  await deleteScheduled(id);
+  await deleteScheduledWithUndo(id);
   closeScheduleModal();
-  scheduledCache = await getAllScheduled();
-  if (!els.agendaPanel.hidden) await renderAgenda();
-  renderStudyStage();
 }
 
 function clearAgendaCreatePreview() {
@@ -4926,7 +4966,7 @@ function onAgendaBoardPointerDown(event) {
   if (agendaView === "month") return;
   const target = event.target;
   if (!(target instanceof Element)) return;
-  if (target.closest("[data-block-id]")) return;
+  if (target.closest("[data-block-id]") || target.closest(".ctx-menu-trigger")) return;
   const col = target.closest(".agenda-day-col");
   if (!col) return;
   const dayStart = new Date(col.getAttribute("data-day"));
@@ -5114,6 +5154,11 @@ function toggleZen() {
 
 function onKeydown(event) {
   if (event.key === "Escape") {
+    if (isContextMenuOpen()) {
+      event.preventDefault();
+      closeContextMenu();
+      return;
+    }
     if (isAlarmActive()) {
       event.preventDefault();
       acknowledgeAlarm();
@@ -5959,9 +6004,562 @@ els.btnHomeLink?.addEventListener("click", () => {
   showLanding();
 });
 els.btnPrivacyLink?.addEventListener("click", () => openPrivacy());
+
+async function copyText(value) {
+  const text = String(value || "");
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function wikiLinkForTitle(title) {
+  return `[[${String(title || "").trim() || t("notes.untitled")}]]`;
+}
+
+function noteMenuItems(note) {
+  return [
+    { id: "open", label: t("ctx.open"), shortcut: "Enter" },
+    { id: "rename", label: t("ctx.rename"), shortcut: "F2" },
+    { id: "duplicate", label: t("ctx.duplicate"), shortcut: "Ctrl+D" },
+    { id: "pin", label: note?.pinned ? t("ctx.unpin") : t("ctx.pin") },
+    { id: "moveUp", label: t("ctx.moveUp"), shortcut: "Alt+↑" },
+    { id: "moveDown", label: t("ctx.moveDown"), shortcut: "Alt+↓" },
+    { id: "copyWiki", label: t("ctx.copyWiki") },
+    { id: "exportMd", label: t("ctx.exportMd") },
+    { id: "exportPdf", label: t("ctx.exportPdf") },
+    { id: "reading", label: t("ctx.reading") },
+    { separator: true, id: "sep-del" },
+    { id: "delete", label: t("ctx.delete"), shortcut: "Del", danger: true },
+  ];
+}
+
+function sessionMenuItems() {
+  return [
+    { id: "startNow", label: t("ctx.startNow") },
+    { id: "edit", label: t("ctx.edit") },
+    { id: "duplicate", label: t("ctx.duplicate") },
+    { id: "reschedule", label: t("ctx.reschedule") },
+    { separator: true, id: "sep-del" },
+    { id: "delete", label: t("ctx.delete"), danger: true },
+  ];
+}
+
+function eventMenuItems(block) {
+  const items = [{ id: "createHere", label: t("ctx.createHere") }];
+  if (block?.source === "gcal" && block.htmlLink) {
+    items.push({ id: "openGcal", label: t("ctx.openGcal") });
+  }
+  return items;
+}
+
+function linkMenuItems() {
+  return [
+    { id: "open", label: t("ctx.open") },
+    { id: "copy", label: t("ctx.copy"), shortcut: "Ctrl+C" },
+    { id: "edit", label: t("ctx.edit") },
+  ];
+}
+
+function editorMenuItems() {
+  return [
+    { id: "cut", label: t("ctx.cut"), shortcut: "Ctrl+X" },
+    { id: "copy", label: t("ctx.copy"), shortcut: "Ctrl+C" },
+    { id: "paste", label: t("ctx.paste"), shortcut: "Ctrl+V" },
+    { id: "pastePlain", label: t("ctx.pastePlain"), shortcut: "Ctrl+Shift+V" },
+    { separator: true, id: "sep-fmt" },
+    { id: "bold", label: t("ctx.bold"), shortcut: "Ctrl+B" },
+    { id: "italic", label: t("ctx.italic"), shortcut: "Ctrl+I" },
+    { id: "link", label: t("ctx.link"), shortcut: "Ctrl+K" },
+    { id: "toLatex", label: t("ctx.toLatex") },
+  ];
+}
+
+async function deleteNoteWithUndo(id) {
+  const snapshot = (await getNote(id)) || notesCache.find((n) => n.id === id);
+  if (!snapshot) return;
+  await deleteNote(id);
+  await refreshCaches();
+  if (noteDraft.id === id) await hideNoteEditor();
+  renderNotesList();
+  scheduleSync();
+  showToast(t("ctx.deletedNote"), {
+    actionLabel: t("ctx.undo"),
+    duration: 7000,
+    onAction: async () => {
+      await putNote({ ...snapshot, deletedAt: null, updatedAt: nowIso() });
+      await refreshCaches();
+      renderNotesList();
+      scheduleSync();
+      showToast(t("ctx.restored"), { tone: "success" });
+    },
+  });
+}
+
+async function deleteDocumentWithUndo(id) {
+  const snapshot = (await getDocument(id)) || documentsCache.find((d) => d.id === id);
+  if (!snapshot) return;
+  await deleteDocument(id);
+  await refreshCaches();
+  if (documentDraft.id === id) await hideDocumentEditor();
+  renderDocumentsList();
+  scheduleSync();
+  showToast(t("ctx.deletedDoc"), {
+    actionLabel: t("ctx.undo"),
+    duration: 7000,
+    onAction: async () => {
+      await putDocument({ ...snapshot, deletedAt: null, updatedAt: nowIso() });
+      await refreshCaches();
+      renderDocumentsList();
+      scheduleSync();
+      showToast(t("ctx.restored"), { tone: "success" });
+    },
+  });
+}
+
+async function deleteScheduledWithUndo(id) {
+  const snapshot = (await getScheduledSession(id)) || scheduledCache.find((s) => s.id === id);
+  if (!snapshot) return;
+  await deleteScheduled(id);
+  scheduledCache = await getAllScheduled();
+  if (!els.agendaPanel.hidden) await renderAgenda();
+  renderStudyStage();
+  showToast(t("ctx.deletedSession"), {
+    actionLabel: t("ctx.undo"),
+    duration: 7000,
+    onAction: async () => {
+      await putScheduled({ ...snapshot, deletedAt: null, updatedAt: nowIso() });
+      scheduledCache = await getAllScheduled();
+      if (!els.agendaPanel.hidden) await renderAgenda();
+      renderStudyStage();
+      showToast(t("ctx.restored"), { tone: "success" });
+    },
+  });
+}
+
+async function renameRecord(kind, record) {
+  const next = await uiPrompt({
+    title: t("ctx.rename"),
+    message: t("ctx.renamePrompt"),
+    defaultValue: record.title || "",
+  });
+  if (next == null) return;
+  const title = String(next).trim();
+  if (!title) return;
+  if (kind === "note") {
+    await putNote({ ...record, title, updatedAt: nowIso() });
+    await refreshCaches();
+    renderNotesList();
+  } else {
+    await putDocument({ ...record, title, updatedAt: nowIso() });
+    await refreshCaches();
+    renderDocumentsList();
+  }
+  scheduleSync();
+}
+
+async function duplicateRecord(kind, record) {
+  const now = nowIso();
+  const copy = {
+    ...record,
+    id: createId(),
+    title: `${record.title || ""} (${t("ctx.copySuffix")})`.trim(),
+    pinned: false,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  if (kind === "note") {
+    await putNote(copy);
+    await refreshCaches();
+    renderNotesList();
+  } else {
+    await putDocument(copy);
+    await refreshCaches();
+    renderDocumentsList();
+  }
+  scheduleSync();
+  showToast(t("ctx.duplicated"), { tone: "success" });
+}
+
+async function togglePinRecord(kind, record) {
+  const pinned = !record.pinned;
+  if (kind === "note") {
+    await putNote({ ...record, pinned, updatedAt: nowIso() });
+    await refreshCaches();
+    renderNotesList();
+  } else {
+    await putDocument({ ...record, pinned, updatedAt: nowIso() });
+    await refreshCaches();
+    renderDocumentsList();
+  }
+  scheduleSync();
+  showToast(pinned ? t("ctx.pinned") : t("ctx.unpinned"), { tone: "success" });
+}
+
+function orderedGroup(kind, record) {
+  const rows = kind === "note" ? currentFilteredNotes() : currentFilteredDocuments();
+  const same = rows.filter((row) => (row.timerId || "") === (record.timerId || ""));
+  return same;
+}
+
+async function moveRecord(kind, record, direction) {
+  const group = orderedGroup(kind, record);
+  const index = group.findIndex((row) => row.id === record.id);
+  const swapWith = direction === "up" ? index - 1 : index + 1;
+  if (index < 0 || swapWith < 0 || swapWith >= group.length) return;
+  const stamped = group.map((row, i) => ({ ...row, sortOrder: Number.isFinite(Number(row.sortOrder)) ? Number(row.sortOrder) : i }));
+  const a = stamped[index];
+  const b = stamped[swapWith];
+  const aOrder = a.sortOrder;
+  const bOrder = b.sortOrder;
+  if (kind === "note") {
+    await putNotes([
+      { ...a, sortOrder: bOrder, updatedAt: nowIso() },
+      { ...b, sortOrder: aOrder, updatedAt: nowIso() },
+    ]);
+    await refreshCaches();
+    renderNotesList();
+  } else {
+    await putDocument({ ...a, sortOrder: bOrder, updatedAt: nowIso() });
+    await putDocument({ ...b, sortOrder: aOrder, updatedAt: nowIso() });
+    await refreshCaches();
+    renderDocumentsList();
+  }
+  scheduleSync();
+  showToast(t("ctx.moved"), { tone: "success" });
+}
+
+function exportMarkdownFile(title, body) {
+  const safe = String(title || "nota").replace(/[^\w\-]+/g, "-").slice(0, 40) || "nota";
+  downloadBlob(`# ${title || ""}\n\n${body || ""}\n`, stampFilename(safe, "md"), "text/markdown;charset=utf-8");
+}
+
+async function handleNoteLikeAction(kind, id, action) {
+  const record = kind === "note" ? notesCache.find((n) => n.id === id) : documentsCache.find((d) => d.id === id);
+  if (!record) return;
+  if (action === "open") {
+    if (kind === "note") {
+      await openNotes();
+      await startNoteEditor(record);
+    } else {
+      await openDocuments();
+      await startDocumentEditor(record);
+      await setDocumentViewMode("edit");
+    }
+    return;
+  }
+  if (action === "rename") return renameRecord(kind, record);
+  if (action === "duplicate") return duplicateRecord(kind, record);
+  if (action === "pin") return togglePinRecord(kind, record);
+  if (action === "moveUp") return moveRecord(kind, record, "up");
+  if (action === "moveDown") return moveRecord(kind, record, "down");
+  if (action === "copyWiki") {
+    await copyText(wikiLinkForTitle(record.title));
+    showToast(t("ctx.wikiCopied"), { tone: "success" });
+    return;
+  }
+  if (action === "exportMd") {
+    exportMarkdownFile(record.title, record.body);
+    return;
+  }
+  if (action === "exportPdf") {
+    if (kind === "note") await exportNotesAsPdf([record], record.title || t("notes.exportTitle"));
+    else await exportNotesAsPdf([{ ...record, links: record.links || [] }], record.title || t("docs.untitled"));
+    return;
+  }
+  if (action === "reading") {
+    if (kind === "note") {
+      await openNotes();
+      await startNoteEditor(record, { reading: true });
+    } else {
+      await openDocuments();
+      await startDocumentEditor(record);
+      await setDocumentViewMode("read");
+    }
+    return;
+  }
+  if (action === "delete") {
+    if (kind === "note") await deleteNoteWithUndo(id);
+    else await deleteDocumentWithUndo(id);
+  }
+}
+
+function openNoteLikeMenu(kind, record, x, y) {
+  openContextMenu({
+    x,
+    y,
+    items: noteMenuItems(record),
+    ariaLabel: t("ctx.menu"),
+    onSelect: (action) => void handleNoteLikeAction(kind, record.id, action),
+  });
+}
+
+async function handleSessionAction(block, action, coords) {
+  if (!block) return;
+  if (action === "startNow" && block.source === "scheduled") {
+    await startScheduledSession(block.id);
+    closeAgenda();
+    return;
+  }
+  if ((action === "edit" || action === "reschedule") && block.source === "scheduled") {
+    openScheduleModal({ id: block.id });
+    return;
+  }
+  if (action === "duplicate" && block.source === "scheduled") {
+    const existing = scheduledCache.find((s) => s.id === block.id);
+    if (!existing) return;
+    const now = nowIso();
+    await putScheduled({
+      ...existing,
+      id: createId(),
+      title: `${existing.title || ""} (${t("ctx.copySuffix")})`.trim(),
+      status: "planned",
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+    scheduledCache = await getAllScheduled();
+    await renderAgenda();
+    showToast(t("ctx.duplicated"), { tone: "success" });
+    return;
+  }
+  if (action === "delete" && block.source === "scheduled") {
+    await deleteScheduledWithUndo(block.id);
+    return;
+  }
+  if (action === "createHere") {
+    const start = coords?.start instanceof Date ? coords.start : block.start instanceof Date ? block.start : new Date();
+    const end = coords?.end instanceof Date ? coords.end : new Date(start.getTime() + defaultFocusMinutes() * 60000);
+    openScheduleModal({ startsAt: start, endsAt: end });
+    return;
+  }
+  if (action === "openGcal" && block.htmlLink) {
+    window.open(block.htmlLink, "_blank", "noopener,noreferrer");
+  }
+}
+
+function agendaSlotFromEvent(event, col) {
+  if (!col) return { start: new Date(), end: new Date(Date.now() + defaultFocusMinutes() * 60000) };
+  const dayStart = new Date(col.getAttribute("data-day"));
+  const start = slotTimeFromPointer(dayStart, event.clientY || col.getBoundingClientRect().top + 40, col.getBoundingClientRect(), agendaHourRange);
+  return { start, end: new Date(start.getTime() + defaultFocusMinutes() * 60000) };
+}
+
+function openAgendaContextMenu({ x, y, event, target }) {
+  const trigger = target.closest?.(".ctx-menu-trigger");
+  const host = (trigger || target).closest("[data-block-id], .agenda-day-col, .agenda-month-cell");
+  if (!host) return;
+  const blockId = host.getAttribute("data-block-id") || host.closest("[data-block-id]")?.getAttribute("data-block-id");
+  if (blockId) {
+    const block = agendaBlocks.find((b) => b.id === blockId);
+    if (!block) return;
+    const items = block.source === "scheduled" ? sessionMenuItems() : eventMenuItems(block);
+    const col = host.closest(".agenda-day-col");
+    const slot = agendaSlotFromEvent(event, col);
+    openContextMenu({
+      x,
+      y,
+      items,
+      onSelect: (action) => void handleSessionAction(block, action, slot),
+    });
+    return;
+  }
+  const dayHost = host.closest(".agenda-day-col, .agenda-month-cell") || host;
+  const slot =
+    dayHost.classList.contains("agenda-day-col")
+      ? agendaSlotFromEvent(event, dayHost)
+      : {
+          start: new Date(new Date(dayHost.getAttribute("data-day")).setHours(9, 0, 0, 0)),
+          end: new Date(new Date(dayHost.getAttribute("data-day")).setHours(9, 0, 0, 0) + defaultFocusMinutes() * 60000),
+        };
+  openContextMenu({
+    x,
+    y,
+    items: eventMenuItems(null),
+    onSelect: (action) => void handleSessionAction({ start: slot.start, source: "slot" }, action, slot),
+  });
+}
+
+function linkFromTarget(target) {
+  if (!(target instanceof Element)) return null;
+  const wiki = target.closest("a.wiki-link, .wiki-link, .wiki-embed");
+  if (wiki) {
+    return {
+      kind: "wiki",
+      href: wiki.getAttribute("href") || "",
+      wikiKind: wiki.getAttribute("data-wiki-kind"),
+      wikiId: wiki.getAttribute("data-wiki-id"),
+      el: wiki,
+    };
+  }
+  const anchor = target.closest("a[href]");
+  if (anchor) return { kind: "http", href: anchor.getAttribute("href") || "", el: anchor };
+  const row = target.closest(".note-link-row");
+  const rowLink = row?.querySelector("a[href]");
+  if (rowLink) return { kind: "http", href: rowLink.getAttribute("href") || "", el: rowLink, index: [...(els.noteLinksList?.children || [])].indexOf(row) };
+  return null;
+}
+
+async function handleLinkAction(link, action) {
+  if (!link) return;
+  if (action === "open") {
+    if (link.kind === "wiki" && link.wikiKind && link.wikiId) {
+      await openWikiTarget(link.wikiKind, link.wikiId);
+      return;
+    }
+    if (link.href) window.open(link.href, "_blank", "noopener,noreferrer");
+    return;
+  }
+  if (action === "copy") {
+    const value = link.kind === "wiki" ? wikiLinkForTitle(link.el?.textContent || "") : link.href;
+    await copyText(value);
+    showToast(t("ctx.linkCopied"), { tone: "success" });
+    return;
+  }
+  if (action === "edit") {
+    if (getNotesEditor()) {
+      await setEditorLinkFromPrompt();
+      return;
+    }
+    if (typeof link.index === "number" && noteDraft.links[link.index]) {
+      const next = await uiPrompt({
+        title: t("ctx.edit"),
+        message: t("notes.linkUrl"),
+        defaultValue: noteDraft.links[link.index].url,
+      });
+      if (next && isSafeHttpUrl(next)) {
+        noteDraft.links[link.index] = { ...noteDraft.links[link.index], url: next };
+        renderNoteLinksEditor();
+      }
+    }
+  }
+}
+
+async function handleEditorAction(action) {
+  if (action === "cut") runNotesEditorCommand("cut");
+  else if (action === "copy") runNotesEditorCommand("copy");
+  else if (action === "paste") await pasteIntoNotesEditor({ plain: false });
+  else if (action === "pastePlain") await pasteIntoNotesEditor({ plain: true });
+  else if (action === "bold") runNotesEditorCommand("bold");
+  else if (action === "italic") runNotesEditorCommand("italic");
+  else if (action === "link") await setEditorLinkFromPrompt();
+  else if (action === "toLatex") transformSelectionToLatex();
+}
+
+function openEditorOrLinkMenu({ x, y, event, target }) {
+  const link = linkFromTarget(target);
+  if (link) {
+    openContextMenu({
+      x,
+      y,
+      items: linkMenuItems(),
+      onSelect: (action) => void handleLinkAction(link, action),
+    });
+    return;
+  }
+  openContextMenu({
+    x,
+    y,
+    items: editorMenuItems(),
+    onSelect: (action) => void handleEditorAction(action),
+  });
+}
+
+function bindContextMenus() {
+  if (els.notesList) {
+    attachContextOpeners(els.notesList, {
+      selector: "[data-note-id]",
+      onOpen: ({ x, y, target }) => {
+        const link = linkFromTarget(target);
+        if (link) {
+          openContextMenu({
+            x,
+            y,
+            items: linkMenuItems(),
+            onSelect: (action) => void handleLinkAction(link, action),
+          });
+          return;
+        }
+        const id = target.getAttribute("data-note-id") || target.closest("[data-note-id]")?.getAttribute("data-note-id");
+        const note = notesCache.find((n) => n.id === id);
+        if (note) openNoteLikeMenu("note", note, x, y);
+      },
+    });
+  }
+  if (els.documentsList) {
+    attachContextOpeners(els.documentsList, {
+      selector: "[data-document-id]",
+      onOpen: ({ x, y, target }) => {
+        const link = linkFromTarget(target);
+        if (link) {
+          openContextMenu({
+            x,
+            y,
+            items: linkMenuItems(),
+            onSelect: (action) => void handleLinkAction(link, action),
+          });
+          return;
+        }
+        const id = target.getAttribute("data-document-id") || target.closest("[data-document-id]")?.getAttribute("data-document-id");
+        const doc = documentsCache.find((d) => d.id === id);
+        if (doc) openNoteLikeMenu("document", doc, x, y);
+      },
+    });
+  }
+  if (els.agendaBoard) {
+    attachContextOpeners(els.agendaBoard, {
+      selector: "[data-block-id], .agenda-day-col, .agenda-month-cell, .ctx-menu-trigger",
+      onOpen: (coords) => openAgendaContextMenu(coords),
+    });
+  }
+  const editorHosts = [
+    els.noteEditorMount,
+    document.getElementById("document-editor-mount"),
+    document.getElementById("document-preview-body"),
+    els.noteLinksList,
+    els.noteReadPreview,
+    els.noteRawMarkdown,
+    document.getElementById("stage-run-note-body"),
+    document.getElementById("stage-run-note-editor"),
+    document.getElementById("stage-run-links"),
+  ].filter(Boolean);
+  for (const host of editorHosts) {
+    attachContextOpeners(host, {
+      onOpen: (coords) => openEditorOrLinkMenu(coords),
+    });
+  }
+  document.addEventListener("click", (event) => {
+    const trigger = event.target instanceof Element ? event.target.closest(".ctx-menu-trigger") : null;
+    if (!trigger) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = trigger.getBoundingClientRect();
+    const noteCard = trigger.closest("[data-note-id]");
+    if (noteCard) {
+      const note = notesCache.find((n) => n.id === noteCard.getAttribute("data-note-id"));
+      if (note) openNoteLikeMenu("note", note, rect.left, rect.bottom + 4);
+      return;
+    }
+    const docCard = trigger.closest("[data-document-id]");
+    if (docCard) {
+      const doc = documentsCache.find((d) => d.id === docCard.getAttribute("data-document-id"));
+      if (doc) openNoteLikeMenu("document", doc, rect.left, rect.bottom + 4);
+      return;
+    }
+    openAgendaContextMenu({ x: rect.left, y: rect.bottom + 4, event, target: trigger });
+  });
+}
+
+bindContextMenus();
+
 els.notesList.addEventListener("click", (event) => {
+  if (consumeContextClick(event)) return;
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  if (target.closest(".ctx-menu-trigger")) return;
   const pdfId = target.getAttribute("data-pdf-note");
   if (pdfId) {
     const note = notesCache.find((n) => n.id === pdfId);
@@ -6089,8 +6687,10 @@ els.wikiSuggest?.addEventListener("click", (event) => {
 });
 els.documentCopyBlock?.addEventListener("click", () => copyDocumentPermalink());
 els.documentsList?.addEventListener("click", (event) => {
+  if (consumeContextClick(event)) return;
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  if (target.closest(".ctx-menu-trigger")) return;
   const id = target.getAttribute("data-edit-document");
   if (!id) return;
   const doc = documentsCache.find((d) => d.id === id);
@@ -6347,8 +6947,10 @@ els.agendaBoard?.addEventListener("pointercancel", () => {
   clearAgendaCreatePreview();
 });
 els.agendaBoard?.addEventListener("click", (event) => {
+  if (consumeContextClick(event)) return;
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  if (target.closest(".ctx-menu-trigger")) return;
   const id = target.closest("[data-block-id]")?.getAttribute("data-block-id");
   if (id) openAgendaDetail(id);
 });
@@ -6716,4 +7318,16 @@ window.__pomodoroTest = {
   uiConfirm,
   uiPrompt,
   uiAlert,
+  putNote,
+  getAllNotes,
+  getNote,
+  deleteNote,
+  startNoteEditor,
+  renderNotesList,
+  getNotesCache: () => notesCache,
+  getScheduledCache: () => scheduledCache,
+  isContextMenuOpen,
+  closeContextMenu,
+  deleteNoteWithUndo,
+  deleteDocumentWithUndo,
 };

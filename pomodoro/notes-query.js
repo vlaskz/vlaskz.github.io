@@ -85,6 +85,8 @@ export function groupNotesByTimer(notes, timers) {
   return sortedKeys.map((key) => {
     const list = (buckets.get(key) || []).slice().sort((a, b) => {
       if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      const order = (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0);
+      if (order) return order;
       return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
     });
     if (key === "__none__") {

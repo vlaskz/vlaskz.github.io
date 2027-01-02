@@ -1354,6 +1354,106 @@ export function getNotesEditor() {
   return editor;
 }
 
+export function setNotesEditorEditable(on) {
+  if (!editor) return;
+  editor.setEditable(Boolean(on));
+}
+
+export function getEditorLinkHref() {
+  if (!editor) return "";
+  return editor.getAttributes("link")?.href || "";
+}
+
+export function runNotesEditorCommand(cmd) {
+  if (!editor || rawMode) return false;
+  const chain = editor.chain().focus();
+  if (cmd === "bold") chain.toggleBold().run();
+  else if (cmd === "italic") chain.toggleItalic().run();
+  else if (cmd === "cut") document.execCommand("cut");
+  else if (cmd === "copy") document.execCommand("copy");
+  else return false;
+  emitChange();
+  return true;
+}
+
+export async function pasteIntoNotesEditor({ plain = false } = {}) {
+  if (!editor || rawMode) return false;
+  let text = "";
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    text = "";
+  }
+  if (plain || !text) {
+    if (!text) {
+      try {
+        document.execCommand("paste");
+        emitChange();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    editor.chain().focus().insertContent(text).run();
+    emitChange();
+    return true;
+  }
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      if (item.types.includes("text/html")) {
+        const html = await (await item.getType("text/html")).text();
+        if (html) {
+          editor.chain().focus().insertContent(html).run();
+          emitChange();
+          return true;
+        }
+      }
+    }
+  } catch {
+    /* fall through to plain text */
+  }
+  editor.chain().focus().insertContent(text).run();
+  emitChange();
+  return true;
+}
+
+export function transformSelectionToLatex() {
+  if (!editor || rawMode) return false;
+  const selected = getEditorSelectedText().trim();
+  const tex = selected || "E=mc^2";
+  if (mathEnabled) {
+    editor.chain().focus().insertContent({ type: "mathInline", attrs: { tex } }).run();
+  } else {
+    editor.chain().focus().insertContent(`$${tex}$`).run();
+  }
+  emitChange();
+  return true;
+}
+
+export async function setEditorLinkFromPrompt() {
+  if (!editor || rawMode) return false;
+  const prev = editor.getAttributes("link").href || "https://";
+  const { uiPrompt, uiAlert } = await import("./ui-dialog.js");
+  const url = await uiPrompt({
+    title: t("notes.link"),
+    message: t("notes.linkUrl"),
+    label: "URL",
+    defaultValue: prev,
+  });
+  if (url === null) return false;
+  if (url === "") {
+    editor.chain().focus().extendMarkRange("link").unsetLink().run();
+  } else if (/^https?:\/\//i.test(url)) {
+    editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+  } else {
+    await uiAlert({ message: t("notes.linkHttpOnly") });
+    return false;
+  }
+  emitChange();
+  return true;
+}
+
 export function getEditorSelectedText() {
   if (!editor) return "";
   const { from, to } = editor.state.selection;
