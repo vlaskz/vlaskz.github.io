@@ -23,6 +23,52 @@ function isSafeHttpUrl(url) {
   }
 }
 
+const NOTE_IMAGE_PATH_RE =
+  /^note-image:\/\/(?:local\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpe?g|webp|gif|svg))$/i;
+
+export function isSafeImageSrc(url) {
+  const raw = String(url || "").trim();
+  if (isSafeHttpUrl(raw)) return true;
+  return NOTE_IMAGE_PATH_RE.test(raw);
+}
+
+function unescapeMdUrl(url) {
+  return String(url || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function parseImageExtra(extra) {
+  const out = { width: "", align: "" };
+  const text = String(extra || "");
+  const width = /\bwidth\s*=\s*(\d{2,4})\b/i.exec(text);
+  const align = /\balign\s*=\s*(left|center|right)\b/i.exec(text);
+  if (width) out.width = width[1];
+  if (align) out.align = align[1].toLowerCase();
+  return out;
+}
+
+function imageHtml(altEscaped, srcRaw, extra = "") {
+  const src = unescapeMdUrl(srcRaw).trim();
+  if (!isSafeImageSrc(src)) return escapeHtml(`![${altEscaped}](${srcRaw})`);
+  const attrs = parseImageExtra(extra);
+  const width = attrs.width ? ` width="${escapeHtml(attrs.width)}"` : "";
+  const align = attrs.align ? ` data-align="${escapeHtml(attrs.align)}"` : "";
+  const httpSrc = isSafeHttpUrl(src) ? ` src="${escapeHtml(src)}"` : "";
+  return `<img class="note-image${httpSrc ? "" : " is-loading"}" data-note-image="${escapeHtml(src)}" alt="${altEscaped}"${httpSrc}${width}${align} loading="lazy" referrerpolicy="no-referrer" />`;
+}
+
+export function looksLikeStandaloneImageUrl(text) {
+  const raw = unescapeMdUrl(String(text || "").trim());
+  if (!isSafeHttpUrl(raw)) return false;
+  try {
+    return /\.(png|jpe?g|webp|gif|svg)$/i.test(new URL(raw).pathname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Pull math segments out before markdown escaping.
  * Supports $$display$$ and $inline$ (not escaped \$).
@@ -49,15 +95,23 @@ function formatInline(text) {
   out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+  // markdown images ![alt](url) or ![alt](url){width=320 align=center}
+  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)(?:\{([^}]*)\})?/g, (_, alt, src, extra) =>
+    imageHtml(alt, src, extra)
+  );
   // markdown links [text](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-    if (!isSafeHttpUrl(href)) return escapeHtml(`[${label}](${href})`);
-    return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    const rawHref = unescapeMdUrl(href);
+    if (!isSafeHttpUrl(rawHref)) return escapeHtml(`[${label}](${href})`);
+    return `<a href="${escapeHtml(rawHref)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   });
-  // autolink bare URLs
+  // autolink bare URLs (skip URLs already consumed as image src)
   out = out.replace(/(^|[\s(])(https?:\/\/[^\s<]+[^\s<.,;:!?)]*)/g, (_, pre, url) => {
-    if (!isSafeHttpUrl(url)) return `${pre}${url}`;
-    return `${pre}<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`;
+    if (!isSafeHttpUrl(unescapeMdUrl(url))) return `${pre}${url}`;
+    if (looksLikeStandaloneImageUrl(url) && pre !== "(") {
+      return `${pre}${imageHtml("", url)}`;
+    }
+    return `${pre}<a href="${escapeHtml(unescapeMdUrl(url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(unescapeMdUrl(url))}</a>`;
   });
   return out;
 }
@@ -154,7 +208,12 @@ export function renderMarkdown(source, options = {}) {
       para.push(lines[i].trim());
       i += 1;
     }
-    html.push(`<p>${formatInline(para.join(" "))}</p>`);
+    const joined = para.join(" ");
+    if (para.length === 1 && looksLikeStandaloneImageUrl(joined)) {
+      html.push(`<p>${imageHtml("", escapeHtml(joined.trim()))}</p>`);
+    } else {
+      html.push(`<p>${formatInline(joined)}</p>`);
+    }
   }
 
   closeLists();

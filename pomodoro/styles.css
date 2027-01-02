@@ -7513,6 +7513,87 @@ html {
   margin-top: 0.35rem;
   padding-top: 0.35rem;
 }
+
+.note-image,
+.markdown-body img,
+.rich-editor img.note-image,
+.document-reader img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-soft) 80%, transparent);
+}
+
+.note-image.is-loading {
+  min-height: 4.5rem;
+  min-width: 8rem;
+  opacity: 0.55;
+}
+
+.note-image.is-error {
+  min-height: 2.5rem;
+  outline: 1px dashed var(--danger, #b42318);
+}
+
+.note-image-wrap {
+  margin: 0.65rem 0;
+  position: relative;
+}
+
+.note-image-wrap[data-align="left"] { text-align: left; }
+.note-image-wrap[data-align="center"] { text-align: center; }
+.note-image-wrap[data-align="right"] { text-align: right; }
+.note-image-wrap[data-align="center"] .note-image,
+.markdown-body img[data-align="center"] { margin-left: auto; margin-right: auto; }
+.note-image-wrap[data-align="right"] .note-image,
+.markdown-body img[data-align="right"] { margin-left: auto; }
+.note-image-wrap.is-selected .note-image {
+  outline: 2px solid var(--accent);
+}
+
+.note-image-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  justify-content: center;
+  margin-top: 0.35rem;
+}
+
+.note-image-tools button {
+  min-width: 2rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-soft);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.note-image-error,
+.note-image-status {
+  display: block;
+  margin: 0.35rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.note-image-status.is-error,
+.note-image-error {
+  color: var(--danger, #b42318);
+}
+
+.note-snippet .note-image {
+  max-height: 6.5em;
+  object-fit: cover;
+}
+
+@media (max-width: 720px) {
+  .note-image-tools button {
+    min-width: 2.4rem;
+    min-height: 2.4rem;
+  }
+}
 @media (min-width: 900px) and (max-height: 760px) {
   .landing-mascot { width: min(100%, 250px); }
   .landing-benefits { display: none; }

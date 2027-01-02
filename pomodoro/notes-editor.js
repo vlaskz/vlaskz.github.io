@@ -5,6 +5,7 @@
 
 import { renderMarkdown } from "./markdown.js";
 import { loadKatex, renderTex } from "./katex-runtime.js";
+import { t } from "./i18n.js";
 
 // esm.sh dedupes ProseMirror deps (jsDelivr +esm can load multiple model copies).
 const TIPTAP_CORE = "https://esm.sh/@tiptap/core@2.11.7";
@@ -247,6 +248,25 @@ async function loadDeps() {
         filter: (node) => node.nodeName === "SPAN" && node.hasAttribute?.("data-math-inline"),
         replacement: (_content, node) => `$${node.getAttribute("data-tex") || ""}$`,
       });
+      turndownService.addRule("noteImage", {
+        filter: (node) =>
+          node.nodeName === "IMG" ||
+          (node.nodeName === "FIGURE" && node.classList?.contains("note-image-wrap")),
+        replacement: (_content, node) => {
+          const img = node.nodeName === "IMG" ? node : node.querySelector?.("img");
+          if (!img) return "";
+          const src =
+            img.getAttribute("data-note-image") ||
+            img.getAttribute("src") ||
+            "";
+          if (!src || src.startsWith("blob:") || src.startsWith("data:")) {
+            const canonical = img.getAttribute("data-note-image") || "";
+            if (!canonical) return "";
+            return imageMarkdown(canonical, img.getAttribute("alt") || "", img);
+          }
+          return imageMarkdown(src, img.getAttribute("alt") || "", img);
+        },
+      });
       markedParse = markedMod.marked?.parse || markedMod.parse || markedMod.marked;
       if (markedMod.marked?.setOptions) {
         markedMod.marked.setOptions({ gfm: true, breaks: false });
@@ -294,8 +314,197 @@ function sanitizeEditorHtml(html) {
   return template.innerHTML;
 }
 
+function imageMarkdown(src, alt, img) {
+  const safeAlt = String(alt || "").replace(/[[\]]/g, "");
+  let md = `![${safeAlt}](${src})`;
+  const width = img?.getAttribute?.("width");
+  const align = img?.getAttribute?.("data-align") || img?.closest?.("[data-align]")?.getAttribute("data-align");
+  const extras = [];
+  if (width) extras.push(`width=${width}`);
+  if (align && align !== "center") extras.push(`align=${align}`);
+  if (extras.length) md += `{${extras.join(" ")}}`;
+  return md;
+}
+
 function markdownToHtml(md) {
   return mathMarkdownToHtml(md, { enabled: mathEnabled });
+}
+
+async function hydrateEditorImages() {
+  if (!editor?.view?.dom) return;
+  try {
+    const { hydrateNoteImages } = await import("./note-images.js");
+    await hydrateNoteImages(editor.view.dom);
+  } catch (err) {
+    console.warn("note image hydrate", err);
+  }
+}
+
+async function insertStoredImages(files, statusEl) {
+  const { storeNoteImageFile, setNoteImageStatus } = await import("./note-images.js");
+  for (const file of files) {
+    try {
+      setNoteImageStatus(statusEl, t("images.uploading"));
+      const stored = await storeNoteImageFile(file, {
+        onStatus: (msg) => setNoteImageStatus(statusEl, msg),
+      });
+      editor?.chain().focus().insertContent({
+        type: "image",
+        attrs: { src: stored.src, alt: stored.alt },
+      }).run();
+      setNoteImageStatus(statusEl, "");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t("images.error");
+      setNoteImageStatus(statusEl, message, { error: true });
+    }
+  }
+  emitChange();
+  await hydrateEditorImages();
+}
+
+function createImageExtension(Node) {
+  return Node.create({
+    name: "image",
+    group: "block",
+    atom: true,
+    draggable: true,
+    selectable: true,
+    addAttributes() {
+      return {
+        src: { default: null },
+        alt: { default: null },
+        title: { default: null },
+        width: { default: null },
+        align: { default: "center" },
+      };
+    },
+    parseHTML() {
+      return [
+        {
+          tag: "img[src], img[data-note-image]",
+          getAttrs: (el) => ({
+            src: el.getAttribute("data-note-image") || el.getAttribute("src"),
+            alt: el.getAttribute("alt"),
+            title: el.getAttribute("title"),
+            width: el.getAttribute("width"),
+            align: el.getAttribute("data-align") || "center",
+          }),
+        },
+      ];
+    },
+    renderHTML({ node }) {
+      const attrs = {
+        src: node.attrs.src || "",
+        alt: node.attrs.alt || "",
+        "data-note-image": node.attrs.src || "",
+        class: "note-image",
+      };
+      if (node.attrs.title) attrs.title = node.attrs.title;
+      if (node.attrs.width) attrs.width = node.attrs.width;
+      if (node.attrs.align) attrs["data-align"] = node.attrs.align;
+      return ["img", attrs];
+    },
+    addNodeView() {
+      return ({ node, getPos, editor: ed }) => {
+        const wrap = document.createElement("figure");
+        wrap.className = "note-image-wrap";
+        wrap.contentEditable = "false";
+        wrap.dataset.align = node.attrs.align || "center";
+        const img = document.createElement("img");
+        img.className = "note-image is-loading";
+        img.alt = node.attrs.alt || "";
+        img.setAttribute("data-note-image", node.attrs.src || "");
+        if (node.attrs.width) img.setAttribute("width", String(node.attrs.width));
+        wrap.appendChild(img);
+
+        const tools = document.createElement("div");
+        tools.className = "note-image-tools";
+        tools.hidden = true;
+        const mkBtn = (label, title, onClick) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = label;
+          btn.title = title;
+          btn.addEventListener("mousedown", (event) => event.preventDefault());
+          btn.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onClick();
+          });
+          return btn;
+        };
+        const applyAttrs = (patch) => {
+          if (typeof getPos !== "function") return;
+          const pos = getPos();
+          if (typeof pos !== "number") return;
+          ed.chain()
+            .command(({ tr }) => {
+              tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...patch });
+              return true;
+            })
+            .run();
+        };
+        tools.append(
+          mkBtn("⬅", t("images.alignLeft"), () => applyAttrs({ align: "left" })),
+          mkBtn("⬍", t("images.alignCenter"), () => applyAttrs({ align: "center" })),
+          mkBtn("➡", t("images.alignRight"), () => applyAttrs({ align: "right" })),
+          mkBtn("S", t("images.sizeS"), () => applyAttrs({ width: 240 })),
+          mkBtn("M", t("images.sizeM"), () => applyAttrs({ width: 420 })),
+          mkBtn("L", t("images.sizeL"), () => applyAttrs({ width: 720 }))
+        );
+        wrap.appendChild(tools);
+
+        wrap.addEventListener("click", () => {
+          tools.hidden = false;
+        });
+
+        const paint = async () => {
+          try {
+            const { resolveNoteImageSrc } = await import("./note-images.js");
+            img.src = await resolveNoteImageSrc(node.attrs.src || "");
+            img.onload = () => img.classList.remove("is-loading");
+            img.onerror = () => {
+              img.classList.add("is-error");
+              img.alt = t("images.errorLoad");
+            };
+          } catch {
+            img.classList.remove("is-loading");
+            img.classList.add("is-error");
+            img.alt = t("images.errorLoad");
+          }
+        };
+        paint();
+
+        return {
+          dom: wrap,
+          update(updated) {
+            if (updated.type.name !== "image") return false;
+            node = updated;
+            wrap.dataset.align = updated.attrs.align || "center";
+            img.alt = updated.attrs.alt || "";
+            img.setAttribute("data-note-image", updated.attrs.src || "");
+            if (updated.attrs.width) {
+              img.setAttribute("width", String(updated.attrs.width));
+              img.style.width = `${updated.attrs.width}px`;
+            } else {
+              img.removeAttribute("width");
+              img.style.width = "";
+            }
+            paint();
+            return true;
+          },
+          selectNode() {
+            wrap.classList.add("is-selected");
+            tools.hidden = false;
+          },
+          deselectNode() {
+            wrap.classList.remove("is-selected");
+            tools.hidden = true;
+          },
+        };
+      };
+    },
+  });
 }
 
 function moveBlock(direction) {
@@ -451,6 +660,7 @@ function emitChange() {
  *   initialMarkdown?: string,
  *   onChange?: (md: string) => void,
  *   enableMath?: boolean,
+ *   statusEl?: HTMLElement | null,
  * }} opts
  */
 export async function mountNotesEditor(opts) {
@@ -481,6 +691,9 @@ export async function mountNotesEditor(opts) {
     deps.Typography,
     createBlockMoveExtension(deps.Extension),
   ];
+  if (deps.Node) {
+    extensions.push(createImageExtension(deps.Node));
+  }
   if (mathEnabled && deps.Node) {
     extensions.push(...createMathExtensions(deps.Node, deps.nodeInputRule));
   }
@@ -500,15 +713,71 @@ export async function mountNotesEditor(opts) {
       },
       handlePaste(_view, event) {
         const text = event.clipboardData?.getData("text/plain") || "";
-        const looksMarkdown = /(#|\*\*|`|^\s*[-*] |\[[ xX]\])/m.test(text);
+        const files = [];
+        if (event.clipboardData?.files?.length) {
+          for (const file of event.clipboardData.files) {
+            if (String(file.type || "").startsWith("image/")) files.push(file);
+          }
+        }
+        if (!files.length && event.clipboardData?.items) {
+          for (const item of event.clipboardData.items) {
+            if (item.kind === "file" && String(item.type || "").startsWith("image/")) {
+              const file = item.getAsFile();
+              if (file) files.push(file);
+            }
+          }
+        }
+        if (files.length) {
+          event.preventDefault();
+          void insertStoredImages(files, opts.statusEl);
+          return true;
+        }
+        const trimmed = text.trim();
+        const imageMd = /^!\[([^\]]*)\]\(([^)\s]+)\)(?:\{([^}]*)\})?$/.exec(trimmed);
+        if (imageMd) {
+          event.preventDefault();
+          editor?.commands.insertContent({
+            type: "image",
+            attrs: { src: imageMd[2], alt: imageMd[1] || t("images.altDefault") },
+          });
+          void hydrateEditorImages();
+          return true;
+        }
+        if (/^https?:\/\/\S+$/i.test(trimmed)) {
+          const looksImage = /\.(png|jpe?g|webp|gif|svg)(\?|#|$)/i.test(trimmed);
+          if (looksImage) {
+            event.preventDefault();
+            editor?.commands.insertContent({
+              type: "image",
+              attrs: { src: trimmed, alt: t("images.altDefault") },
+            });
+            void hydrateEditorImages();
+            return true;
+          }
+        }
+        const looksMarkdown = /(#|\*\*|`|^\s*[-*] |\[[ xX]\]|!\[[^\]]*\]\()/m.test(text);
         const looksMath = mathEnabled && /\$\$[\s\S]+?\$\$|(^|[^\\$])\$[^\n$]+?\$(?!\$)/m.test(text);
         if (text && (looksMarkdown || looksMath) && !event.clipboardData?.getData("text/html")) {
           event.preventDefault();
           const html = markdownToHtml(text);
           editor?.commands.insertContent(html);
+          void hydrateEditorImages();
           return true;
         }
         return false;
+      },
+      handleDrop(_view, event) {
+        const dt = event.dataTransfer;
+        const files = [];
+        if (dt?.files?.length) {
+          for (const file of dt.files) {
+            if (String(file.type || "").startsWith("image/")) files.push(file);
+          }
+        }
+        if (!files.length) return false;
+        event.preventDefault();
+        void insertStoredImages(files, opts.statusEl);
+        return true;
       },
     },
     onUpdate: () => {
@@ -518,8 +787,9 @@ export async function mountNotesEditor(opts) {
     onSelectionUpdate: () => syncToolbar(opts.toolbar),
   });
 
-  wireToolbar(opts.toolbar);
+  wireToolbar(opts.toolbar, opts);
   setupDragHandle(opts.element.parentElement || opts.element);
+  void hydrateEditorImages();
 
   opts.rawToggle.onclick = () => {
     rawMode = !rawMode;
@@ -539,6 +809,7 @@ export async function mountNotesEditor(opts) {
       opts.toolbar.removeAttribute("aria-hidden");
       emitChange();
       editor?.commands.focus();
+      void hydrateEditorImages();
     }
   };
 
@@ -577,6 +848,7 @@ export function setMarkdown(md) {
     return;
   }
   editor.commands.setContent(markdownToHtml(md || ""), false);
+  void hydrateEditorImages();
 }
 
 function syncToolbar(toolbar) {
@@ -600,7 +872,7 @@ function syncToolbar(toolbar) {
   });
 }
 
-function wireToolbar(toolbar) {
+function wireToolbar(toolbar, mountOpts = {}) {
   if (toolbar.dataset.wired === "1") return;
   toolbar.dataset.wired = "1";
   toolbar.addEventListener("mousedown", (event) => {
@@ -646,6 +918,38 @@ function wireToolbar(toolbar) {
       case "codeBlock":
         chain.toggleCodeBlock().run();
         break;
+      case "image": {
+        const { uiPrompt, uiAlert } = await import("./ui-dialog.js");
+        const choice = await uiPrompt({
+          title: t("images.insert"),
+          message: t("images.urlMessage"),
+          label: "URL",
+          defaultValue: "https://",
+        });
+        if (choice == null) break;
+        const url = String(choice).trim();
+        if (!url || url === "https://") {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml";
+          input.onchange = () => {
+            const file = input.files?.[0];
+            if (file) void insertStoredImages([file], mountOpts.statusEl);
+          };
+          input.click();
+          break;
+        }
+        if (/^https?:\/\//i.test(url) || /^note-image:\/\//i.test(url)) {
+          editor.chain().focus().insertContent({
+            type: "image",
+            attrs: { src: url, alt: t("images.altDefault") },
+          }).run();
+          void hydrateEditorImages();
+        } else {
+          await uiAlert({ message: t("images.errorUrl") });
+        }
+        break;
+      }
       case "link": {
         const prev = editor.getAttributes("link").href || "https://";
         const { uiPrompt, uiAlert } = await import("./ui-dialog.js");
