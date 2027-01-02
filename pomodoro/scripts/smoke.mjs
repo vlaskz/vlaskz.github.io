@@ -536,7 +536,7 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   console.log("issue 22 export controls ok", exp);
 }
 
-// Issue #24 i18n
+// Issue #24 i18n — parity, en switch, and pt-BR chrome without EN mix
 {
   const i18n = await page.evaluate(async () => {
     const api = window.__pomodoroTest;
@@ -546,18 +546,51 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
     api.applyLocale("en");
     const enNav = document.querySelector("#tabbar-foco span[data-i18n], #tabbar-foco [data-i18n]")?.textContent
       || document.querySelector("#tabbar-foco")?.innerText;
+    const enPause = document.getElementById("btn-pause")?.textContent || "";
+    const enSession = document.getElementById("session-meta")?.textContent || "";
     api.applyLocale("pt-BR");
+    api.render?.(true);
+    const pt = {
+      foco: document.querySelector("#nav-foco")?.textContent?.trim(),
+      notas: document.querySelector("#notes-open")?.textContent?.trim(),
+      pause: document.getElementById("btn-pause")?.textContent?.trim(),
+      panel: document.getElementById("stage-note-open-panel")?.textContent?.trim(),
+      writing: document.getElementById("stage-writing-focus")?.textContent?.trim(),
+      reset: document.getElementById("btn-reset")?.textContent?.trim(),
+      subjects: document.querySelector("#subjects-rail h2, .subjects-rail h2, [data-i18n='subjects.title']")?.textContent?.trim(),
+      newNote: document.getElementById("note-new")?.textContent?.trim(),
+      lang: document.documentElement.lang,
+    };
     return {
       skip: false,
       gaps: gaps.length,
       localeSelect: Boolean(document.getElementById("setting-locale")),
       enNav,
+      enPause,
+      enSession,
+      pt,
     };
   });
   if (!i18n.skip) {
     if (i18n.gaps) fail("i18n locale key gaps");
     if (!i18n.localeSelect) fail("locale select missing");
     if (!/Focus/i.test(String(i18n.enNav || ""))) fail("en locale not applied to tabbar");
+    if (!/Pause|Resume/i.test(String(i18n.enPause || ""))) fail("en pause label missing");
+    const pt = i18n.pt || {};
+    if (pt.lang !== "pt-BR") fail("html lang should be pt-BR");
+    if (pt.foco !== "Foco") fail(`pt nav.foco got ${pt.foco}`);
+    if (pt.notas && pt.notas !== "Notas") fail(`pt nav.notas got ${pt.notas}`);
+    if (pt.pause && !/Pausar|Continuar/.test(pt.pause)) fail(`pt pause mixed/en: ${pt.pause}`);
+    if (pt.panel && pt.panel !== "Painel") fail(`pt panel got ${pt.panel}`);
+    if (pt.writing && pt.writing !== "Foco na escrita") fail(`pt writing got ${pt.writing}`);
+    if (pt.reset && pt.reset !== "Reiniciar") fail(`pt reset got ${pt.reset}`);
+    if (pt.subjects && pt.subjects !== "Matérias") fail(`pt subjects got ${pt.subjects}`);
+    if (pt.newNote && pt.newNote !== "Nova nota") fail(`pt new note got ${pt.newNote}`);
+    // English chrome must not linger under pt-BR
+    const enLeak = ["Focus", "Notes", "Pause", "Panel", "Save", "New note", "Subjects", "Focus on writing"];
+    for (const word of enLeak) {
+      if (Object.values(pt).some((v) => v === word)) fail(`EN chrome leaked under pt-BR: ${word}`);
+    }
     console.log("issue 24 i18n ok", i18n);
   }
 }
