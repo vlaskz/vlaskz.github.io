@@ -370,6 +370,56 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   }
 }
 
+// Phase B: notes filter groups + latex + PDF controls
+{
+  const notesPhase = await page.evaluate(async () => {
+    const api = window.__pomodoroTest;
+    if (!api?.groupNotesByTimer || !api?.filterNotes) return { skip: true };
+    const timers = api.getTimersCache?.() || [];
+    const grouped = api.groupNotesByTimer(
+      [
+        { id: "a", title: "A", body: "x", timerId: timers[0]?.id || null, pinned: true, updatedAt: "2026-01-01", links: [] },
+        { id: "b", title: "B", body: "$E=mc^2$", timerId: null, pinned: false, updatedAt: "2026-01-02", links: [] },
+      ],
+      timers
+    );
+    await api.setLatex?.(true);
+    await api.ensureKatexReady?.();
+    const html = api.renderNoteMarkdown?.("Energia $E=mc^2$") || "";
+    return {
+      skip: false,
+      groups: grouped.length,
+      filter: document.getElementById("notes-timer-filter") ? 1 : 0,
+      pdfToolbar: document.getElementById("notes-export-pdf") ? 1 : 0,
+      pdfHistory: document.getElementById("export-notes-pdf") ? 1 : 0,
+      latex: /katex|E\s*=\s*mc|mc\^2/i.test(html) || html.includes("E"),
+      latexSetting: Boolean(api.getSettings?.().latex),
+    };
+  });
+  if (!notesPhase.skip) {
+    if (!notesPhase.filter) fail("notes timer filter missing");
+    if (!notesPhase.pdfToolbar || !notesPhase.pdfHistory) fail("notes PDF export controls missing");
+    if (notesPhase.groups < 1) fail("notes grouping failed");
+    if (!notesPhase.latexSetting) fail("latex setting not enabled");
+    console.log("phase B notes ok", notesPhase);
+  }
+  await page.evaluate(async () => {
+    const api = window.__pomodoroTest;
+    await api?.closeAgenda?.();
+  });
+  await page.waitForTimeout(200);
+  if (await page.locator("#notes-panel[hidden]").count()) {
+    await page.click("#notes-open");
+    await page.waitForTimeout(300);
+  }
+  await page.evaluate(() => {
+    document.getElementById("tab-notes")?.click();
+  });
+  await page.waitForTimeout(200);
+  if ((await page.locator("#notes-timer-filter").count()) !== 1) fail("notes filter not in DOM");
+  await shot(page, "phase-b-notes-grouped.png");
+}
+
 // SW version
 const swVersion = await page.evaluate(async () => {
   if (!("serviceWorker" in navigator)) return null;

@@ -274,11 +274,14 @@
           <section class="stage-note neu-inset-panel" id="stage-run-note" aria-label="Nota da sessão">
             <div class="stage-note-head">
               <h3 id="stage-run-note-title">Nota da sessão</h3>
-              <button type="button" class="btn btn-ghost btn-compact" id="stage-note-edit">Editar</button>
+              <div class="stage-note-actions">
+                <button type="button" class="btn btn-ghost btn-compact" id="stage-note-open-panel" title="Abrir painel de notas">Painel</button>
+                <button type="button" class="btn btn-ghost btn-compact" id="stage-note-edit">Editar</button>
+              </div>
             </div>
             <div class="stage-note-scroll">
-              <div class="stage-note-body" id="stage-run-note-body"></div>
-              <textarea id="stage-run-note-editor" class="neu-input stage-note-editor" hidden rows="6" aria-label="Editar nota"></textarea>
+              <div class="stage-note-body markdown-body" id="stage-run-note-body"></div>
+              <textarea id="stage-run-note-editor" class="neu-input stage-note-editor" hidden rows="10" aria-label="Editar nota"></textarea>
               <p class="stage-note-empty" id="stage-run-note-empty" hidden>Nenhuma nota ainda. Toque em Editar para escrever o que importa nesta sessão.</p>
               <div class="stage-note-fade" aria-hidden="true"></div>
             </div>
@@ -352,9 +355,18 @@
         </div>
 
         <div class="side-pane" id="notes-pane" role="tabpanel" aria-labelledby="tab-notes">
-          <div class="notes-toolbar">
+          <div class="notes-toolbar notes-toolbar-grid">
             <input type="search" id="notes-search" placeholder="Buscar notas…" aria-label="Buscar notas" />
-            <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
+            <label class="notes-filter-label" for="notes-timer-filter">
+              <span class="sr-only">Filtrar por matéria</span>
+              <select id="notes-timer-filter" aria-label="Organizar por matéria">
+                <option value="">Todas as matérias</option>
+              </select>
+            </label>
+            <div class="notes-toolbar-actions">
+              <button type="button" class="btn btn-secondary btn-compact" id="notes-export-pdf" title="Exportar notas filtradas em PDF">PDF</button>
+              <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
+            </div>
           </div>
 
           <form id="note-editor" class="note-editor" hidden>
@@ -380,9 +392,9 @@
               </div>
               <div class="editor-surface" id="note-editor-surface">
                 <div id="note-editor-mount"></div>
-                <textarea id="note-raw-markdown" class="note-raw-markdown" rows="10" hidden aria-label="Markdown bruto"></textarea>
+                <textarea id="note-raw-markdown" class="note-raw-markdown" rows="14" hidden aria-label="Markdown bruto"></textarea>
               </div>
-              <p class="history-hint">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
+              <p class="history-hint" id="note-editor-hint">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
             </div>
 
             <label>Vincular à sessão
@@ -410,6 +422,7 @@
 
             <div class="import-actions">
               <button type="submit" class="btn btn-primary">Salvar nota</button>
+              <button type="button" class="btn btn-secondary" id="note-export-pdf" title="Exportar esta nota em PDF">PDF</button>
               <button type="button" class="btn btn-secondary" id="note-cancel">Cancelar</button>
               <button type="button" class="btn btn-danger" id="note-delete" hidden>Excluir</button>
             </div>
@@ -478,6 +491,7 @@
           <label class="check"><input type="checkbox" id="setting-animations" name="animations" />Animações e atmosfera calma</label>
           <label class="check"><input type="checkbox" id="setting-zen-fullscreen" name="zenFullscreen" />Tela cheia ao entrar no modo zen</label>
           <label class="check"><input type="checkbox" id="setting-notify" name="notifications" />Notificações do navegador (aba oculta)</label>
+          <label class="check"><input type="checkbox" id="setting-latex" name="latex" />Modo avançado: renderizar LaTeX nas notas ($…$ e $$…$$)</label>
         </fieldset>
         <fieldset class="settings-section" data-settings-panel="alerts" hidden>
           <legend>Alertas ao terminar a fase</legend>
@@ -649,6 +663,7 @@
       <button type="button" class="btn btn-secondary btn-compact" id="export-json">Exportar JSON</button>
       <button type="button" class="btn btn-secondary btn-compact" id="export-csv">Exportar CSV sessões</button>
       <button type="button" class="btn btn-secondary btn-compact" id="export-notes-csv">Exportar CSV notas</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-pdf">Exportar PDF notas</button>
       <button type="button" class="btn btn-secondary btn-compact" id="import-open">Importar</button>
       <button type="button" class="btn btn-danger btn-compact" id="history-clear">Limpar tudo</button>
     </div>

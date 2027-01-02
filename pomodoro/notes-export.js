@@ -1,0 +1,116 @@
+/** Print / PDF helpers for notes (browser print → Save as PDF). */
+
+import { escapeHtml } from "./markdown.js";
+
+/**
+ * @param {string} bodyHtml
+ * @param {{ title?: string, meta?: string, theme?: 'light' | 'dark' }} [opts]
+ */
+export function buildNotesPrintDocument(bodyHtml, opts = {}) {
+  const title = opts.title || "Notas — Pomodoro";
+  const meta = opts.meta || "";
+  const theme = opts.theme === "dark" ? "dark" : "light";
+  const bg = theme === "dark" ? "#1a1d24" : "#f7f8fb";
+  const fg = theme === "dark" ? "#e8eaef" : "#1f2430";
+  const muted = theme === "dark" ? "#9aa3b2" : "#5c6575";
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css" />
+  <style>
+    :root { color-scheme: ${theme}; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 1.5rem;
+      font: 15px/1.55 "Manrope", "Segoe UI", system-ui, sans-serif;
+      color: ${fg};
+      background: ${bg};
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 0.35rem; }
+    .meta { color: ${muted}; font-size: 0.85rem; margin: 0 0 1.25rem; }
+    .note { break-inside: avoid; margin: 0 0 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid color-mix(in srgb, ${muted} 35%, transparent); }
+    .note:last-child { border-bottom: 0; }
+    .note h2 { font-size: 1.1rem; margin: 0 0 0.35rem; }
+    .note-meta { color: ${muted}; font-size: 0.8rem; margin: 0 0 0.65rem; }
+    .markdown-body h1, .markdown-body h2, .markdown-body h3 { line-height: 1.25; }
+    .markdown-body p, .markdown-body li { margin: 0.35rem 0; }
+    .markdown-body code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+    .markdown-body .katex-display { margin: 0.75rem 0; overflow-x: auto; }
+    .note-links { margin: 0.75rem 0 0; padding: 0; list-style: none; }
+    .note-links a { color: inherit; }
+    @media print {
+      body { background: white; color: black; padding: 0; }
+      .meta, .note-meta { color: #444; }
+      .note { border-color: #ccc; }
+    }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(title)}</h1>
+  ${meta ? `<p class="meta">${escapeHtml(meta)}</p>` : ""}
+  ${bodyHtml}
+  <script>
+    window.addEventListener("load", function () {
+      setTimeout(function () {
+        try { window.focus(); window.print(); } catch (e) {}
+      }, 250);
+    });
+  </script>
+</body>
+</html>`;
+}
+
+/**
+ * @param {import('./db.js').NoteRecord[]} notes
+ * @param {{ timers?: import('./db.js').TimerRecord[], renderMarkdown: (src: string) => string, title?: string, theme?: 'light' | 'dark' }} opts
+ */
+export function notesToPrintHtml(notes, opts) {
+  const timers = opts.timers || [];
+  const byId = new Map(timers.map((t) => [t.id, t]));
+  const parts = (notes || []).map((note) => {
+    const timer = note.timerId ? byId.get(note.timerId) : null;
+    const timerLabel = timer
+      ? timer.subject
+        ? `${timer.name} · ${timer.subject}`
+        : timer.name
+      : "Sem matéria";
+    const body = opts.renderMarkdown(note.body || "");
+    const links = Array.isArray(note.links) ? note.links : [];
+    const linksHtml = links.length
+      ? `<ul class="note-links">${links
+          .map(
+            (l) =>
+              `<li><a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.title || l.url)}</a></li>`
+          )
+          .join("")}</ul>`
+      : "";
+    return `<article class="note">
+      <h2>${escapeHtml(note.title || "Sem título")}</h2>
+      <p class="note-meta">${escapeHtml(timerLabel)}${note.pinned ? " · Fixada" : ""}</p>
+      <div class="markdown-body">${body}</div>
+      ${linksHtml}
+    </article>`;
+  });
+  return buildNotesPrintDocument(parts.join("\n"), {
+    title: opts.title || "Notas — Pomodoro",
+    meta: `Exportado em ${new Date().toLocaleString("pt-BR")} · ${parts.length} nota(s)`,
+    theme: opts.theme,
+  });
+}
+
+/**
+ * Open a print window so the user can save as PDF.
+ * @param {string} html
+ * @returns {Window | null}
+ */
+export function openPrintHtml(html) {
+  const win = window.open("", "_blank", "noopener,noreferrer");
+  if (!win) return null;
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  return win;
+}
