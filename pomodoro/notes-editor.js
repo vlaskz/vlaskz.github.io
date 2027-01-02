@@ -428,7 +428,7 @@ function wireToolbar(toolbar) {
     const btn = event.target.closest("[data-command]");
     if (btn) event.preventDefault();
   });
-  toolbar.addEventListener("click", (event) => {
+  toolbar.addEventListener("click", async (event) => {
     const btn = event.target.closest("[data-command]");
     if (!btn || !editor || rawMode) return;
     const cmd = btn.getAttribute("data-command");
@@ -469,14 +469,20 @@ function wireToolbar(toolbar) {
         break;
       case "link": {
         const prev = editor.getAttributes("link").href || "https://";
-        const url = window.prompt("URL do link (http/https):", prev);
+        const { uiPrompt, uiAlert } = await import("./ui-dialog.js");
+        const url = await uiPrompt({
+          title: "Link",
+          message: "URL do link (http/https):",
+          label: "URL",
+          defaultValue: prev,
+        });
         if (url === null) break;
         if (url === "") {
-          chain.extendMarkRange("link").unsetLink().run();
+          editor.chain().focus().extendMarkRange("link").unsetLink().run();
         } else if (/^https?:\/\//i.test(url)) {
-          chain.extendMarkRange("link").setLink({ href: url }).run();
+          editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
         } else {
-          window.alert("Use apenas URLs http:// ou https://");
+          await uiAlert({ message: "Use apenas URLs http:// ou https://" });
         }
         break;
       }

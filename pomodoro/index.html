@@ -17,6 +17,21 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="fonts.css" />
   <link rel="stylesheet" href="styles.css" />
+  <script>
+    /* Avoid auth CTA flash before modules load */
+    (function () {
+      try {
+        var keys = Object.keys(localStorage);
+        var hasSession = keys.some(function (k) {
+          return k.indexOf("auth-token") !== -1 || k.indexOf("-auth-token") !== -1;
+        });
+        if (hasSession) document.documentElement.dataset.authGuess = "in";
+        else document.documentElement.dataset.authGuess = "out";
+      } catch (e) {
+        document.documentElement.dataset.authGuess = "out";
+      }
+    })();
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
@@ -27,7 +42,10 @@
         <span class="brand-mark" aria-hidden="true"></span>
         <strong>Pomodoro</strong>
       </div>
-      <button type="button" class="btn btn-secondary btn-compact" id="landing-login">Entrar</button>
+      <div class="landing-auth-slot">
+        <button type="button" class="btn btn-secondary btn-compact auth-when-out" id="landing-login">Entrar</button>
+        <button type="button" class="btn btn-secondary btn-compact auth-when-in" id="landing-account" hidden>Minha conta</button>
+      </div>
     </header>
 
     <section class="landing-hero">
@@ -37,7 +55,7 @@
         <p class="landing-lead">Ciclos clássicos, histórico local, notas ricas e sincronização quando você quiser. Funciona offline e pode ser instalado como app.</p>
         <div class="landing-cta">
           <button type="button" class="btn btn-primary" id="landing-start">Começar agora</button>
-          <button type="button" class="btn btn-secondary" id="landing-enter">Entrar</button>
+          <button type="button" class="btn btn-secondary auth-when-out" id="landing-enter">Entrar</button>
         </div>
       </div>
       <div class="landing-visual" aria-hidden="true">
@@ -116,12 +134,19 @@
             <p class="account-menu-sync" id="account-menu-sync" role="status">Offline</p>
             <button type="button" class="account-menu-item" id="btn-sync-now" role="menuitem">Sincronizar agora</button>
             <button type="button" class="account-menu-item" id="btn-upload-local" role="menuitem">Enviar histórico local</button>
+            <button type="button" class="account-menu-item" id="btn-account-settings" role="menuitem">Configurações</button>
             <button type="button" class="account-menu-item" id="btn-open-landing" role="menuitem">Ver página inicial</button>
             <button type="button" class="account-menu-item" id="btn-open-privacy" role="menuitem">Privacidade</button>
             <button type="button" class="account-menu-item danger" id="btn-sign-out" role="menuitem">Sair</button>
           </div>
         </div>
-        <button type="button" class="icon-btn" id="notes-open" aria-label="Mostrar ou ocultar notas" aria-controls="notes-panel" aria-expanded="false" title="Notas (N)">
+        <button type="button" class="icon-btn" id="agenda-open" aria-label="Abrir agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M3 10h18M8 3v4M16 3v4" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="notes-open" aria-label="Mostrar ou ocultar painel lateral" aria-controls="notes-panel" aria-expanded="false" title="Painel (N)">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M5 4h11l3 3v13H5z" />
             <path d="M16 4v4h4M8 11h8M8 15h6" />
@@ -200,8 +225,9 @@
           </dl>
         </section>
 
+        <p class="active-timer-chip zen-hide" id="active-timer-chip" hidden></p>
         <p class="shortcuts-hint zen-hide">
-          Atalhos: <kbd>Espaço</kbd> · <kbd>R</kbd> · <kbd>S</kbd> · <kbd>N</kbd> notas · <kbd>Z</kbd> zen
+          Atalhos: <kbd>Espaço</kbd> · <kbd>R</kbd> · <kbd>S</kbd> · <kbd>N</kbd> painel · <kbd>A</kbd> agenda · <kbd>Z</kbd> zen
         </p>
         <p class="app-footer-links zen-hide">
           <button type="button" class="text-btn" id="btn-home-link">Página inicial</button>
@@ -210,73 +236,112 @@
         </p>
       </main>
 
-      <aside class="notes-panel" id="notes-panel" role="complementary" aria-labelledby="notes-title" hidden>
+      <aside class="notes-panel side-panel" id="notes-panel" role="complementary" aria-labelledby="side-panel-title" hidden>
         <div class="settings-header">
-          <h2 id="notes-title">Notas</h2>
-          <button type="button" class="icon-btn" id="notes-close" aria-label="Ocultar notas">
+          <h2 id="side-panel-title">Painel</h2>
+          <button type="button" class="icon-btn" id="notes-close" aria-label="Ocultar painel">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
-        <div class="notes-toolbar">
-          <input type="search" id="notes-search" placeholder="Buscar notas…" aria-label="Buscar notas" />
-          <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
+        <div class="side-tabs" role="tablist" aria-label="Timers e notas">
+          <button type="button" class="side-tab is-active" id="tab-timers" role="tab" aria-selected="true" aria-controls="timers-pane">Timers</button>
+          <button type="button" class="side-tab" id="tab-notes" role="tab" aria-selected="false" aria-controls="notes-pane">Notas</button>
         </div>
 
-        <form id="note-editor" class="note-editor" hidden>
-          <label>Título<input type="text" id="note-title" maxlength="160" required /></label>
+        <div class="side-pane" id="timers-pane" role="tabpanel" aria-labelledby="tab-timers">
+          <div class="notes-toolbar">
+            <p class="side-pane-lead">Timers por disciplina. Selecione para usar no centro.</p>
+            <button type="button" class="btn btn-primary btn-compact" id="timer-new">Novo timer</button>
+          </div>
+          <form id="timer-editor" class="note-editor timer-editor" hidden>
+            <label>Nome<input type="text" id="timer-name" maxlength="80" required placeholder="Ex.: Matemática" /></label>
+            <label>Disciplina / assunto<input type="text" id="timer-subject" maxlength="80" placeholder="Ex.: Cálculo" /></label>
+            <div class="timer-swatches" id="timer-color-swatches" role="group" aria-label="Cor"></div>
+            <label>Ícone
+              <select id="timer-icon"></select>
+            </label>
+            <div class="timer-duration-grid">
+              <label>Foco (min)<input type="number" id="timer-focus" min="1" max="180" step="1" required /></label>
+              <label>Pausa curta<input type="number" id="timer-short" min="1" max="60" step="1" required /></label>
+              <label>Pausa longa<input type="number" id="timer-long" min="1" max="90" step="1" required /></label>
+              <label>Até pausa longa<input type="number" id="timer-every" min="1" max="12" step="1" required /></label>
+            </div>
+            <div class="import-actions">
+              <button type="submit" class="btn btn-primary">Salvar timer</button>
+              <button type="button" class="btn btn-secondary" id="timer-cancel">Cancelar</button>
+              <button type="button" class="btn btn-danger" id="timer-archive" hidden>Arquivar</button>
+            </div>
+          </form>
+          <div id="timers-list" class="timers-list" aria-live="polite"></div>
+        </div>
 
-          <div class="editor-chrome">
-            <div class="editor-toolbar" id="note-toolbar" role="toolbar" aria-label="Formatação">
-              <button type="button" data-command="heading1" title="Título">H1</button>
-              <button type="button" data-command="heading2" title="Subtítulo">H2</button>
-              <button type="button" data-command="bold" title="Negrito (Ctrl+B)"><strong>B</strong></button>
-              <button type="button" data-command="italic" title="Itálico (Ctrl+I)"><em>I</em></button>
-              <button type="button" data-command="strike" title="Riscado"><s>S</s></button>
-              <button type="button" data-command="code" title="Código inline"><code>&lt;/&gt;</code></button>
-              <button type="button" data-command="bulletList" title="Lista">• Lista</button>
-              <button type="button" data-command="orderedList" title="Lista numerada">1. Lista</button>
-              <button type="button" data-command="taskList" title="Checklist">☑</button>
-              <button type="button" data-command="blockquote" title="Citação">“”</button>
-              <button type="button" data-command="codeBlock" title="Bloco de código">{ }</button>
-              <button type="button" data-command="link" title="Link">Link</button>
-              <button type="button" data-command="moveUp" title="Mover bloco para cima (Alt+↑)">↑</button>
-              <button type="button" data-command="moveDown" title="Mover bloco para baixo (Alt+↓)">↓</button>
-              <button type="button" id="note-raw-toggle" aria-pressed="false" title="Alternar Markdown">Markdown</button>
-            </div>
-            <div class="editor-surface" id="note-editor-surface">
-              <div id="note-editor-mount"></div>
-              <textarea id="note-raw-markdown" class="note-raw-markdown" rows="10" hidden aria-label="Markdown bruto"></textarea>
-            </div>
-            <p class="history-hint">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
+        <div class="side-pane" id="notes-pane" role="tabpanel" aria-labelledby="tab-notes" hidden>
+          <div class="notes-toolbar">
+            <input type="search" id="notes-search" placeholder="Buscar notas…" aria-label="Buscar notas" />
+            <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
           </div>
 
-          <label>Vincular à sessão
-            <select id="note-session">
-              <option value="">Nenhuma</option>
-            </select>
-          </label>
-          <label class="check"><input type="checkbox" id="note-pinned" />Fixar no topo</label>
+          <form id="note-editor" class="note-editor" hidden>
+            <label>Título<input type="text" id="note-title" maxlength="160" required /></label>
 
-          <fieldset class="note-links-fieldset">
-            <legend>Links explícitos</legend>
-            <div id="note-links-list"></div>
-            <div class="note-link-add">
-              <input type="text" id="note-link-title" placeholder="Título" maxlength="120" />
-              <input type="url" id="note-link-url" placeholder="https://…" />
-              <button type="button" class="btn btn-secondary btn-compact" id="note-link-add">Adicionar</button>
+            <div class="editor-chrome">
+              <div class="editor-toolbar" id="note-toolbar" role="toolbar" aria-label="Formatação">
+                <button type="button" data-command="heading1" title="Título">H1</button>
+                <button type="button" data-command="heading2" title="Subtítulo">H2</button>
+                <button type="button" data-command="bold" title="Negrito (Ctrl+B)"><strong>B</strong></button>
+                <button type="button" data-command="italic" title="Itálico (Ctrl+I)"><em>I</em></button>
+                <button type="button" data-command="strike" title="Riscado"><s>S</s></button>
+                <button type="button" data-command="code" title="Código inline"><code>&lt;/&gt;</code></button>
+                <button type="button" data-command="bulletList" title="Lista">• Lista</button>
+                <button type="button" data-command="orderedList" title="Lista numerada">1. Lista</button>
+                <button type="button" data-command="taskList" title="Checklist">☑</button>
+                <button type="button" data-command="blockquote" title="Citação">“”</button>
+                <button type="button" data-command="codeBlock" title="Bloco de código">{ }</button>
+                <button type="button" data-command="link" title="Link">Link</button>
+                <button type="button" data-command="moveUp" title="Mover bloco para cima (Alt+↑)">↑</button>
+                <button type="button" data-command="moveDown" title="Mover bloco para baixo (Alt+↓)">↓</button>
+                <button type="button" id="note-raw-toggle" aria-pressed="false" title="Alternar Markdown">Markdown</button>
+              </div>
+              <div class="editor-surface" id="note-editor-surface">
+                <div id="note-editor-mount"></div>
+                <textarea id="note-raw-markdown" class="note-raw-markdown" rows="10" hidden aria-label="Markdown bruto"></textarea>
+              </div>
+              <p class="history-hint">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
             </div>
-            <p class="import-error" id="note-link-error" role="alert" hidden></p>
-          </fieldset>
 
-          <div class="import-actions">
-            <button type="submit" class="btn btn-primary">Salvar nota</button>
-            <button type="button" class="btn btn-secondary" id="note-cancel">Cancelar</button>
-            <button type="button" class="btn btn-danger" id="note-delete" hidden>Excluir</button>
-          </div>
-        </form>
+            <label>Vincular à sessão
+              <select id="note-session">
+                <option value="">Nenhuma</option>
+              </select>
+            </label>
+            <label>Timer / disciplina
+              <select id="note-timer">
+                <option value="">Ativo</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" id="note-pinned" />Fixar no topo</label>
 
-        <div id="notes-list" class="notes-list" aria-live="polite"></div>
+            <fieldset class="note-links-fieldset">
+              <legend>Links explícitos</legend>
+              <div id="note-links-list"></div>
+              <div class="note-link-add">
+                <input type="text" id="note-link-title" placeholder="Título" maxlength="120" />
+                <input type="url" id="note-link-url" placeholder="https://…" />
+                <button type="button" class="btn btn-secondary btn-compact" id="note-link-add">Adicionar</button>
+              </div>
+              <p class="import-error" id="note-link-error" role="alert" hidden></p>
+            </fieldset>
+
+            <div class="import-actions">
+              <button type="submit" class="btn btn-primary">Salvar nota</button>
+              <button type="button" class="btn btn-secondary" id="note-cancel">Cancelar</button>
+              <button type="button" class="btn btn-danger" id="note-delete" hidden>Excluir</button>
+            </div>
+          </form>
+
+          <div id="notes-list" class="notes-list" aria-live="polite"></div>
+        </div>
       </aside>
     </div>
 
@@ -490,8 +555,61 @@
       <input type="checkbox" id="export-include-settings" />
       Incluir configurações no JSON
     </label>
-    <p class="history-hint">CSV em UTF-8 com BOM, separado por ponto e vírgula (;). JSON schema v2 inclui notas.</p>
+    <p class="history-hint">CSV em UTF-8 com BOM, separado por ponto e vírgula (;). JSON schema v3 inclui notas e timers (v1/v2 ainda importam).</p>
     <div id="history-list" class="history-list" aria-live="polite"></div>
+  </aside>
+
+  <aside class="agenda-panel" id="agenda-panel" role="dialog" aria-modal="true" aria-labelledby="agenda-title" hidden>
+    <div class="settings-header">
+      <h2 id="agenda-title">Agenda</h2>
+      <button type="button" class="icon-btn" id="agenda-close" aria-label="Fechar agenda">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+    <div class="agenda-toolbar">
+      <div class="agenda-nav" role="group" aria-label="Navegação">
+        <button type="button" class="btn btn-secondary btn-compact" id="agenda-prev" aria-label="Anterior">‹</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="agenda-today">Hoje</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="agenda-next" aria-label="Próximo">›</button>
+      </div>
+      <p class="agenda-heading" id="agenda-heading">Esta semana</p>
+      <div class="agenda-views" role="tablist" aria-label="Visualização">
+        <button type="button" class="side-tab" id="agenda-view-day" data-view="day" role="tab">Dia</button>
+        <button type="button" class="side-tab is-active" id="agenda-view-week" data-view="week" role="tab" aria-selected="true">Semana</button>
+        <button type="button" class="side-tab" id="agenda-view-month" data-view="month" role="tab">Mês</button>
+      </div>
+    </div>
+    <div class="agenda-gcal-bar glass-surface">
+      <label class="check"><input type="checkbox" id="gcal-toggle" />Mostrar Google Agenda</label>
+      <button type="button" class="btn btn-secondary btn-compact auth-when-in" id="gcal-connect">Conectar Google Agenda</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="gcal-reconnect" hidden>Reconectar Google Agenda</button>
+      <label class="agenda-cal-picker" id="gcal-picker-wrap" hidden>
+        Calendários
+        <select id="gcal-calendars" multiple size="3"></select>
+      </label>
+      <p class="agenda-gcal-status" id="gcal-status" role="status"></p>
+    </div>
+    <div class="agenda-layout">
+      <div class="agenda-board" id="agenda-board" aria-live="polite"></div>
+      <aside class="agenda-summary glass-surface" aria-labelledby="agenda-summary-title">
+        <h3 id="agenda-summary-title">Resumo do período</h3>
+        <p class="agenda-summary-total" id="agenda-summary-total">0 min</p>
+        <div class="agenda-donut-wrap">
+          <svg class="agenda-donut" id="agenda-donut" viewBox="0 0 42 42" aria-hidden="true"></svg>
+        </div>
+        <ul class="agenda-subject-list" id="agenda-subject-list"></ul>
+        <p class="history-empty" id="agenda-empty" hidden>Nenhum foco concluído neste período.</p>
+      </aside>
+    </div>
+    <div class="agenda-detail glass-surface" id="agenda-detail" hidden>
+      <div class="settings-header">
+        <h3 id="agenda-detail-title">Detalhe</h3>
+        <button type="button" class="icon-btn" id="agenda-detail-close" aria-label="Fechar detalhe">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <div id="agenda-detail-body" class="agenda-detail-body"></div>
+    </div>
   </aside>
 
   <div class="modal" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
@@ -502,8 +620,11 @@
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
-      <p class="modal-copy">JSON (sessões + notas) ou CSV de sessões/notas exportado por este app. Schema v1 continua compatível.</p>
-      <input type="file" id="import-file" accept=".json,.csv,application/json,text/csv,text/plain" />
+      <p class="modal-copy">JSON (sessões + notas + timers) ou CSV exportado por este app. Schemas v1–v3 são compatíveis.</p>
+      <label class="file-field">
+        <span class="file-field-label">Escolher arquivo</span>
+        <input type="file" id="import-file" accept=".json,.csv,application/json,text/csv,text/plain" />
+      </label>
       <p class="import-error" id="import-error" role="alert" hidden></p>
       <div class="import-preview" id="import-preview" hidden>
         <p id="import-preview-text"></p>

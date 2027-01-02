@@ -1,9 +1,10 @@
-/** IndexedDB persistence for Pomodoro sessions + notes (local-first). */
+/** IndexedDB persistence for Pomodoro sessions, notes, and timers (local-first). */
 
 const DB_NAME = "pomodoro-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const SESSIONS = "sessions";
 const NOTES = "notes";
+const TIMERS = "timers";
 
 /**
  * @typedef {'foco' | 'pausa_curta' | 'pausa_longa'} SessionType
@@ -18,12 +19,15 @@ const NOTES = "notes";
  *   actualDurationMs: number,
  *   status: SessionStatus,
  *   label: string | null,
+ *   timerId: string | null,
+ *   subject: string | null,
  *   updatedAt: string,
  *   deletedAt: string | null,
  * }} SessionRecord
  * @typedef {{
  *   id: string,
  *   sessionId: string | null,
+ *   timerId: string | null,
  *   title: string,
  *   body: string,
  *   links: NoteLink[],
@@ -32,10 +36,43 @@ const NOTES = "notes";
  *   updatedAt: string,
  *   deletedAt: string | null,
  * }} NoteRecord
+ * @typedef {{
+ *   id: string,
+ *   name: string,
+ *   subject: string | null,
+ *   color: string,
+ *   icon: string,
+ *   focusSeconds: number,
+ *   shortBreakSeconds: number,
+ *   longBreakSeconds: number,
+ *   longBreakEvery: number,
+ *   settings: object,
+ *   sortOrder: number,
+ *   archived: boolean,
+ *   createdAt: string,
+ *   updatedAt: string,
+ *   deletedAt: string | null,
+ * }} TimerRecord
  */
 
 /** @type {Promise<IDBDatabase> | null} */
 let dbPromise = null;
+
+export const DEFAULT_TIMER_ID_KEY = "pomodoro.defaultTimerId.v1";
+export const ACTIVE_TIMER_ID_KEY = "pomodoro.activeTimerId.v1";
+
+export const TIMER_COLORS = [
+  "#6f4cb0",
+  "#1f7d7c",
+  "#1a7a52",
+  "#b06a3c",
+  "#3c6ab0",
+  "#a04a7a",
+  "#7a8a3c",
+  "#4a5a8a",
+];
+
+export const TIMER_ICONS = ["circle", "book", "code", "flask", "pen", "music", "bolt", "leaf"];
 
 export function createId() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -66,16 +103,21 @@ function openDb() {
     req.onupgradeneeded = (event) => {
       const db = req.result;
       const tx = req.transaction;
+      const oldVersion = event.oldVersion || 0;
 
       if (!db.objectStoreNames.contains(SESSIONS)) {
         const store = db.createObjectStore(SESSIONS, { keyPath: "id" });
         store.createIndex("start", "start", { unique: false });
         store.createIndex("end", "end", { unique: false });
         store.createIndex("updatedAt", "updatedAt", { unique: false });
-      } else if (event.oldVersion < 2 && tx) {
+        store.createIndex("timerId", "timerId", { unique: false });
+      } else if (tx) {
         const store = tx.objectStore(SESSIONS);
-        if (!store.indexNames.contains("updatedAt")) {
+        if (oldVersion < 2 && !store.indexNames.contains("updatedAt")) {
           store.createIndex("updatedAt", "updatedAt", { unique: false });
+        }
+        if (oldVersion < 3 && !store.indexNames.contains("timerId")) {
+          store.createIndex("timerId", "timerId", { unique: false });
         }
       }
 
@@ -83,12 +125,26 @@ function openDb() {
         const notes = db.createObjectStore(NOTES, { keyPath: "id" });
         notes.createIndex("updatedAt", "updatedAt", { unique: false });
         notes.createIndex("sessionId", "sessionId", { unique: false });
+        notes.createIndex("timerId", "timerId", { unique: false });
+      } else if (tx && oldVersion < 3) {
+        const notes = tx.objectStore(NOTES);
+        if (!notes.indexNames.contains("timerId")) {
+          notes.createIndex("timerId", "timerId", { unique: false });
+        }
+      }
+
+      if (!db.objectStoreNames.contains(TIMERS)) {
+        const timers = db.createObjectStore(TIMERS, { keyPath: "id" });
+        timers.createIndex("updatedAt", "updatedAt", { unique: false });
+        timers.createIndex("sortOrder", "sortOrder", { unique: false });
       }
     };
     req.onsuccess = async () => {
       const db = req.result;
       try {
         await migrateSessionShape(db);
+        await migrateNotesShape(db);
+        await ensureDefaultTimer(db);
       } catch {
         // Best-effort migration.
       }
@@ -106,7 +162,14 @@ function txDone(tx) {
   });
 }
 
-/** Ensure v1 rows gain updatedAt/deletedAt. */
+function requestToPromise(req) {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Ensure v1 rows gain updatedAt/deletedAt and v3 timer fields. */
 async function migrateSessionShape(db) {
   await new Promise((resolve, reject) => {
     const tx = db.transaction(SESSIONS, "readwrite");
@@ -124,6 +187,14 @@ async function migrateSessionShape(db) {
           row.deletedAt = null;
           changed = true;
         }
+        if (!("timerId" in row)) {
+          row.timerId = null;
+          changed = true;
+        }
+        if (!("subject" in row)) {
+          row.subject = null;
+          changed = true;
+        }
         if (!isUuid(row.id)) {
           const oldId = row.id;
           row.id = createId();
@@ -138,9 +209,92 @@ async function migrateSessionShape(db) {
   });
 }
 
+async function migrateNotesShape(db) {
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(NOTES, "readwrite");
+    const store = tx.objectStore(NOTES);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      for (const row of req.result || []) {
+        let changed = false;
+        if (!("timerId" in row)) {
+          row.timerId = null;
+          changed = true;
+        }
+        if (changed) store.put(row);
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function readLegacySettingsMinutes() {
+  try {
+    const raw = localStorage.getItem("pomodoro.settings.v1");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return {
+      focus: Number(parsed.focus) || 25,
+      shortBreak: Number(parsed.shortBreak) || 5,
+      longBreak: Number(parsed.longBreak) || 15,
+      sessionsUntilLong: Number(parsed.sessionsUntilLong) || 4,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function createDefaultTimerRecord(partial = {}) {
+  const legacy = readLegacySettingsMinutes();
+  const stamp = nowIso();
+  const id = partial.id || localStorage.getItem(DEFAULT_TIMER_ID_KEY) || createId();
+  try {
+    localStorage.setItem(DEFAULT_TIMER_ID_KEY, id);
+  } catch {
+    /* ignore */
+  }
+  return normalizeTimerLocal({
+    id,
+    name: "Geral",
+    subject: "Geral",
+    color: TIMER_COLORS[0],
+    icon: "circle",
+    focusSeconds: Math.round((legacy?.focus || 25) * 60),
+    shortBreakSeconds: Math.round((legacy?.shortBreak || 5) * 60),
+    longBreakSeconds: Math.round((legacy?.longBreak || 15) * 60),
+    longBreakEvery: legacy?.sessionsUntilLong || 4,
+    settings: {},
+    sortOrder: 0,
+    archived: false,
+    createdAt: stamp,
+    updatedAt: stamp,
+    deletedAt: null,
+    ...partial,
+  });
+}
+
+async function ensureDefaultTimer(db) {
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(TIMERS, "readwrite");
+    const store = tx.objectStore(TIMERS);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      const rows = (req.result || []).filter((r) => !r.deletedAt);
+      if (rows.length === 0) {
+        store.put(createDefaultTimerRecord());
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 function normalizeSessionLocal(record) {
   return {
     ...record,
+    timerId: record.timerId || null,
+    subject: record.subject ?? null,
     updatedAt: record.updatedAt || nowIso(),
     deletedAt: record.deletedAt ?? null,
   };
@@ -150,10 +304,31 @@ function normalizeNoteLocal(record) {
   return {
     ...record,
     sessionId: record.sessionId || null,
+    timerId: record.timerId || null,
     title: record.title || "",
     body: record.body || "",
     links: Array.isArray(record.links) ? record.links : [],
     pinned: Boolean(record.pinned),
+    createdAt: record.createdAt || nowIso(),
+    updatedAt: record.updatedAt || nowIso(),
+    deletedAt: record.deletedAt ?? null,
+  };
+}
+
+function normalizeTimerLocal(record) {
+  return {
+    id: record.id,
+    name: String(record.name || "Timer").trim().slice(0, 80) || "Timer",
+    subject: record.subject != null && String(record.subject).trim() ? String(record.subject).trim().slice(0, 80) : null,
+    color: String(record.color || TIMER_COLORS[0]),
+    icon: String(record.icon || "circle"),
+    focusSeconds: Math.max(60, Math.round(Number(record.focusSeconds) || 1500)),
+    shortBreakSeconds: Math.max(60, Math.round(Number(record.shortBreakSeconds) || 300)),
+    longBreakSeconds: Math.max(60, Math.round(Number(record.longBreakSeconds) || 900)),
+    longBreakEvery: Math.max(1, Math.round(Number(record.longBreakEvery) || 4)),
+    settings: record.settings && typeof record.settings === "object" ? record.settings : {},
+    sortOrder: Number.isFinite(Number(record.sortOrder)) ? Number(record.sortOrder) : 0,
+    archived: Boolean(record.archived),
     createdAt: record.createdAt || nowIso(),
     updatedAt: record.updatedAt || nowIso(),
     deletedAt: record.deletedAt ?? null,
@@ -370,11 +545,93 @@ export async function replaceNotes(records) {
   await txDone(tx);
 }
 
-function requestToPromise(req) {
+/** @param {{ includeDeleted?: boolean, includeArchived?: boolean }} [opts] */
+export async function getAllTimers(opts = {}) {
+  const db = await openDb();
   return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
+    const tx = db.transaction(TIMERS, "readonly");
+    const req = tx.objectStore(TIMERS).getAll();
+    req.onsuccess = () => {
+      let rows = (req.result || []).map(normalizeTimerLocal);
+      if (!opts.includeDeleted) rows = rows.filter((r) => !r.deletedAt);
+      if (!opts.includeArchived) rows = rows.filter((r) => !r.archived);
+      rows.sort((a, b) => a.sortOrder - b.sortOrder || String(a.name).localeCompare(String(b.name)));
+      resolve(rows);
+    };
     req.onerror = () => reject(req.error);
   });
+}
+
+export async function getTimer(id) {
+  const db = await openDb();
+  const tx = db.transaction(TIMERS, "readonly");
+  const row = await requestToPromise(tx.objectStore(TIMERS).get(id));
+  return row ? normalizeTimerLocal(row) : null;
+}
+
+/** @param {TimerRecord} record */
+export async function putTimer(record) {
+  const db = await openDb();
+  const tx = db.transaction(TIMERS, "readwrite");
+  const next = normalizeTimerLocal({
+    ...record,
+    updatedAt: record.updatedAt || nowIso(),
+  });
+  tx.objectStore(TIMERS).put(next);
+  await txDone(tx);
+  return next;
+}
+
+/** @param {TimerRecord[]} records */
+export async function putTimers(records) {
+  const db = await openDb();
+  const tx = db.transaction(TIMERS, "readwrite");
+  const store = tx.objectStore(TIMERS);
+  for (const record of records) {
+    store.put(
+      normalizeTimerLocal({
+        ...record,
+        updatedAt: record.updatedAt || nowIso(),
+      })
+    );
+  }
+  await txDone(tx);
+}
+
+export async function deleteTimer(id, { hard = false } = {}) {
+  const db = await openDb();
+  const tx = db.transaction(TIMERS, "readwrite");
+  const store = tx.objectStore(TIMERS);
+  if (hard) {
+    store.delete(id);
+  } else {
+    const existing = await requestToPromise(store.get(id));
+    if (existing) {
+      existing.deletedAt = nowIso();
+      existing.updatedAt = nowIso();
+      store.put(normalizeTimerLocal(existing));
+    }
+  }
+  await txDone(tx);
+}
+
+export async function replaceTimers(records) {
+  const db = await openDb();
+  const tx = db.transaction(TIMERS, "readwrite");
+  const store = tx.objectStore(TIMERS);
+  store.clear();
+  const stamp = nowIso();
+  const list = records.length ? records : [createDefaultTimerRecord()];
+  for (const record of list) {
+    store.put(
+      normalizeTimerLocal({
+        ...record,
+        updatedAt: record.updatedAt || stamp,
+        deletedAt: record.deletedAt ?? null,
+      })
+    );
+  }
+  await txDone(tx);
 }
 
 /** Last-write-wins merge helper (by updatedAt). */
@@ -382,4 +639,13 @@ export function pickNewer(local, remote) {
   if (!local) return remote;
   if (!remote) return local;
   return String(remote.updatedAt) >= String(local.updatedAt) ? remote : local;
+}
+
+export function timerToSettingsMinutes(timer) {
+  return {
+    focus: Math.max(1, Math.round(Number(timer.focusSeconds || 1500) / 60)),
+    shortBreak: Math.max(1, Math.round(Number(timer.shortBreakSeconds || 300) / 60)),
+    longBreak: Math.max(1, Math.round(Number(timer.longBreakSeconds || 900) / 60)),
+    sessionsUntilLong: Math.max(1, Number(timer.longBreakEvery) || 4),
+  };
 }
