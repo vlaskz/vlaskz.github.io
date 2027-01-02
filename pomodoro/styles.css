@@ -3419,6 +3419,12 @@ html:not([data-auth-ready="1"])[data-auth-guess="out"] .auth-when-in {
   color: var(--text-subtle);
   font-variant-numeric: tabular-nums;
 }
+.agenda-timeboard-body {
+  padding-top: 0.7rem;
+}
+.agenda-gutter-hour:first-child span {
+  top: 0.1rem;
+}
 
 .agenda-day-cols {
   position: relative;
@@ -6956,7 +6962,7 @@ html {
   }
   #document-editor .docs-editor-main {
     min-height: 0;
-    overflow: hidden;
+    overflow: auto;
   }
   #document-editor .docs-surface,
   #document-editor .document-reader,
@@ -7275,11 +7281,145 @@ html {
     display: none;
   }
   .docs-meta-bar {
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: end;
+  }
+  .docs-meta-bar .meta-field {
+    flex: 1 1 10rem;
+    min-height: 0;
   }
   .docs-mode-cluster {
     width: auto;
-    align-self: flex-start;
+    align-self: flex-end;
+  }
+}
+
+/* #51 remaining live clip: docs mobile chrome, note hint, Foco 375 meta */
+#note-editor .editor-chrome {
+  overflow: hidden;
+}
+#note-editor-hint {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0.4rem 0.75rem 0.55rem;
+  overflow: visible;
+  white-space: normal;
+  line-height: 1.4;
+}
+.notes-master-detail .note-editor > .editor-chrome .editor-surface,
+.notes-master-detail .note-editor > .editor-chrome #note-editor-mount,
+.notes-master-detail .note-editor > .editor-chrome .rich-editor.ProseMirror {
+  min-height: 0 !important;
+  flex: 1 1 auto;
+}
+#document-editor .docs-editor-top {
+  flex: 0 0 auto;
+}
+#document-editor .docs-side-rail .history-hint,
+#document-backlinks-list .history-hint,
+#document-annotations .history-hint {
+  overflow: visible;
+  white-space: normal;
+}
+.docs-rail-section {
+  overflow: visible;
+}
+.stage-note-scroll {
+  position: relative;
+  overflow: hidden !important;
+}
+.stage-note-empty-invite:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none;
+  box-sizing: border-box;
+}
+@media (max-width: 900px) {
+  .stage-running .stage-run-aside {
+    display: none;
+  }
+  .stage-running:not([hidden]),
+  .stage-running.neu-card {
+    max-height: 100%;
+    overflow: hidden;
+    padding: 0.5rem 0.75rem 0.35rem;
+    gap: 0.28rem;
+  }
+  .stage-running .stage-run-hero {
+    gap: 0.1rem;
+  }
+  .stage-running .stage-run-hero .stage-subject {
+    font-size: 1.4rem;
+  }
+  .stage-running .stage-note-head {
+    margin-bottom: 0.25rem;
+  }
+  .stage-running .stage-note,
+  .stage-running #stage-run-note.neu-inset-panel {
+    min-height: 16.1rem !important;
+    overflow: hidden !important;
+    padding: 0.5rem 0.65rem;
+  }
+  .stage-running .stage-note-scroll {
+    min-height: 13.15rem !important;
+    max-height: 100%;
+  }
+  .stage-running .stage-run-footer {
+    gap: 0.28rem !important;
+  }
+  .stage-running .stage-run-timer-block {
+    position: relative;
+  }
+  .stage-running .ambient-track#timer-wrap {
+    min-height: 2.45rem;
+    padding: 0.35rem 1rem !important;
+  }
+  .stage-running .session-meta {
+    position: absolute;
+    left: 0.95rem;
+    top: 0.55rem;
+    z-index: 2;
+    display: block;
+    margin: 0;
+    padding: 0;
+    line-height: 1.2;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text);
+    pointer-events: none;
+  }
+  #note-editor-hint {
+    display: none;
+  }
+  .notes-master-detail .note-editor > .editor-chrome .editor-surface,
+  .notes-master-detail .note-editor > .editor-chrome #note-editor-mount,
+  .notes-master-detail .note-editor > .editor-chrome .rich-editor.ProseMirror {
+    min-height: 8rem !important;
+  }
+  #document-editor.document-editor:not([hidden]) {
+    grid-template-rows: auto auto;
+    overflow: auto;
+  }
+  #document-editor .docs-editor-main {
+    overflow: visible;
+    min-height: 20rem;
+  }
+  #document-editor .docs-surface,
+  #document-editor .document-reader,
+  #document-editor .document-body:not([hidden]) {
+    min-height: 10rem;
+  }
+  #document-editor .docs-side-rail {
+    max-height: none;
+    overflow: visible;
+  }
+  #document-editor .docs-rail-section .history-hint,
+  #document-backlinks-list li,
+  #document-annotations .history-hint {
+    overflow: visible;
+    white-space: normal;
   }
 }
