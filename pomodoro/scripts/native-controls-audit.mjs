@@ -59,7 +59,7 @@ async function auditVisible(page, label) {
     const roots = [
       document.getElementById("schedule-modal"),
       document.getElementById("settings-panel"),
-      document.getElementById("import-modal"),
+      document.getElementById("dados-modal"),
       document.getElementById("auth-modal"),
       document.getElementById("notes-panel"),
       document.getElementById("history-panel"),

@@ -218,7 +218,7 @@ export function normalizeTimer(raw) {
 
 /**
  * @param {SessionRecord[]} sessions
- * @param {{ settings?: object | null, includeSettings?: boolean, notes?: NoteRecord[], timers?: TimerRecord[] }} [opts]
+ * @param {{ settings?: object | null, includeSettings?: boolean, notes?: NoteRecord[], timers?: TimerRecord[], documents?: object[], scheduled?: object[] }} [opts]
  */
 export function buildExportPayload(sessions, opts = {}) {
   /** @type {Record<string, unknown>} */
@@ -231,6 +231,8 @@ export function buildExportPayload(sessions, opts = {}) {
     notes: opts.notes || [],
     timers: opts.timers || [],
   };
+  if (Array.isArray(opts.documents)) payload.documents = opts.documents;
+  if (Array.isArray(opts.scheduled)) payload.scheduled = opts.scheduled;
   if (opts.includeSettings && opts.settings) {
     payload.settings = opts.settings;
   }
@@ -446,7 +448,7 @@ function parseCsvNotes(trimmed) {
 
 /**
  * @param {string} text
- * @returns {{ sessions: SessionRecord[], notes: NoteRecord[], timers: TimerRecord[], settings: object | null, source: 'json' | 'csv' | 'notes-csv' | 'timers-csv' }}
+ * @returns {{ sessions: SessionRecord[], notes: NoteRecord[], timers: TimerRecord[], documents: object[], scheduled: object[], settings: object | null, source: 'json' | 'csv' | 'notes-csv' | 'timers-csv' }}
  */
 export function parseImportText(text) {
   const trimmed = text.trim();
@@ -465,6 +467,8 @@ export function parseImportText(text) {
     let sessionsRaw;
     let notesRaw = [];
     let timersRaw = [];
+    let documentsRaw = [];
+    let scheduledRaw = [];
     let settings = null;
 
     if (Array.isArray(data)) {
@@ -480,6 +484,8 @@ export function parseImportText(text) {
       sessionsRaw = data.sessions;
       if (Array.isArray(data.notes)) notesRaw = data.notes;
       if (Array.isArray(data.timers)) timersRaw = data.timers;
+      if (Array.isArray(data.documents)) documentsRaw = data.documents;
+      if (Array.isArray(data.scheduled)) scheduledRaw = data.scheduled;
       if (data.settings && typeof data.settings === "object") settings = data.settings;
     } else {
       throw new Error(t("import.err.jsonFormat"));
@@ -510,7 +516,19 @@ export function parseImportText(text) {
       }
     });
 
-    return { sessions, notes, timers, settings, source: "json" };
+    const documents = documentsRaw
+      .filter((row) => row && typeof row === "object" && typeof row.id === "string" && row.id.trim())
+      .map((row) => ({
+        ...row,
+        id: String(row.id).trim(),
+        title: String(row.title || "").trim(),
+        body: String(row.body || ""),
+      }));
+    const scheduled = scheduledRaw
+      .filter((row) => row && typeof row === "object" && typeof row.id === "string" && row.id.trim())
+      .map((row) => ({ ...row, id: String(row.id).trim() }));
+
+    return { sessions, notes, timers, documents, scheduled, settings, source: "json" };
   }
 
   // Detect notes CSV vs timers CSV vs sessions CSV by header
@@ -520,6 +538,8 @@ export function parseImportText(text) {
       sessions: [],
       notes: [],
       timers: parseCsvTimers(trimmed),
+      documents: [],
+      scheduled: [],
       settings: null,
       source: "timers-csv",
     };
@@ -529,6 +549,8 @@ export function parseImportText(text) {
       sessions: [],
       notes: parseCsvNotes(trimmed),
       timers: [],
+      documents: [],
+      scheduled: [],
       settings: null,
       source: "notes-csv",
     };
@@ -538,6 +560,8 @@ export function parseImportText(text) {
     sessions: parseCsvSessions(trimmed),
     notes: [],
     timers: [],
+    documents: [],
+    scheduled: [],
     settings: null,
     source: "csv",
   };
