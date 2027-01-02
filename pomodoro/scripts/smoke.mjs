@@ -481,6 +481,18 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   console.log("issue 27 visual ok", visual);
 }
 
+// Issue #22 export formats controls
+{
+  const exp = await page.evaluate(() => ({
+    xlsx: Boolean(document.getElementById("export-xlsx")),
+    odt: Boolean(document.getElementById("export-odt")),
+    agenda: Boolean(document.getElementById("export-agenda-csv")),
+    docsPdf: Boolean(document.getElementById("export-docs-pdf")),
+  }));
+  if (!exp.xlsx || !exp.odt || !exp.agenda || !exp.docsPdf) fail("export format buttons missing");
+  console.log("issue 22 export controls ok", exp);
+}
+
 // SW version
 const swVersion = await page.evaluate(async () => {
   if (!("serviceWorker" in navigator)) return null;

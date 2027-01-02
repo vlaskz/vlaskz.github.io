@@ -105,6 +105,12 @@ import {
   saveThemeColors,
 } from "./theme-colors.js";
 import {
+  buildOdtBlob,
+  buildWorkbookBlob,
+  exportNotesDocumentsPdf,
+  scheduledToCsv,
+} from "./export-formats.js";
+import {
   loadSyncState,
   markUploadOffered,
   noteToRemote,
@@ -523,7 +529,11 @@ const els = {
   exportJson: document.getElementById("export-json"),
   exportCsv: document.getElementById("export-csv"),
   exportNotesCsv: document.getElementById("export-notes-csv"),
+  exportAgendaCsv: document.getElementById("export-agenda-csv"),
+  exportXlsx: document.getElementById("export-xlsx"),
   exportNotesPdf: document.getElementById("export-notes-pdf"),
+  exportDocsPdf: document.getElementById("export-docs-pdf"),
+  exportOdt: document.getElementById("export-odt"),
   exportIncludeSettings: document.getElementById("export-include-settings"),
   importOpen: document.getElementById("import-open"),
   importModal: document.getElementById("import-modal"),
@@ -1849,6 +1859,57 @@ async function exportNotesCsv() {
 async function exportNotesPdf() {
   await refreshCaches();
   await exportNotesAsPdf(notesCache, "Todas as notas — Pomodoro");
+}
+
+async function exportAgendaCsv() {
+  await refreshCaches();
+  downloadBlob(scheduledToCsv(scheduledCache), stampFilename("pomodoro-agenda", "csv"), "text/csv;charset=utf-8");
+}
+
+async function exportXlsx() {
+  await refreshCaches();
+  try {
+    const blob = await buildWorkbookBlob({
+      sessions: sessionsCache,
+      timers: timersCache,
+      scheduled: scheduledCache,
+      notes: notesCache,
+      documents: documentsCache,
+    });
+    downloadBlob(blob, stampFilename("pomodoro-planilha", "xlsx"));
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "Falha ao gerar XLSX.", { tone: "error" });
+  }
+}
+
+async function exportDocsPdf() {
+  await refreshCaches();
+  await ensureKatexReady();
+  const win = exportNotesDocumentsPdf(documentsCache, {
+    timers: timersCache,
+    renderMarkdown: (src) => renderNoteMarkdown(src),
+    title: "Documentos — Pomodoro",
+    theme: theme === "dark" ? "dark" : "light",
+  });
+  if (!win) showToast("Permita pop-ups para exportar PDF.", { tone: "warn" });
+}
+
+async function exportOdt() {
+  await refreshCaches();
+  try {
+    const docs = [
+      ...notesCache.map((n) => ({ title: n.title, body: n.body })),
+      ...documentsCache.map((d) => ({ title: d.title, body: d.body })),
+    ];
+    if (!docs.length) {
+      showToast("Nada para exportar em ODT.", { tone: "warn" });
+      return;
+    }
+    const blob = await buildOdtBlob(docs);
+    downloadBlob(blob, stampFilename("pomodoro-texto", "odt"), "application/vnd.oasis.opendocument.text");
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "Falha ao gerar ODT.", { tone: "error" });
+  }
 }
 
 async function exportTimersCsv() {
@@ -4408,6 +4469,10 @@ els.settingsForm.addEventListener("submit", onSettingsSubmit);
 els.exportJson.addEventListener("click", () => exportJson());
 els.exportCsv.addEventListener("click", () => exportCsv());
 els.exportNotesCsv.addEventListener("click", () => exportNotesCsv());
+els.exportAgendaCsv?.addEventListener("click", () => exportAgendaCsv());
+els.exportXlsx?.addEventListener("click", () => exportXlsx());
+els.exportDocsPdf?.addEventListener("click", () => exportDocsPdf());
+els.exportOdt?.addEventListener("click", () => exportOdt());
 els.importOpen.addEventListener("click", openImportModal);
 els.importClose.addEventListener("click", closeImportModal);
 els.importFile.addEventListener("change", () => onImportFileChange());
