@@ -5523,7 +5523,7 @@ body:has(#app-shell:not([hidden])) {
   bottom: 0;
   z-index: 90;
   display: none;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.15rem;
   padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
   background: var(--bg);
@@ -9822,4 +9822,90 @@ html.ctx-menu-open body {
   .foco-idle-start {
     display: flex !important;
   }
+}
+
+.edital-panel {
+  position: fixed;
+  top: calc(4.15rem + env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-4);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.edital-panel[hidden] { display: none !important; }
+
+.edital-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.edital-toolbar h2 { margin: 0; font-size: 1.15rem; }
+.edital-plan-name, .edital-progress { margin: 0; color: var(--text-muted); }
+.edital-toolbar-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-left: auto; }
+
+.edital-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1.4fr) minmax(16rem, 0.9fr);
+  gap: var(--space-3);
+}
+
+.edital-plans, .edital-tree-wrap, .edital-detail, .edital-import {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+}
+
+.edital-plans { display: flex; flex-direction: column; gap: 0.35rem; }
+.edital-plan, .edital-topic {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: 12px;
+  padding: 0.45rem 0.55rem;
+  cursor: pointer;
+}
+.edital-plan.is-active, .edital-topic.is-active { box-shadow: var(--neu-inset); }
+.edital-topic { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; }
+.edital-tree ul, .edital-preview ul { list-style: none; margin: 0; padding-left: 0.85rem; }
+.edital-tree-root, .edital-preview-tree { padding-left: 0 !important; }
+.edital-status { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
+.edital-status-row, .edital-detail-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.6rem 0; }
+.edital-detail h3, .edital-detail h4 { margin: 0.4rem 0; }
+.edital-detail-meta { margin: 0.15rem 0; color: var(--text-muted); }
+.edital-linked { margin: 0; padding-left: 1rem; }
+.edital-import { flex: 0 0 auto; max-height: 46%; }
+.edital-import textarea { width: 100%; resize: vertical; }
+.edital-preview input { width: 100%; margin: 0.15rem 0; }
+.foco-idle-topic-row {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 0.2rem 0;
+  cursor: pointer;
+}
+.foco-idle-topic-row.is-active { font-weight: 700; }
+
+@media (max-width: 900px) {
+  .edital-panel { bottom: calc(4.6rem + env(safe-area-inset-bottom, 0px)); }
+  .edital-layout { grid-template-columns: 1fr; }
+  .edital-plans { flex-direction: row; overflow: auto; }
+  .mobile-tabbar .tabbar-btn { font-size: 0.62rem; padding-inline: 0.1rem; }
 }

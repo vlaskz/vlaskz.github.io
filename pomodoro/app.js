@@ -15,6 +15,7 @@ import {
   getAllNotes,
   getAllSessions,
   getAllScheduled,
+  getAllStudyTopics,
   getAllTimers,
   getDocument,
   getNote,
@@ -32,6 +33,7 @@ import {
   putScheduledSessions,
   putSession,
   putSessions,
+  putStudyTopic,
   putTimer,
   putTimers,
   putDocuments,
@@ -241,6 +243,8 @@ import {
   syncGcalConnectionStatus,
 } from "./gcal.js";
 import { uiAlert, uiConfirm, uiPrompt } from "./ui-dialog.js";
+import { createEditalPanel } from "./edital-panel.js";
+import { loadActiveTopicId, saveActiveTopicId } from "./edital.js";
 import { bindDadosPanel } from "./dados-panel.js";
 import { APP_BUILD } from "./build-id.js";
 
@@ -403,6 +407,11 @@ const els = {
   tabbarMaterias: document.getElementById("tabbar-materias"),
   tabbarNotas: document.getElementById("tabbar-notas"),
   tabbarDocs: document.getElementById("tabbar-docs"),
+  tabbarEdital: document.getElementById("tabbar-edital"),
+  editalPanel: document.getElementById("edital-panel"),
+  editalOpen: document.getElementById("edital-open"),
+  noteTopic: document.getElementById("note-topic"),
+  documentTopic: document.getElementById("document-topic"),
   themeToggle: document.getElementById("theme-toggle"),
   settingsOpen: document.getElementById("settings-open"),
   settingsClose: document.getElementById("settings-close"),
@@ -1614,7 +1623,7 @@ function renderFocoIdle({ busy = false } = {}) {
     if (topics && topics.length) {
       els.focoIdleTopics.hidden = false;
       els.focoIdleTopics.innerHTML = topics
-        .map((topic) => `<div class="foco-idle-topic-row">${escapeHtml(topic.title || topic.name || "")}</div>`)
+        .map((topic) => `<button type="button" class="foco-idle-topic-row${topic.selected ? " is-active" : ""}" data-idle-topic="${escapeHtml(topic.id || "")}">${escapeHtml(topic.title || topic.name || "")}</button>`)
         .join("");
     } else {
       els.focoIdleTopics.hidden = true;
@@ -1803,6 +1812,7 @@ function setMobileTab(view) {
     materias: els.tabbarMaterias,
     notas: els.tabbarNotas,
     documentos: els.tabbarDocs,
+    edital: els.tabbarEdital,
   };
   for (const [key, btn] of Object.entries(map)) {
     if (!btn) continue;
@@ -1815,6 +1825,7 @@ function setMobileTab(view) {
 
 /** Derive chrome view from open panels / rails / side tab. */
 function getActivePrimaryView() {
+  if (els.editalPanel && !els.editalPanel.hidden) return "edital";
   if (els.agendaPanel && !els.agendaPanel.hidden) return "agenda";
   if (els.notesPanel && !els.notesPanel.hidden) {
     if (sideTab === "documents") return "documentos";
@@ -2113,10 +2124,18 @@ async function logPhase(status) {
     label: labelRaw ? labelRaw.slice(0, 120) : null,
     timerId: active?.id || null,
     subject: active?.subject || active?.name || null,
+    topicId: phase === "focus" ? loadActiveTopicId() || null : null,
     updatedAt: nowIso(),
     deletedAt: null,
   };
   await putSession(record);
+  if (record.topicId && record.type === "foco" && record.status === "concluida") {
+    const topics = await getAllStudyTopics();
+    const topic = topics.find((row) => row.id === record.topicId);
+    if (topic && topic.status === "unseen") {
+      await putStudyTopic({ ...topic, status: "studied", updatedAt: nowIso() });
+    }
+  }
   lastLoggedSessionId = record.id;
   await refreshCaches();
   if (!els.historyPanel.hidden) renderHistory();
@@ -3194,6 +3213,7 @@ function persistNotesOpen(open) {
 }
 
 function applyNotesOpen(open, { focusClose = false } = {}) {
+  if (open) editalPanelApi?.close();
   els.notesPanel.hidden = !open;
   els.notesOpen.setAttribute("aria-expanded", String(open));
   els.appLayout?.classList.toggle("notes-open", open);
@@ -3526,6 +3546,7 @@ function buildNoteRecordFromEditor(overrides = {}) {
     id,
     sessionId: els.noteSession?.value || null,
     timerId: els.noteTimer?.value || activeTimerId || null,
+    topicId: els.noteTopic?.value || null,
     title,
     body: getMarkdown() || els.noteRawMarkdown?.value || "",
     links: normalizeLinks(noteDraft.links || []),
@@ -3729,6 +3750,7 @@ async function startNoteEditor(note = {}, { reading = false } = {}) {
   const sessionSelected = note.sessionId || (!note.id ? lastLoggedSessionId || "" : "") || "";
   fillNoteSessionOptions(sessionSelected);
   fillNoteTimerOptions(note.timerId || "");
+  void fillTopicSelect(els.noteTopic, note.topicId || "");
   els.noteDelete.hidden = !note.id;
   renderNoteLinksEditor();
   els.noteRawMarkdown.hidden = true;
@@ -3916,6 +3938,7 @@ async function saveNote(event) {
     id: noteDraft.id || createId(),
     sessionId: els.noteSession.value || null,
     timerId,
+    topicId: els.noteTopic?.value || null,
     title,
     body: getMarkdown() || els.noteRawMarkdown.value || "",
     links: normalizeLinks(noteDraft.links),
@@ -4189,6 +4212,7 @@ function buildDocumentRecordFromEditor(overrides = {}) {
     title,
     body: currentDocumentMarkdown(),
     timerId: els.documentTimer?.value || null,
+    topicId: els.documentTopic?.value || null,
     scheduledId: existing?.scheduledId || null,
     sessionId: existing?.sessionId || null,
     filename: existing?.filename || `${title}.md`,
@@ -4284,6 +4308,7 @@ async function startDocumentEditor(doc = {}) {
   if (els.documentTitle) els.documentTitle.value = doc.title || "";
   if (els.documentBody) els.documentBody.value = doc.body || "";
   fillDocumentTimerOptions(doc.timerId || "");
+  void fillTopicSelect(els.documentTopic, doc.topicId || "");
   if (els.documentDelete) els.documentDelete.hidden = !doc.id;
   renderDocumentAnnotations();
   renderDocumentBacklinks({ ...doc, id: documentDraft.id || createId() });
@@ -4356,6 +4381,7 @@ async function saveDocument(event) {
     title,
     body: currentDocumentMarkdown(),
     timerId: els.documentTimer?.value || null,
+    topicId: els.documentTopic?.value || null,
     scheduledId: null,
     sessionId: null,
     filename: documentsCache.find((d) => d.id === documentDraft.id)?.filename || `${title}.md`,
@@ -4833,6 +4859,7 @@ function closeAgendaDetail() {
 
 async function openAgenda() {
   // Primary view: keep header/tabbar visible; do not cover them with overlay.
+  editalPanelApi?.close();
   closeSettings();
   closeHistory();
   closeAuthModal({ restoreFocus: false });
@@ -5855,6 +5882,12 @@ els.focoIdleSubjectList?.addEventListener("click", (event) => {
   const id = event.target.closest("[data-idle-timer]")?.getAttribute("data-idle-timer");
   if (id) void selectIdleSubject(id);
 });
+els.focoIdleTopics?.addEventListener("click", (event) => {
+  const id = event.target.closest("[data-idle-topic]")?.getAttribute("data-idle-topic");
+  if (!id) return;
+  saveActiveTopicId(id);
+  renderFocoIdle();
+});
 els.focoIdleLibraryList?.addEventListener("click", async (event) => {
   if (consumeContextClick(event)) return;
   if (event.target.closest(".ctx-menu-trigger")) return;
@@ -5963,6 +5996,7 @@ document.getElementById("subjects-page-next")?.addEventListener("click", () => {
   renderSubjectsRail();
 });
 els.tabbarFoco?.addEventListener("click", () => {
+  editalPanelApi?.close();
   closeAgenda();
   closeNotes();
   closeSubjectsRail();
@@ -6130,6 +6164,7 @@ function setPrimaryNav(view) {
   });
 }
 els.navFoco?.addEventListener("click", () => {
+  editalPanelApi?.close();
   closeAgenda();
   closeNotes();
   closeSubjectsRail();
@@ -7474,6 +7509,8 @@ els.timersList?.addEventListener("dragover", (event) => onTimersListDragOver(eve
 els.timersList?.addEventListener("drop", (event) => onTimersListDrop(event));
 
 els.agendaOpen?.addEventListener("click", () => openAgenda());
+els.editalOpen?.addEventListener("click", () => editalPanelApi?.open());
+els.tabbarEdital?.addEventListener("click", () => editalPanelApi?.open());
 els.agendaClose?.addEventListener("click", () => closeAgenda());
 els.agendaPrev?.addEventListener("click", async () => {
   agendaAnchor = shiftAnchor(agendaView, agendaAnchor, -1);
@@ -7845,6 +7882,61 @@ window.addEventListener("online", () => {
   refreshOAuthButtons({ force: true });
   if (currentUser) scheduleSync();
 });
+
+async function fillTopicSelect(select, selected) {
+  if (!select) return;
+  const topics = await getAllStudyTopics();
+  const options = [`<option value="">${t("edital.noTopic")}</option>`].concat(
+    topics.map((topic) => `<option value="${topic.id}">${escapeHtml(topic.title)}</option>`)
+  );
+  select.innerHTML = options.join("");
+  select.value = selected && topics.some((topic) => topic.id === selected) ? selected : "";
+}
+
+const editalPanelApi = createEditalPanel({
+  getSessions: () => sessionsCache,
+  getNotes: () => notesCache,
+  getDocuments: () => documentsCache,
+  getTimers: () => timersCache,
+  formatWhen: (iso) => formatIdleWhen(iso),
+  scheduleSync,
+  prompt: async (title) => {
+    const value = await uiPrompt({ title, message: title, defaultValue: "" });
+    return value == null ? "" : String(value).trim();
+  },
+  confirm: async (message) => uiConfirm({ title: t("common.delete"), message }),
+  beforeOpen: async () => {
+    closeAgenda();
+    closeSubjectsRail();
+    if (!els.notesPanel.hidden) await closeNotes();
+    await refreshCaches();
+  },
+  afterOpen: () => {
+    els.editalOpen?.setAttribute("aria-expanded", "true");
+    syncChromeNav("edital");
+  },
+  afterClose: () => {
+    els.editalOpen?.setAttribute("aria-expanded", "false");
+    syncChromeNav(getActivePrimaryView());
+  },
+  studyTopic: async (topicId) => {
+    saveActiveTopicId(topicId);
+    const topics = await getAllStudyTopics();
+    const topic = topics.find((row) => row.id === topicId);
+    const subject = topic
+      ? topics.find((row) => row.id === topic.parentId) || topic
+      : null;
+    const timer = liveTimers().find(
+      (row) =>
+        normalizeTimerNameKey(row.name || row.subject) ===
+        normalizeTimerNameKey(subject?.title || "")
+    );
+    if (timer) await selectIdleSubject(timer.id);
+    syncChromeNav("foco");
+    renderFocoIdle();
+  },
+});
+void editalPanelApi.refresh();
 
 // Expose a tiny test hook for unit-style checks in Playwright.
 window.__pomodoroTest = {
