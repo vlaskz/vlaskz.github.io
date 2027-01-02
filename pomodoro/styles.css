@@ -14,7 +14,8 @@
   --glass-bg-solid: #e6e9ef;
   --glass-blur: 0px;
   --glass-border: color-mix(in srgb, #5a6478 22%, transparent);
-  --glass-highlight: #ffffff;
+  /* Never pure white — a 1px inset highlight at #fff reads as a corner triangle on Soft UI radii */
+  --glass-highlight: color-mix(in srgb, #ffffff 32%, transparent);
 
   /* Typography — WCAG AA on Soft UI base */
   --text: #2a3140;
@@ -52,10 +53,21 @@
   --radius-pill: 999px;
   --radius: var(--radius-md);
 
-  --shadow-soft: 12px 12px 24px #b8c0d0, -10px -10px 22px #ffffff;
+  /*
+   * Soft UI shadows — NO bright negative-offset light outset.
+   * A light top-left box-shadow clipped by any ancestor overflow paints a white
+   * square corner (“triangle”) outside the border-radius. Raised surfaces use a
+   * dark ambient shadow + a hairline inset highlight instead.
+   */
+  --neu-dark: color-mix(in srgb, #8b95a8 52%, var(--bg));
+  --neu-light: color-mix(in srgb, #ffffff 28%, var(--bg));
+  --neu-highlight: color-mix(in srgb, #ffffff 18%, transparent);
+  /* Raised Soft UI = dark ambient only (no light outset / no bright corner fleck) */
+  --shadow-soft: 8px 10px 20px var(--neu-dark);
   --shadow-glow: none;
-  --neu-outset: 9px 9px 18px #b8c0d0, -9px -9px 18px #ffffff;
-  --neu-inset: inset 6px 6px 14px #b8c0d0, inset -6px -6px 14px #ffffff;
+  --neu-outset: 7px 9px 18px var(--neu-dark);
+  --neu-inset: inset 4px 4px 10px var(--neu-dark), inset -3px -3px 8px var(--neu-light);
+  --neu-shadow-pad: 12px;
 
   --overlay: rgba(42, 49, 64, 0.35);
   --border: color-mix(in srgb, #5a6478 18%, transparent);
@@ -105,9 +117,13 @@
   --ring-track: rgba(255, 255, 255, 0.1);
   --ring-progress: var(--accent);
 
-  --shadow-soft: 10px 10px 22px #1a1d24, -8px -8px 18px #3a404e;
-  --neu-outset: 8px 8px 16px #1a1d24, -8px -8px 16px #3a404e;
-  --neu-inset: inset 5px 5px 12px #1a1d24, inset -5px -5px 12px #3a404e;
+  --neu-dark: color-mix(in srgb, #12141a 72%, var(--bg));
+  --neu-light: color-mix(in srgb, #3d4452 38%, var(--bg));
+  --neu-highlight: color-mix(in srgb, #ffffff 8%, transparent);
+  --shadow-soft: 7px 9px 18px var(--neu-dark);
+  --neu-outset: 6px 8px 16px var(--neu-dark);
+  --neu-inset: inset 4px 4px 9px var(--neu-dark), inset -3px -3px 7px var(--neu-light);
+  --neu-shadow-pad: 12px;
   --overlay: rgba(8, 10, 16, 0.55);
   --border: color-mix(in srgb, #ffffff 10%, transparent);
 }
@@ -3805,19 +3821,48 @@ input[type="range"] {
 /* —— Soft UI study stage + fit viewport (v12) —— */
 .neu-surface,
 .neu-card {
+  position: relative;
   background: var(--bg);
   border-radius: var(--radius-lg);
   box-shadow: var(--neu-outset);
   border: 0;
+  /* Never clip own outset shadows — overflow:hidden + light shadow = white corner triangle */
   overflow: visible;
+  background-clip: padding-box;
   isolation: isolate;
 }
 
+/* Kill legacy glass hairlines that still flash #fff at Soft UI corners */
+.neu-surface:not(.neu-inset-panel),
+.neu-card,
+.subjects-rail.neu-surface,
+.stage-running.neu-card {
+  box-shadow: var(--neu-outset) !important;
+}
+
+.neu-surface::before,
+.neu-card::before,
+.neu-inset-panel::before,
+.btn::before,
+.icon-btn::before,
+.subject-chip::before,
+.topbar::before {
+  content: none;
+}
+
+.neu-surface::after,
+.neu-card::after,
+.neu-inset-panel::after {
+  content: none;
+}
+
 .neu-inset-panel {
+  position: relative;
   background: var(--bg);
   border-radius: var(--radius-md);
   box-shadow: var(--neu-inset);
   padding: var(--space-3) var(--space-4);
+  overflow: visible;
 }
 
 .neu-input,
@@ -3877,7 +3922,9 @@ body:has(#app-shell:not([hidden])) {
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
-  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  /* Outer shell: light pad only — Soft UI gutters live on .app-layout / .study-stage */
+  padding: var(--space-2);
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
 }
 
 @media (max-width: 900px) {
@@ -3889,6 +3936,9 @@ body:has(#app-shell:not([hidden])) {
 .app-layout {
   min-height: 0;
   overflow: hidden;
+  /* Gutter ≥ shadow extent so Soft UI light outset is never squared into a white triangle */
+  padding: var(--neu-shadow-pad);
+  gap: var(--space-4);
 }
 
 .app-layout .main.study-stage {
@@ -3897,6 +3947,10 @@ body:has(#app-shell:not([hidden])) {
   min-height: 0;
   height: 100%;
   max-height: 100%;
+  /* Gutter so child Soft UI shadows are not squared off by overflow clip */
+  padding: var(--neu-shadow-pad);
+  margin-top: calc(-1 * var(--neu-shadow-pad));
+  margin-bottom: calc(-1 * var(--neu-shadow-pad));
   overflow: hidden;
   justify-content: flex-start;
   gap: var(--space-3);
@@ -3913,7 +3967,8 @@ body:has(#app-shell:not([hidden])) {
   gap: var(--space-3);
   min-height: 0;
   flex: 1 1 auto;
-  overflow: auto;
+  /* Visible: clipping Soft UI outset shadows here creates the white corner triangle */
+  overflow: visible;
   position: relative;
   z-index: 1;
 }
@@ -3928,8 +3983,10 @@ body:has(#app-shell:not([hidden])) {
 
 .stage-idle {
   justify-content: flex-start;
-  overflow: hidden;
-  gap: var(--space-2);
+  overflow: visible;
+  gap: var(--space-3);
+  /* Keep card shadows inside study-stage gutter */
+  padding: 1px;
 }
 
 .stage-idle .stage-next {
@@ -3964,7 +4021,7 @@ body:has(#app-shell:not([hidden])) {
 @media (max-width: 900px) {
   .stage-idle {
     gap: var(--space-2);
-    overflow: hidden;
+    overflow: visible;
   }
   .stage-idle .stage-card {
     padding: var(--space-2) var(--space-3);
@@ -4335,7 +4392,7 @@ body:has(#app-shell:not([hidden])) {
   gap: var(--space-3);
   padding: var(--space-4);
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .rail-head {
@@ -4356,7 +4413,9 @@ body:has(#app-shell:not([hidden])) {
   gap: var(--space-2);
   min-height: 0;
   flex: 1;
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-md);
 }
 
 .subject-chip {
@@ -4856,7 +4915,8 @@ select.neu-select::-ms-expand,
   min-height: 0;
   flex: 1 1 auto;
   padding: var(--space-4);
-  overflow: hidden;
+  /* Shell keeps overflow visible so Soft UI outset follows the radius */
+  overflow: visible;
   box-shadow: var(--neu-outset);
 }
 
@@ -4869,6 +4929,29 @@ select.neu-select::-ms-expand,
   padding: var(--space-3);
   overflow: hidden;
   gap: var(--space-2);
+}
+
+.stage-running > .stage-run-links-pinned,
+.stage-running > .stage-links {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.15rem 0.1rem 0.35rem;
+  margin: 0;
+  border-top: 0;
+  background: transparent;
+  scrollbar-width: thin;
+}
+
+.stage-running > .stage-run-links-pinned a,
+.stage-running > .stage-links a {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .stage-note-scroll {
@@ -4901,7 +4984,6 @@ select.neu-select::-ms-expand,
   z-index: 2;
 }
 
-.stage-running .stage-links,
 .stage-idle .stage-links {
   flex: 0 0 auto;
   margin-top: 0.15rem;
@@ -4910,6 +4992,10 @@ select.neu-select::-ms-expand,
   position: relative;
   z-index: 3;
   background: var(--bg);
+}
+
+.stage-running > .stage-run-links-pinned:empty {
+  display: none;
 }
 
 .stage-note-body :is(h1, h2, h3),
@@ -4943,15 +5029,15 @@ select.neu-select::-ms-expand,
 }
 
 .stage-idle {
-  overflow: hidden;
-  gap: var(--space-2);
+  overflow: visible;
+  gap: var(--space-3);
   justify-content: space-between;
 }
 
 .stage-idle .stage-next {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
   gap: var(--space-2);
 }
 
@@ -5032,37 +5118,55 @@ select.neu-select::-ms-expand,
   .stage-running {
     padding: var(--space-3);
     gap: var(--space-2);
+    justify-content: flex-start;
+    overflow: visible;
   }
   .stage-running .stage-run-hero {
     gap: 0.15rem;
-  }
-  .stage-running {
-    justify-content: flex-start;
+    flex: 0 0 auto;
   }
   .stage-running .stage-note {
     flex: 1 1 0;
-    min-height: 11rem;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
   }
   .stage-running .stage-note-scroll {
-    min-height: 7rem;
+    flex: 1 1 auto;
+    min-height: 3.5rem;
+    max-height: min(26vh, 8.5rem);
+    overflow: hidden;
   }
   .stage-running .stage-note-body {
     display: block !important;
     min-height: 0;
+    max-height: 100%;
     overflow: auto;
   }
-  .stage-running .stage-links {
-    display: flex;
-    flex-wrap: wrap;
+  .stage-running > .stage-run-links-pinned,
+  .stage-running > .stage-links {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-wrap: nowrap !important;
     gap: 0.35rem;
-    margin-top: 0.15rem;
+    margin-top: 0;
+    /* Always pinned under the note region — never inside note scroll */
+    position: relative;
+    z-index: 4;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
   }
-  .stage-running .stage-links a {
+  .stage-running > .stage-run-links-pinned a,
+  .stage-running > .stage-links a {
     min-height: 2.15rem;
     padding: 0.25rem 0.65rem;
     font-size: 0.78rem;
+    flex: 0 0 auto;
+    white-space: nowrap;
   }
   .stage-run-footer {
+    flex: 0 0 auto;
     gap: 0.4rem;
     margin-top: 0;
     padding-bottom: 0;
@@ -5089,8 +5193,21 @@ select.neu-select::-ms-expand,
 }
 
 .subjects-rail.neu-surface {
-  overflow: hidden;
+  /* Shadow lives on this node — do not clip it (prevents white corner triangle) */
+  overflow: visible;
   box-shadow: var(--neu-outset);
+}
+
+.subjects-rail {
+  /* Clip content via inner list, not the Soft UI shell */
+  padding: var(--space-4);
+}
+
+.subjects-rail > .rail-head,
+.subjects-rail > .neu-input,
+.subjects-rail > #subjects-filter,
+.subjects-rail > .pager {
+  flex-shrink: 0;
 }
 
 .subject-row.is-active .subject-chip {
@@ -5280,6 +5397,47 @@ select.neu-select::-ms-expand,
   padding: 0.2rem;
 }
 
-.stage-card.neu-card {
-  overflow: visible;
+.stage-card.neu-card,
+.stage-running.neu-card,
+.subjects-rail.neu-surface,
+.topbar,
+.schedule-card.neu-surface,
+.modal-card,
+.auth-sheet,
+.btn,
+.icon-btn,
+.subject-chip,
+.subject-row .subject-chip,
+.tabbar-btn,
+.nav-seg,
+.stage-links a {
+  overflow: visible !important;
+}
+
+/* Soft UI corner audit helpers — any raised Soft UI shell must not clip its own shadow */
+.neu-outset-safe {
+  overflow: visible !important;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--neu-outset);
+}
+
+.neu-surface::before,
+.neu-card::before,
+.neu-inset-panel::before,
+.btn::before,
+.icon-btn::before,
+.subject-chip::before,
+.topbar::before,
+.modal-card::before,
+.auth-sheet::before {
+  border-radius: inherit;
+}
+
+/* Inset Soft UI panels may clip content but must keep matching radius on every layer */
+.neu-inset-panel {
+  border-radius: var(--radius-md);
+}
+
+.neu-inset-panel > * {
+  /* content scrolls inside; shell radius stays intact */
 }
