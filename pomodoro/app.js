@@ -714,7 +714,7 @@ function renderNoteMarkdown(source, { limit } = {}) {
   return renderMarkdownWithWiki(text, {
     notes: notesCache,
     documents: documentsCache,
-    latex: Boolean(settings.latex) && Boolean(katexInstance),
+    latex: Boolean(settings.latex),
     katex: katexInstance,
   });
 }

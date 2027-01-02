@@ -70,8 +70,10 @@ function formatInline(text) {
  * @param {{ latex?: boolean, katex?: any }} [options]
  */
 export function renderMarkdown(source, options = {}) {
-  const latex = Boolean(options.latex) && Boolean(options.katex);
-  const extracted = latex ? extractMathSegments(source) : { text: String(source || ""), math: [] };
+  // Extract math whenever LaTeX mode is on, even before KaTeX finishes loading,
+  // so `$E=mc^2$` never stays as raw dollars in the reading UI.
+  const wantLatex = Boolean(options.latex);
+  const extracted = wantLatex ? extractMathSegments(source) : { text: String(source || ""), math: [] };
   const lines = extracted.text.replace(/\r\n?/g, "\n").split("\n");
   const html = [];
   let i = 0;
@@ -159,7 +161,7 @@ export function renderMarkdown(source, options = {}) {
   let out = html.join("\n");
 
   for (const item of extracted.math) {
-    const rendered = renderTex(item.tex, options.katex, item.display);
+    const rendered = options.katex ? renderTex(item.tex, options.katex, item.display) : null;
     const fallback = item.display
       ? `<pre class="latex-fallback">${escapeHtml(item.tex)}</pre>`
       : `<code class="latex-fallback">${escapeHtml(item.tex)}</code>`;

@@ -35,18 +35,51 @@ function escapeAttr(value) {
     .replace(/>/g, "&gt;");
 }
 
-function mathMarkdownToHtml(md) {
-  let out = String(md || "");
-  out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
-    return `<div data-math-block="" data-tex="${escapeAttr(tex.trim())}"></div>`;
-  });
-  out = out.replace(/(^|[^$])\$([^\n$]+?)\$(?!\$)/g, (_, pre, tex) => {
-    return `${pre}<span data-math-inline="" data-tex="${escapeAttr(tex.trim())}"></span>`;
-  });
-  return out;
+/**
+ * Convert markdown → HTML while preserving $...$ / $$...$$ as TipTap math nodes.
+ * Important: placeholders stay inside the markdown stream so marked wraps them in
+ * the same <p> as surrounding text. Splitting fragments out orphaned inline math
+ * and TipTap dropped `$E=mc^2$` (issue #56).
+ * @param {string} md
+ * @param {{ enabled?: boolean, parseMarkdown?: (s: string) => string }} [opts]
+ */
+export function mathMarkdownToHtml(md, opts = {}) {
+  const source = String(md || "");
+  const enabled = opts.enabled != null ? Boolean(opts.enabled) : mathEnabled;
+  const parseMd =
+    opts.parseMarkdown ||
+    ((text) => {
+      if (!markedParse) return sanitizeEditorHtml(renderMarkdown(text));
+      try {
+        return sanitizeEditorHtml(String(markedParse(text) || ""));
+      } catch {
+        return sanitizeEditorHtml(renderMarkdown(text));
+      }
+    });
+
+  if (!enabled) return parseMd(source);
+
+  const tokens = [];
+  const stash = (tex, display) => {
+    const id = `MATHTOKEN${tokens.length}X`;
+    tokens.push({ id, tex: String(tex || "").trim(), display: Boolean(display) });
+    return id;
+  };
+
+  let text = source.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => stash(tex, true));
+  text = text.replace(/(^|[^\\$])\$([^\n$]+?)\$(?!\$)/g, (_, pre, tex) => `${pre}${stash(tex, false)}`);
+
+  let html = parseMd(text);
+  for (const token of tokens) {
+    const replacement = token.display
+      ? `<div data-math-block="" data-tex="${escapeAttr(token.tex)}"></div>`
+      : `<span data-math-inline="" data-tex="${escapeAttr(token.tex)}"></span>`;
+    html = html.split(token.id).join(replacement);
+  }
+  return html;
 }
 
-function createMathExtensions(Node) {
+function createMathExtensions(Node, nodeInputRule) {
   const makeView = (displayMode) => {
     return ({ node, getPos, editor: ed }) => {
       const dom = document.createElement(displayMode ? "div" : "span");
@@ -117,6 +150,17 @@ function createMathExtensions(Node) {
     addNodeView() {
       return makeView(false);
     },
+    addInputRules() {
+      if (!nodeInputRule) return [];
+      // Convert `$E=mc^2$` to a math node as soon as the closing $ is typed.
+      return [
+        nodeInputRule({
+          find: /\$([^\n$]+)\$$/,
+          type: this.type,
+          getAttributes: (match) => ({ tex: String(match[1] || "").trim() }),
+        }),
+      ];
+    },
   });
 
   const MathBlock = Node.create({
@@ -135,6 +179,16 @@ function createMathExtensions(Node) {
     },
     addNodeView() {
       return makeView(true);
+    },
+    addInputRules() {
+      if (!nodeInputRule) return [];
+      return [
+        nodeInputRule({
+          find: /\$\$([\s\S]+?)\$\$$/,
+          type: this.type,
+          getAttributes: (match) => ({ tex: String(match[1] || "").trim() }),
+        }),
+      ];
     },
   });
 
@@ -208,6 +262,7 @@ async function loadDeps() {
         Extension: core.Extension,
         Node: core.Node,
         Plugin: core.Plugin || null,
+        nodeInputRule: core.nodeInputRule || null,
       };
     }
   );
@@ -240,42 +295,7 @@ function sanitizeEditorHtml(html) {
 }
 
 function markdownToHtml(md) {
-  const source = String(md || "");
-  if (!mathEnabled) {
-    if (!markedParse) return sanitizeEditorHtml(renderMarkdown(source));
-    try {
-      return sanitizeEditorHtml(String(markedParse(source) || ""));
-    } catch {
-      return sanitizeEditorHtml(renderMarkdown(source));
-    }
-  }
-  // Split math out first so marked does not mangle $...$ / $$...$$.
-  const parts = [];
-  let cursor = 0;
-  const re = /\$\$([\s\S]+?)\$\$|(^|[^$])\$([^\n$]+?)\$(?!\$)/g;
-  let match;
-  while ((match = re.exec(source))) {
-    const prefix = match[2] || "";
-    const before = source.slice(cursor, match.index) + prefix;
-    if (before) parts.push({ type: "md", text: before });
-    if (match[1] != null) parts.push({ type: "block", tex: match[1].trim() });
-    else parts.push({ type: "inline", tex: (match[3] || "").trim() });
-    cursor = match.index + match[0].length;
-  }
-  if (cursor < source.length) parts.push({ type: "md", text: source.slice(cursor) });
-  if (!parts.length) parts.push({ type: "md", text: source });
-  return parts
-    .map((part) => {
-      if (part.type === "block") return `<div data-math-block="" data-tex="${escapeAttr(part.tex)}"></div>`;
-      if (part.type === "inline") return `<span data-math-inline="" data-tex="${escapeAttr(part.tex)}"></span>`;
-      if (!markedParse) return sanitizeEditorHtml(renderMarkdown(part.text));
-      try {
-        return sanitizeEditorHtml(String(markedParse(part.text) || ""));
-      } catch {
-        return sanitizeEditorHtml(renderMarkdown(part.text));
-      }
-    })
-    .join("");
+  return mathMarkdownToHtml(md, { enabled: mathEnabled });
 }
 
 function moveBlock(direction) {
@@ -462,7 +482,7 @@ export async function mountNotesEditor(opts) {
     createBlockMoveExtension(deps.Extension),
   ];
   if (mathEnabled && deps.Node) {
-    extensions.push(...createMathExtensions(deps.Node));
+    extensions.push(...createMathExtensions(deps.Node, deps.nodeInputRule));
   }
 
   const initialHtml = markdownToHtml(opts.initialMarkdown || "");
@@ -480,7 +500,9 @@ export async function mountNotesEditor(opts) {
       },
       handlePaste(_view, event) {
         const text = event.clipboardData?.getData("text/plain") || "";
-        if (text && /(#|\*\*|`|^\s*[-*] |\[[ xX]\])/m.test(text) && !event.clipboardData?.getData("text/html")) {
+        const looksMarkdown = /(#|\*\*|`|^\s*[-*] |\[[ xX]\])/m.test(text);
+        const looksMath = mathEnabled && /\$\$[\s\S]+?\$\$|(^|[^\\$])\$[^\n$]+?\$(?!\$)/m.test(text);
+        if (text && (looksMarkdown || looksMath) && !event.clipboardData?.getData("text/html")) {
           event.preventDefault();
           const html = markdownToHtml(text);
           editor?.commands.insertContent(html);
