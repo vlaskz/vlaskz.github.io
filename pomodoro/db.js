@@ -1,12 +1,13 @@
 /** IndexedDB persistence for Pomodoro sessions, notes, timers, and documents (local-first). */
 
 const DB_NAME = "pomodoro-db";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const SESSIONS = "sessions";
 const NOTES = "notes";
 const TIMERS = "timers";
 const SCHEDULED = "scheduled";
 const DOCUMENTS = "documents";
+const NOTE_IMAGES = "noteImages";
 const STORAGE_SCHEDULED = "pomodoro.scheduled.v1";
 const STORAGE_DOCUMENTS = "pomodoro.documents.v1";
 const SCHEDULED_STATUSES = new Set(["planned", "active", "done", "skipped", "cancelled"]);
@@ -191,6 +192,10 @@ function openDb() {
         documents.createIndex("updatedAt", "updatedAt", { unique: false });
         documents.createIndex("timerId", "timerId", { unique: false });
         documents.createIndex("title", "title", { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(NOTE_IMAGES)) {
+        db.createObjectStore(NOTE_IMAGES, { keyPath: "id" });
       }
     };
     req.onsuccess = async () => {
@@ -1151,6 +1156,40 @@ export async function deleteDocument(id, { hard = false } = {}) {
 
 export async function replaceDocuments(records) {
   await writeDocumentRows(records || [], { replace: true });
+}
+
+/**
+ * Local (signed-out) note/document image blobs.
+ * @typedef {{ id: string, blob: Blob, mime: string, createdAt: string }} NoteImageRecord
+ */
+
+export async function putNoteImage(record) {
+  const db = await openDb();
+  if (!db.objectStoreNames.contains(NOTE_IMAGES)) {
+    throw new Error("noteImages store missing");
+  }
+  const tx = db.transaction(NOTE_IMAGES, "readwrite");
+  tx.objectStore(NOTE_IMAGES).put(record);
+  await txDone(tx);
+}
+
+export async function getNoteImage(id) {
+  const db = await openDb();
+  if (!db.objectStoreNames.contains(NOTE_IMAGES)) return null;
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(NOTE_IMAGES, "readonly");
+    const req = tx.objectStore(NOTE_IMAGES).get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error || new Error("Falha ao ler imagem local."));
+  });
+}
+
+export async function deleteNoteImage(id) {
+  const db = await openDb();
+  if (!db.objectStoreNames.contains(NOTE_IMAGES)) return;
+  const tx = db.transaction(NOTE_IMAGES, "readwrite");
+  tx.objectStore(NOTE_IMAGES).delete(id);
+  await txDone(tx);
 }
 
 export async function clearDocuments({ hard = false } = {}) {
