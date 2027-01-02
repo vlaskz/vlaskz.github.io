@@ -1,8 +1,8 @@
 {
   "name": "Pomodoro",
   "short_name": "Pomodoro",
-  "description": "Timer Pomodoro com foco, pausas e estatísticas diárias.",
-  "start_url": "./",
+  "description": "Timer Pomodoro com foco, histórico, notas e sincronização.",
+  "start_url": "./#app",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",

@@ -3,9 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Timer Pomodoro — foque, descanse e acompanhe suas sessões." />
+  <meta name="description" content="Pomodoro — foque com ciclos clássicos, histórico, notas e sincronização entre aparelhos. Funciona offline e pode ser instalado." />
   <meta name="theme-color" content="#1a1f24" />
-  <title>Pomodoro — 25:00</title>
+  <meta property="og:title" content="Pomodoro — Foque com calma" />
+  <meta property="og:description" content="Timer Pomodoro com histórico, notas e sync. Offline e instalável." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://vlaskz.github.io/pomodoro/" />
+  <meta property="og:image" content="https://vlaskz.github.io/pomodoro/icons/icon-512.png" />
+  <meta name="twitter:card" content="summary" />
+  <title>Pomodoro — Foque com calma</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -15,20 +21,107 @@
 <body>
   <a class="skip-link" href="#main">Ir para o conteúdo</a>
 
-  <div class="app">
-    <header class="topbar">
+  <div id="landing" class="landing" hidden>
+    <header class="landing-top">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <strong>Pomodoro</strong>
+      </div>
+      <button type="button" class="btn btn-secondary btn-compact" id="landing-login">Entrar</button>
+    </header>
+
+    <section class="landing-hero">
+      <div class="landing-copy">
+        <p class="landing-eyebrow">Foque. Pause. Repita.</p>
+        <h1>Um Pomodoro limpo para o seu ritmo</h1>
+        <p class="landing-lead">Ciclos clássicos, histórico local, notas ricas e sincronização quando você quiser. Funciona offline e pode ser instalado como app.</p>
+        <div class="landing-cta">
+          <button type="button" class="btn btn-primary" id="landing-start">Começar agora</button>
+          <button type="button" class="btn btn-secondary" id="landing-enter">Entrar</button>
+        </div>
+      </div>
+      <div class="landing-visual" aria-hidden="true">
+        <div class="landing-mock">
+          <div class="landing-mock-top">
+            <span class="brand-mark"></span>
+            <strong>Pomodoro</strong>
+          </div>
+          <p class="landing-mock-phase">FOCO</p>
+          <div class="landing-mock-ring">
+            <span>25:00</span>
+          </div>
+          <div class="landing-mock-actions">
+            <span>Reiniciar</span>
+            <span class="is-primary">Iniciar</span>
+            <span>Pular</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-benefits" aria-label="Benefícios">
+      <article><h2>Foco</h2><p>Ciclos 25/5/15 com atalhos e anel de progresso.</p></article>
+      <article><h2>Histórico</h2><p>Sessões salvas no aparelho, com exportação JSON/CSV.</p></article>
+      <article><h2>Notas</h2><p>Escreva ideias durante o foco e vincule às sessões.</p></article>
+      <article><h2>Sync</h2><p>Com conta, sincronize entre aparelhos via Supabase.</p></article>
+      <article><h2>Offline</h2><p>Use sem internet; a PWA continua disponível.</p></article>
+      <article><h2>Instalável</h2><p>Adicione à tela inicial e abra como aplicativo.</p></article>
+    </section>
+
+    <footer class="landing-footer">
+      <p>Feito para uso pessoal · dados sob o seu controle</p>
+      <button type="button" class="text-btn" id="landing-privacy">Privacidade</button>
+    </footer>
+  </div>
+
+  <div class="app" id="app-shell" hidden>
+    <div class="atmosphere" id="atmosphere" aria-hidden="true">
+      <div class="atmosphere-blob atmosphere-blob-a"></div>
+      <div class="atmosphere-blob atmosphere-blob-b"></div>
+      <div class="atmosphere-blob atmosphere-blob-c"></div>
+    </div>
+
+    <header class="topbar" id="topbar">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true"></span>
         <h1>Pomodoro</h1>
       </div>
       <div class="top-actions">
-        <button type="button" class="icon-btn" id="account-open" aria-label="Abrir conta" aria-controls="account-panel" aria-expanded="false" title="Conta">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="8" r="3.5" />
-            <path d="M5 19c1.8-3.2 4.2-4.8 7-4.8s5.2 1.6 7 4.8" />
-          </svg>
-        </button>
-        <button type="button" class="icon-btn" id="notes-open" aria-label="Abrir notas" aria-controls="notes-panel" aria-expanded="false" title="Notas">
+        <div class="account-slot">
+          <button type="button" class="icon-btn" id="account-open" aria-label="Entrar" aria-haspopup="dialog" aria-controls="auth-modal" aria-expanded="false" title="Entrar">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 19c1.8-3.2 4.2-4.8 7-4.8s5.2 1.6 7 4.8" />
+            </svg>
+          </button>
+          <button type="button" class="account-chip" id="account-menu-btn" hidden aria-label="Menu da conta" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">
+            <span class="account-chip-avatar" id="account-chip-avatar" aria-hidden="true">?</span>
+            <img class="account-chip-img" id="account-chip-img" alt="" width="28" height="28" hidden />
+            <span class="account-chip-meta">
+              <span class="account-chip-name" id="account-chip-name">Conta</span>
+              <span class="account-chip-sync" id="account-chip-sync">offline</span>
+            </span>
+          </button>
+          <div class="account-menu" id="account-menu" role="menu" hidden>
+            <div class="account-menu-header">
+              <div class="account-menu-avatar-wrap">
+                <span class="account-chip-avatar" id="account-menu-initials" aria-hidden="true">?</span>
+                <img class="account-chip-img" id="account-menu-img" alt="" width="40" height="40" hidden />
+              </div>
+              <div>
+                <strong id="account-menu-name">Usuário</strong>
+                <p id="account-menu-email" class="account-email"></p>
+              </div>
+            </div>
+            <p class="account-menu-sync" id="account-menu-sync" role="status">Offline</p>
+            <button type="button" class="account-menu-item" id="btn-sync-now" role="menuitem">Sincronizar agora</button>
+            <button type="button" class="account-menu-item" id="btn-upload-local" role="menuitem">Enviar histórico local</button>
+            <button type="button" class="account-menu-item" id="btn-open-landing" role="menuitem">Ver página inicial</button>
+            <button type="button" class="account-menu-item" id="btn-open-privacy" role="menuitem">Privacidade</button>
+            <button type="button" class="account-menu-item danger" id="btn-sign-out" role="menuitem">Sair</button>
+          </div>
+        </div>
+        <button type="button" class="icon-btn" id="notes-open" aria-label="Mostrar ou ocultar notas" aria-controls="notes-panel" aria-expanded="false" title="Notas (N)">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M5 4h11l3 3v13H5z" />
             <path d="M16 4v4h4M8 11h8M8 15h6" />
@@ -38,6 +131,12 @@
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v5l3 2" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="zen-toggle" aria-label="Modo zen" aria-pressed="false" title="Modo zen (Z)">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M4 12h4M16 12h4M12 4v4M12 16v4" />
           </svg>
         </button>
         <button type="button" class="icon-btn" id="theme-toggle" aria-label="Alternar tema claro" title="Alternar tema">
@@ -58,52 +157,137 @@
       </div>
     </header>
 
-    <main id="main" class="main">
-      <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
+    <div class="app-layout" id="app-layout">
+      <main id="main" class="main">
+        <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
 
-      <div class="task-field" id="task-field">
-        <label for="task-label">Tarefa (opcional)</label>
-        <input type="text" id="task-label" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar relatório" />
-      </div>
-
-      <div class="timer-wrap" role="timer" aria-atomic="true" aria-live="off">
-        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
-          <circle class="ring-track" cx="60" cy="60" r="54" />
-          <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
-        </svg>
-        <div class="timer-readout">
-          <span class="time" id="time-display">25:00</span>
-          <span class="sr-only" id="time-announce" aria-live="polite"></span>
+        <div class="task-field" id="task-field">
+          <label for="task-label">Tarefa (opcional)</label>
+          <input type="text" id="task-label" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar relatório" />
         </div>
-      </div>
 
-      <div class="controls" role="group" aria-label="Controles do timer">
-        <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)">Reiniciar</button>
-        <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)">Iniciar</button>
-        <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)">Pular</button>
-      </div>
-
-      <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
-      <p class="sync-status" id="sync-status" aria-live="polite"></p>
-
-      <section class="stats" aria-labelledby="stats-heading">
-        <h2 id="stats-heading">Hoje</h2>
-        <dl class="stats-grid">
-          <div>
-            <dt>Focos concluídos</dt>
-            <dd id="stat-sessions">0</dd>
+        <div class="timer-wrap" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Clique para iniciar ou pausar">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-track" cx="60" cy="60" r="54" />
+            <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
+          </svg>
+          <div class="timer-readout">
+            <span class="time" id="time-display">25:00</span>
+            <span class="sr-only" id="time-announce" aria-live="polite"></span>
           </div>
-          <div>
-            <dt>Minutos de foco</dt>
-            <dd id="stat-minutes">0</dd>
-          </div>
-        </dl>
-      </section>
+        </div>
 
-      <p class="shortcuts-hint">
-        Atalhos: <kbd>Espaço</kbd> iniciar/pausar · <kbd>R</kbd> reiniciar · <kbd>S</kbd> pular
-      </p>
-    </main>
+        <div class="controls" id="timer-controls" role="group" aria-label="Controles do timer">
+          <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)">Reiniciar</button>
+          <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)">Iniciar</button>
+          <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)">Pular</button>
+        </div>
+
+        <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
+        <p class="sync-status" id="sync-status" aria-live="polite"></p>
+
+        <section class="stats zen-hide" aria-labelledby="stats-heading">
+          <h2 id="stats-heading">Hoje</h2>
+          <dl class="stats-grid">
+            <div>
+              <dt>Focos concluídos</dt>
+              <dd id="stat-sessions">0</dd>
+            </div>
+            <div>
+              <dt>Minutos de foco</dt>
+              <dd id="stat-minutes">0</dd>
+            </div>
+          </dl>
+        </section>
+
+        <p class="shortcuts-hint zen-hide">
+          Atalhos: <kbd>Espaço</kbd> · <kbd>R</kbd> · <kbd>S</kbd> · <kbd>N</kbd> notas · <kbd>Z</kbd> zen
+        </p>
+        <p class="app-footer-links zen-hide">
+          <button type="button" class="text-btn" id="btn-home-link">Página inicial</button>
+          ·
+          <button type="button" class="text-btn" id="btn-privacy-link">Privacidade</button>
+        </p>
+      </main>
+
+      <aside class="notes-panel" id="notes-panel" role="complementary" aria-labelledby="notes-title" hidden>
+        <div class="settings-header">
+          <h2 id="notes-title">Notas</h2>
+          <button type="button" class="icon-btn" id="notes-close" aria-label="Ocultar notas">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+
+        <div class="notes-toolbar">
+          <input type="search" id="notes-search" placeholder="Buscar notas…" aria-label="Buscar notas" />
+          <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
+        </div>
+
+        <form id="note-editor" class="note-editor" hidden>
+          <label>Título<input type="text" id="note-title" maxlength="160" required /></label>
+
+          <div class="editor-chrome">
+            <div class="editor-toolbar" id="note-toolbar" role="toolbar" aria-label="Formatação">
+              <button type="button" data-command="heading1" title="Título">H1</button>
+              <button type="button" data-command="heading2" title="Subtítulo">H2</button>
+              <button type="button" data-command="bold" title="Negrito (Ctrl+B)"><strong>B</strong></button>
+              <button type="button" data-command="italic" title="Itálico (Ctrl+I)"><em>I</em></button>
+              <button type="button" data-command="strike" title="Riscado"><s>S</s></button>
+              <button type="button" data-command="code" title="Código inline"><code>&lt;/&gt;</code></button>
+              <button type="button" data-command="bulletList" title="Lista">• Lista</button>
+              <button type="button" data-command="orderedList" title="Lista numerada">1. Lista</button>
+              <button type="button" data-command="taskList" title="Checklist">☑</button>
+              <button type="button" data-command="blockquote" title="Citação">“”</button>
+              <button type="button" data-command="codeBlock" title="Bloco de código">{ }</button>
+              <button type="button" data-command="link" title="Link">Link</button>
+              <button type="button" data-command="moveUp" title="Mover bloco para cima (Alt+↑)">↑</button>
+              <button type="button" data-command="moveDown" title="Mover bloco para baixo (Alt+↓)">↓</button>
+              <button type="button" id="note-raw-toggle" aria-pressed="false" title="Alternar Markdown">Markdown</button>
+            </div>
+            <div class="editor-surface" id="note-editor-surface">
+              <div id="note-editor-mount"></div>
+              <textarea id="note-raw-markdown" class="note-raw-markdown" rows="10" hidden aria-label="Markdown bruto"></textarea>
+            </div>
+            <p class="history-hint">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
+          </div>
+
+          <label>Vincular à sessão
+            <select id="note-session">
+              <option value="">Nenhuma</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="note-pinned" />Fixar no topo</label>
+
+          <fieldset class="note-links-fieldset">
+            <legend>Links explícitos</legend>
+            <div id="note-links-list"></div>
+            <div class="note-link-add">
+              <input type="text" id="note-link-title" placeholder="Título" maxlength="120" />
+              <input type="url" id="note-link-url" placeholder="https://…" />
+              <button type="button" class="btn btn-secondary btn-compact" id="note-link-add">Adicionar</button>
+            </div>
+            <p class="import-error" id="note-link-error" role="alert" hidden></p>
+          </fieldset>
+
+          <div class="import-actions">
+            <button type="submit" class="btn btn-primary">Salvar nota</button>
+            <button type="button" class="btn btn-secondary" id="note-cancel">Cancelar</button>
+            <button type="button" class="btn btn-danger" id="note-delete" hidden>Excluir</button>
+          </div>
+        </form>
+
+        <div id="notes-list" class="notes-list" aria-live="polite"></div>
+      </aside>
+    </div>
+
+    <button type="button" class="zen-exit" id="zen-exit" hidden>Sair do zen <kbd>Esc</kbd></button>
+    <div class="alarm-banner" id="alarm-banner" hidden role="alertdialog" aria-labelledby="alarm-title">
+      <div>
+        <strong id="alarm-title">Fase concluída</strong>
+        <p id="alarm-copy">Toque para silenciar o alerta.</p>
+      </div>
+      <button type="button" class="btn btn-primary" id="alarm-stop">Parar alarme</button>
+    </div>
   </div>
 
   <div class="overlay" id="panel-overlay" hidden></div>
@@ -126,108 +310,152 @@
       <fieldset>
         <legend>Comportamento</legend>
         <label class="check"><input type="checkbox" id="setting-autostart" name="autoStart" />Iniciar automaticamente a próxima fase</label>
-        <label class="check"><input type="checkbox" id="setting-sound" name="sound" />Som ao terminar a fase</label>
-        <label class="check"><input type="checkbox" id="setting-notify" name="notifications" />Notificações do navegador</label>
+        <label class="check"><input type="checkbox" id="setting-animations" name="animations" />Animações e atmosfera calma</label>
+        <label class="check"><input type="checkbox" id="setting-zen-fullscreen" name="zenFullscreen" />Tela cheia ao entrar no modo zen</label>
+        <label class="check"><input type="checkbox" id="setting-notify" name="notifications" />Notificações do navegador (aba oculta)</label>
+      </fieldset>
+      <fieldset>
+        <legend>Alertas ao terminar a fase</legend>
+        <label class="check"><input type="checkbox" id="setting-sound" name="sound" />Som ao terminar</label>
+        <label>Volume
+          <input type="range" id="setting-volume" name="soundVolume" min="0" max="100" step="1" />
+        </label>
+        <label>Som do fim do foco
+          <span class="setting-inline">
+            <select id="setting-focus-sound" name="focusSound"></select>
+            <button type="button" class="btn btn-secondary btn-compact" id="preview-focus-sound">Ouvir</button>
+          </span>
+        </label>
+        <label>Som do fim da pausa
+          <span class="setting-inline">
+            <select id="setting-break-sound" name="breakSound"></select>
+            <button type="button" class="btn btn-secondary btn-compact" id="preview-break-sound">Ouvir</button>
+          </span>
+        </label>
+        <label>Repetições do som
+          <input type="number" id="setting-sound-repeats" name="soundRepeats" min="1" max="20" step="1" />
+        </label>
+        <label class="check"><input type="checkbox" id="setting-loop-alarm" name="loopUntilAck" />Repetir até eu tocar em “Parar alarme”</label>
+        <label class="check"><input type="checkbox" id="setting-ambient" name="ambientTick" />Tique ambiente suave (opcional, desligado por padrão)</label>
+        <label class="check"><input type="checkbox" id="setting-vibrate" name="vibrateEnabled" />Vibração no celular</label>
+        <label>Padrão de vibração
+          <select id="setting-vibrate-pattern" name="vibratePattern"></select>
+        </label>
       </fieldset>
       <div class="settings-actions"><button type="submit" class="btn btn-primary">Salvar</button></div>
     </form>
   </aside>
 
-  <aside class="account-panel" id="account-panel" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
-    <div class="settings-header">
-      <h2 id="account-title">Conta</h2>
-      <button type="button" class="icon-btn" id="account-close" aria-label="Fechar conta">
+  <div class="auth-modal" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
+    <div class="auth-sheet" id="auth-sheet">
+      <button type="button" class="icon-btn auth-close" id="auth-close" aria-label="Fechar">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
-    </div>
 
-    <div id="account-signed-out">
-      <p class="modal-copy">Entre para sincronizar histórico, notas e configurações entre dispositivos. Sem login o app continua 100% local.</p>
-      <form id="magic-link-form" class="settings-form">
-        <label>
-          E-mail
-          <input type="email" id="magic-email" required autocomplete="email" placeholder="voce@exemplo.com" />
-        </label>
-        <div class="settings-actions">
-          <button type="submit" class="btn btn-primary">Enviar link mágico</button>
+      <div class="auth-brand">
+        <span class="brand-mark auth-logo" aria-hidden="true"></span>
+        <h2 id="auth-title">Bem-vindo ao Pomodoro</h2>
+        <p class="auth-lead" id="auth-lead">Entre para sincronizar sessões e notas entre dispositivos. Sem conta, tudo continua funcionando só neste aparelho.</p>
+      </div>
+
+      <div id="auth-main-view">
+        <div class="provider-stack" id="provider-stack">
+          <button type="button" class="provider-btn provider-google" id="oauth-google" data-provider="google">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.4c-.3 1.5-1.1 2.8-2.4 3.7v3h3.9c2.3-2.1 3.6-5.2 3.6-8.8z"/>
+              <path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1C3.4 21.3 7.4 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.4 14.4c-.2-.7-.4-1.4-.4-2.4s.1-1.7.4-2.4V6.5H1.4C.5 8.2 0 10 0 12s.5 3.8 1.4 5.5l4-3.1z"/>
+              <path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.7 1.4 6.5l4 3.1C6.3 6.8 8.9 4.8 12 4.8z"/>
+            </svg>
+            Continuar com Google
+          </button>
+          <button type="button" class="provider-btn provider-apple" id="oauth-apple" data-provider="apple">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
+              <path d="M16.4 1.4c0 1.1-.4 2.1-1.2 2.9-.9.9-2 1.4-3.1 1.3-.1-1.1.5-2.2 1.2-2.9.9-.9 2.2-1.4 3.1-1.3zM20.7 17.3c-.5 1.2-.8 1.7-1.5 2.8-.9 1.4-2.2 3.2-3.8 3.2-1.4 0-1.8-.9-3.7-.9s-2.4.9-3.8.9c-1.6 0-2.8-1.6-3.8-3-2.1-3.1-2.3-6.7-1-8.6 1-1.4 2.5-2.2 3.9-2.2 1.5 0 2.5 1 3.7 1 1.1 0 2-.9 3.8-.9 1.3 0 2.6.7 3.5 1.9-3.1 1.7-2.6 6.2.7 6.8z"/>
+            </svg>
+            Continuar com Apple
+          </button>
+          <button type="button" class="provider-btn provider-github" id="oauth-github" data-provider="github">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
+              <path d="M12 0C5.4 0 0 5.4 0 12c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2A11.4 11.4 0 0 1 12 5.8c1 0 2 .1 3 .4 2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 24 12c0-6.6-5.4-12-12-12z"/>
+            </svg>
+            Continuar com GitHub
+          </button>
         </div>
-      </form>
-      <p class="import-error" id="auth-error" role="alert" hidden></p>
-      <p class="history-hint" id="auth-success" hidden></p>
-      <div class="oauth-row" id="oauth-row">
-        <button type="button" class="btn btn-secondary" id="oauth-github" hidden disabled>Entrar com GitHub</button>
-        <button type="button" class="btn btn-secondary" id="oauth-google" hidden disabled>Entrar com Google</button>
-      </div>
-      <p class="history-hint">GitHub/Google ficam ocultos até os provedores serem habilitados no painel do Supabase.</p>
-    </div>
 
-    <div id="account-signed-in" hidden>
-      <div class="account-user">
-        <img id="account-avatar" class="account-avatar" alt="" width="48" height="48" hidden />
-        <div>
-          <strong id="account-name"></strong>
-          <p id="account-email" class="account-email"></p>
+        <div class="auth-divider" role="separator"><span>ou</span></div>
+
+        <div class="auth-tabs" role="tablist" aria-label="Modo de autenticação">
+          <button type="button" class="auth-tab is-active" id="auth-tab-signin" role="tab" aria-selected="true">Entrar</button>
+          <button type="button" class="auth-tab" id="auth-tab-signup" role="tab" aria-selected="false">Criar conta</button>
         </div>
+
+        <form id="auth-password-form" class="auth-form">
+          <label>
+            E-mail
+            <input type="email" id="auth-email" required autocomplete="email" placeholder="voce@empresa.com" />
+          </label>
+          <label>
+            Senha
+            <span class="password-field">
+              <input type="password" id="auth-password" required autocomplete="current-password" minlength="6" placeholder="••••••••" />
+              <button type="button" class="password-toggle" id="auth-password-toggle" aria-label="Mostrar senha">Mostrar</button>
+            </span>
+          </label>
+          <div class="auth-form-meta">
+            <button type="button" class="text-btn" id="auth-forgot">Esqueci minha senha</button>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Entrar</button>
+        </form>
+
+        <button type="button" class="text-btn auth-magic-link" id="auth-magic-toggle">Receber link mágico por e-mail</button>
+        <p class="auth-status" id="auth-status" role="status" aria-live="polite" hidden></p>
       </div>
-      <p class="history-hint" id="account-sync-meta"></p>
-      <div class="history-toolbar">
-        <button type="button" class="btn btn-secondary btn-compact" id="btn-sync-now">Sincronizar agora</button>
-        <button type="button" class="btn btn-secondary btn-compact" id="btn-upload-local">Enviar histórico local</button>
-        <button type="button" class="btn btn-danger btn-compact" id="btn-sign-out">Sair</button>
+
+      <div id="auth-magic-view" hidden>
+        <p class="auth-lead">Enviaremos um link seguro para o seu e-mail. Sem senha.</p>
+        <form id="auth-magic-form" class="auth-form">
+          <label>
+            E-mail
+            <input type="email" id="auth-magic-email" required autocomplete="email" placeholder="voce@empresa.com" />
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">Enviar link mágico</button>
+          <button type="button" class="text-btn" id="auth-magic-back">Voltar</button>
+        </form>
+        <p class="auth-status" id="auth-magic-status" role="status" aria-live="polite" hidden></p>
+      </div>
+
+      <div id="auth-forgot-view" hidden>
+        <p class="auth-lead">Informe seu e-mail e enviaremos um link para redefinir a senha.</p>
+        <form id="auth-forgot-form" class="auth-form">
+          <label>
+            E-mail
+            <input type="email" id="auth-forgot-email" required autocomplete="email" placeholder="voce@empresa.com" />
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">Enviar link de recuperação</button>
+          <button type="button" class="text-btn" id="auth-forgot-back">Voltar</button>
+        </form>
+        <p class="auth-status" id="auth-forgot-status" role="status" aria-live="polite" hidden></p>
+      </div>
+
+      <div id="auth-recovery-view" hidden>
+        <p class="auth-lead">Defina uma nova senha para a sua conta.</p>
+        <form id="auth-recovery-form" class="auth-form">
+          <label>
+            Nova senha
+            <span class="password-field">
+              <input type="password" id="auth-new-password" required minlength="6" autocomplete="new-password" placeholder="••••••••" />
+              <button type="button" class="password-toggle" id="auth-new-password-toggle" aria-label="Mostrar senha">Mostrar</button>
+            </span>
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">Salvar nova senha</button>
+        </form>
+        <p class="auth-status" id="auth-recovery-status" role="status" aria-live="polite" hidden></p>
       </div>
     </div>
-  </aside>
+  </div>
 
-  <aside class="notes-panel" id="notes-panel" role="dialog" aria-modal="true" aria-labelledby="notes-title" hidden>
-    <div class="settings-header">
-      <h2 id="notes-title">Notas</h2>
-      <button type="button" class="icon-btn" id="notes-close" aria-label="Fechar notas">
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
-      </button>
-    </div>
-
-    <div class="notes-toolbar">
-      <input type="search" id="notes-search" placeholder="Buscar notas…" aria-label="Buscar notas" />
-      <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
-    </div>
-
-    <form id="note-editor" class="note-editor" hidden>
-      <label>Título<input type="text" id="note-title" maxlength="160" required /></label>
-      <label>Corpo (Markdown)
-        <textarea id="note-body" rows="8" placeholder="Escreva em Markdown. URLs viram links automaticamente."></textarea>
-      </label>
-      <label>Vincular à sessão
-        <select id="note-session">
-          <option value="">Nenhuma</option>
-        </select>
-      </label>
-      <label class="check"><input type="checkbox" id="note-pinned" />Fixar no topo</label>
-
-      <fieldset class="note-links-fieldset">
-        <legend>Links explícitos</legend>
-        <div id="note-links-list"></div>
-        <div class="note-link-add">
-          <input type="text" id="note-link-title" placeholder="Título" maxlength="120" />
-          <input type="url" id="note-link-url" placeholder="https://…" />
-          <button type="button" class="btn btn-secondary btn-compact" id="note-link-add">Adicionar</button>
-        </div>
-        <p class="import-error" id="note-link-error" role="alert" hidden></p>
-      </fieldset>
-
-      <div class="note-preview" aria-live="polite">
-        <h3>Prévia</h3>
-        <div id="note-preview-body" class="markdown-body"></div>
-      </div>
-
-      <div class="import-actions">
-        <button type="submit" class="btn btn-primary">Salvar nota</button>
-        <button type="button" class="btn btn-secondary" id="note-cancel">Cancelar</button>
-        <button type="button" class="btn btn-danger" id="note-delete" hidden>Excluir</button>
-      </div>
-    </form>
-
-    <div id="notes-list" class="notes-list" aria-live="polite"></div>
-  </aside>
+  <div class="toast-host" id="toast-host" aria-live="polite" aria-relevant="additions"></div>
 
   <aside class="history-panel" id="history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title" hidden>
     <div class="settings-header">
@@ -275,6 +503,25 @@
           <button type="button" class="btn btn-secondary" id="import-merge">Mesclar (sem duplicar id)</button>
           <button type="button" class="btn btn-primary" id="import-replace">Substituir tudo</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="privacy-modal" role="dialog" aria-modal="true" aria-labelledby="privacy-title" hidden>
+    <div class="modal-card">
+      <div class="settings-header">
+        <h2 id="privacy-title">Privacidade</h2>
+        <button type="button" class="icon-btn" id="privacy-close" aria-label="Fechar privacidade">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <div class="privacy-copy">
+        <p><strong>No aparelho (sempre):</strong> timer, configurações, histórico de sessões e notas ficam no IndexedDB/localStorage deste navegador. Também usamos um cookie de primeira parte (<code>pomodoro_visited</code>) e um espelho em localStorage só para lembrar se você já visitou e pular a página inicial.</p>
+        <p><strong>Com conta (opcional):</strong> ao entrar, sessões, notas e configurações podem sincronizar com o projeto Supabase do dono do site. Cada usuário só vê os próprios dados (RLS). Provedores de login (Google/Apple/GitHub/e-mail) processam autenticação conforme as políticas deles e do Supabase.</p>
+        <p><strong>Sem anúncios:</strong> não vendemos dados. Você pode exportar ou apagar o histórico local a qualquer momento.</p>
+      </div>
+      <div class="settings-actions">
+        <button type="button" class="btn btn-primary" id="privacy-done">Entendi</button>
       </div>
     </div>
   </div>
