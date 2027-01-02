@@ -8258,7 +8258,8 @@ html {
 .notes-panel #note-editor-mount,
 .notes-panel #document-editor-mount,
 .notes-panel .rich-editor.ProseMirror,
-.notes-panel .note-raw-markdown:not([hidden]) {
+.notes-panel .note-raw-markdown:not([hidden]),
+.notes-panel .note-read-preview:not([hidden]) {
   flex: 1 1 auto !important;
   min-height: 0 !important;
   max-width: none !important;
@@ -8384,6 +8385,15 @@ body.editor-focus .note-raw-markdown:not([hidden]) {
   padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3rem) !important;
   overflow: auto;
 }
+body.editor-focus .note-read-preview:not([hidden]) {
+  max-width: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3rem) !important;
+  overflow: auto;
+}
 body.editor-focus {
   overflow: hidden;
 }
@@ -8414,6 +8424,13 @@ body.editor-active .document-reader {
   height: 100% !important;
   min-height: 100% !important;
   max-height: none !important;
+}
+body.editor-active .note-read-preview:not([hidden]) {
+  box-sizing: border-box;
+  flex: 1 1 auto !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
 }
 body.editor-active .notes-view-header {
   min-height: 2.1rem;
@@ -8643,8 +8660,78 @@ html.ctx-menu-open body {
 }
 
 .note-read-preview {
-  min-height: 40vh;
+  min-height: 0;
   padding: 0.75rem 0.2rem 1.2rem;
+}
+
+/* Editor/reader content scrolls inside a clipped panel. The page and chrome stay put. */
+.note-read-preview:not([hidden]),
+.document-reader:not([hidden]),
+.notes-panel .rich-editor.ProseMirror,
+.notes-panel .note-raw-markdown:not([hidden]),
+.stage-running .stage-note-body,
+.stage-note-scroll > .stage-note-body,
+.stage-note-editor.writing-surface {
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.note-read-preview:not([hidden]),
+.document-reader:not([hidden]),
+.stage-running .stage-note-body,
+.stage-note-scroll > .stage-note-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+}
+.note-read-preview::-webkit-scrollbar,
+.document-reader::-webkit-scrollbar,
+.notes-panel .rich-editor.ProseMirror::-webkit-scrollbar,
+.notes-panel .note-raw-markdown::-webkit-scrollbar,
+.stage-note-body::-webkit-scrollbar,
+.stage-note-editor::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+.note-read-preview.has-fade-top.has-fade-bottom,
+.document-reader.has-fade-top.has-fade-bottom,
+.notes-panel .rich-editor.ProseMirror.has-fade-top.has-fade-bottom,
+.notes-panel .note-raw-markdown.has-fade-top.has-fade-bottom,
+.stage-note-body.has-fade-top.has-fade-bottom,
+.stage-note-editor.has-fade-top.has-fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.15rem, #000 calc(100% - 1.15rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1.15rem, #000 calc(100% - 1.15rem), transparent 100%);
+}
+.note-read-preview.has-fade-bottom:not(.has-fade-top),
+.document-reader.has-fade-bottom:not(.has-fade-top),
+.notes-panel .rich-editor.ProseMirror.has-fade-bottom:not(.has-fade-top),
+.notes-panel .note-raw-markdown.has-fade-bottom:not(.has-fade-top),
+.stage-note-body.has-fade-bottom:not(.has-fade-top),
+.stage-note-editor.has-fade-bottom:not(.has-fade-top) {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 1.15rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 1.15rem), transparent 100%);
+}
+.note-read-preview.has-fade-top:not(.has-fade-bottom),
+.document-reader.has-fade-top:not(.has-fade-bottom),
+.notes-panel .rich-editor.ProseMirror.has-fade-top:not(.has-fade-bottom),
+.notes-panel .note-raw-markdown.has-fade-top:not(.has-fade-bottom),
+.stage-note-body.has-fade-top:not(.has-fade-bottom),
+.stage-note-editor.has-fade-top:not(.has-fade-bottom) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.15rem, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 1.15rem, #000 100%);
+}
+.note-read-preview:focus,
+.document-reader:focus,
+.stage-note-body:focus {
+  outline: none;
+}
+.note-read-preview:focus-visible,
+.document-reader:focus-visible,
+.stage-note-body:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -2px;
 }
 
 .toast-undo {
