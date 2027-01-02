@@ -2710,9 +2710,16 @@ async function onTimersListClick(event) {
     await putTimer({ ...timer, archived: true, updatedAt: new Date().toISOString() });
     if (activeTimerId === archiveId) {
       const next = (await listTimers()).find((t) => !t.archived);
-      activeTimerId = next?.id || null;
-      saveActiveTimerId(activeTimerId);
-      if (next) applyTimerToSettings(next);
+      if (next) {
+        await selectActiveTimer(next.id, { reset: false, applySettings: true });
+      } else {
+        activeTimerId = null;
+        try {
+          localStorage.removeItem(ACTIVE_TIMER_ID_KEY);
+        } catch {
+          /* ignore */
+        }
+      }
     }
     await refreshCaches();
     renderTimersList();
@@ -3058,14 +3065,14 @@ async function loadGcalForRange(range) {
 }
 
 function scheduledToBlocks(list, range) {
+  // Done/skipped stay off the planning layer — completed focus shows via sessionsToBlocks.
   return (list || [])
-    .filter((s) => !s.deletedAt && s.status !== "cancelled")
+    .filter((s) => !s.deletedAt && s.status !== "cancelled" && s.status !== "done" && s.status !== "skipped")
     .map((s) => {
       const start = new Date(s.startsAt);
       const end = new Date(s.endsAt);
       if (end < range.start || start > range.end) return null;
       const timer = timersCache.find((t) => t.id === s.timerId);
-      const isDone = s.status === "done";
       return {
         id: s.id,
         title: s.title || s.subject || "Estudo",
@@ -3075,8 +3082,7 @@ function scheduledToBlocks(list, range) {
         subject: s.subject,
         timerId: s.timerId,
         session: null,
-        // Planned vs completed scheduled blocks share the board but look different
-        source: isDone ? "done" : "scheduled",
+        source: "scheduled",
         status: s.status,
         allDay: false,
         htmlLink: null,
