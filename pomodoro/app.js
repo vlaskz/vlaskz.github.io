@@ -22,13 +22,19 @@ import {
   sessionsToCsv,
 } from "./session-io.js";
 import {
-  getSession,
+  friendlyAuthError,
+  getAuthRedirectType,
   getUser,
+  isProviderDisabledError,
   oauthFlags,
   onAuthChange,
+  requestPasswordReset,
   signInWithMagicLink,
   signInWithOAuth,
+  signInWithPassword,
   signOut,
+  signUpWithPassword,
+  updatePassword,
   userDisplay,
 } from "./auth.js";
 import {
@@ -46,6 +52,34 @@ import {
   uploadAllLocal,
   wasUploadOffered,
 } from "./sync.js";
+import {
+  APP_HASH,
+  LANDING_HASH,
+  PRIVACY_HASH,
+  markVisited,
+  resolveInitialView,
+  setAppHash,
+  setLandingHash,
+} from "./routing.js";
+import {
+  destroyNotesEditor,
+  getMarkdown,
+  mountNotesEditor,
+} from "./notes-editor.js";
+import {
+  SOUND_OPTIONS,
+  VIBRATE_OPTIONS,
+  isAlarmActive,
+  notifyPhase,
+  playTone,
+  setAlarmStateListener,
+  setAmbientTick,
+  startPhaseAlarm,
+  stopPhaseAlarm,
+  unlockAudio,
+  updateFaviconProgress,
+  vibrate,
+} from "./alerts.js";
 
 const STORAGE_SETTINGS = "pomodoro.settings.v1";
 const STORAGE_STATS = "pomodoro.stats.v1";
@@ -61,8 +95,21 @@ const DEFAULT_SETTINGS = {
   sessionsUntilLong: 4,
   autoStart: false,
   sound: true,
+  soundVolume: 0.7,
+  focusSound: "chime",
+  breakSound: "bell",
+  soundRepeats: 3,
+  loopUntilAck: false,
+  ambientTick: false,
+  vibrateEnabled: true,
+  vibratePattern: "soft",
   notifications: false,
+  animations: true,
+  zenFullscreen: true,
 };
+
+const STORAGE_NOTES_OPEN = "pomodoro.notesOpen.v1";
+const STORAGE_ZEN = "pomodoro.zen.v1";
 
 const PHASES = {
   focus: { label: "Foco", titlePrefix: "Foco", type: "foco" },
@@ -87,7 +134,7 @@ const els = {
   timeDisplay: document.getElementById("time-display"),
   timeAnnounce: document.getElementById("time-announce"),
   ring: document.getElementById("ring-progress"),
-  timerWrap: document.querySelector(".timer-wrap"),
+  timerWrap: document.getElementById("timer-wrap") || document.querySelector(".timer-wrap"),
   taskField: document.getElementById("task-field"),
   taskLabel: document.getElementById("task-label"),
   btnToggle: document.getElementById("btn-toggle"),
@@ -109,22 +156,73 @@ const els = {
   settingAutostart: document.getElementById("setting-autostart"),
   settingSound: document.getElementById("setting-sound"),
   settingNotify: document.getElementById("setting-notify"),
+  settingAnimations: document.getElementById("setting-animations"),
+  settingZenFullscreen: document.getElementById("setting-zen-fullscreen"),
+  settingVolume: document.getElementById("setting-volume"),
+  settingFocusSound: document.getElementById("setting-focus-sound"),
+  settingBreakSound: document.getElementById("setting-break-sound"),
+  settingSoundRepeats: document.getElementById("setting-sound-repeats"),
+  settingLoopAlarm: document.getElementById("setting-loop-alarm"),
+  settingAmbient: document.getElementById("setting-ambient"),
+  settingVibrate: document.getElementById("setting-vibrate"),
+  settingVibratePattern: document.getElementById("setting-vibrate-pattern"),
+  previewFocusSound: document.getElementById("preview-focus-sound"),
+  previewBreakSound: document.getElementById("preview-break-sound"),
+  zenToggle: document.getElementById("zen-toggle"),
+  zenExit: document.getElementById("zen-exit"),
+  appLayout: document.getElementById("app-layout"),
+  atmosphere: document.getElementById("atmosphere"),
+  alarmBanner: document.getElementById("alarm-banner"),
+  alarmTitle: document.getElementById("alarm-title"),
+  alarmCopy: document.getElementById("alarm-copy"),
+  alarmStop: document.getElementById("alarm-stop"),
   panelOverlay: document.getElementById("panel-overlay"),
   accountOpen: document.getElementById("account-open"),
-  accountClose: document.getElementById("account-close"),
-  accountPanel: document.getElementById("account-panel"),
-  accountSignedOut: document.getElementById("account-signed-out"),
-  accountSignedIn: document.getElementById("account-signed-in"),
-  magicForm: document.getElementById("magic-link-form"),
-  magicEmail: document.getElementById("magic-email"),
-  authError: document.getElementById("auth-error"),
-  authSuccess: document.getElementById("auth-success"),
+  accountMenuBtn: document.getElementById("account-menu-btn"),
+  accountMenu: document.getElementById("account-menu"),
+  accountChipAvatar: document.getElementById("account-chip-avatar"),
+  accountChipImg: document.getElementById("account-chip-img"),
+  accountChipName: document.getElementById("account-chip-name"),
+  accountChipSync: document.getElementById("account-chip-sync"),
+  accountMenuInitials: document.getElementById("account-menu-initials"),
+  accountMenuImg: document.getElementById("account-menu-img"),
+  accountMenuName: document.getElementById("account-menu-name"),
+  accountMenuEmail: document.getElementById("account-menu-email"),
+  accountMenuSync: document.getElementById("account-menu-sync"),
+  authModal: document.getElementById("auth-modal"),
+  authSheet: document.getElementById("auth-sheet"),
+  authClose: document.getElementById("auth-close"),
+  authMainView: document.getElementById("auth-main-view"),
+  authMagicView: document.getElementById("auth-magic-view"),
+  authForgotView: document.getElementById("auth-forgot-view"),
+  authRecoveryView: document.getElementById("auth-recovery-view"),
+  authLead: document.getElementById("auth-lead"),
+  authTabSignin: document.getElementById("auth-tab-signin"),
+  authTabSignup: document.getElementById("auth-tab-signup"),
+  authPasswordForm: document.getElementById("auth-password-form"),
+  authEmail: document.getElementById("auth-email"),
+  authPassword: document.getElementById("auth-password"),
+  authPasswordToggle: document.getElementById("auth-password-toggle"),
+  authForgot: document.getElementById("auth-forgot"),
+  authSubmit: document.getElementById("auth-submit"),
+  authStatus: document.getElementById("auth-status"),
+  authMagicToggle: document.getElementById("auth-magic-toggle"),
+  authMagicForm: document.getElementById("auth-magic-form"),
+  authMagicEmail: document.getElementById("auth-magic-email"),
+  authMagicBack: document.getElementById("auth-magic-back"),
+  authMagicStatus: document.getElementById("auth-magic-status"),
+  authForgotForm: document.getElementById("auth-forgot-form"),
+  authForgotEmail: document.getElementById("auth-forgot-email"),
+  authForgotBack: document.getElementById("auth-forgot-back"),
+  authForgotStatus: document.getElementById("auth-forgot-status"),
+  authRecoveryForm: document.getElementById("auth-recovery-form"),
+  authNewPassword: document.getElementById("auth-new-password"),
+  authNewPasswordToggle: document.getElementById("auth-new-password-toggle"),
+  authRecoveryStatus: document.getElementById("auth-recovery-status"),
   oauthGithub: document.getElementById("oauth-github"),
   oauthGoogle: document.getElementById("oauth-google"),
-  accountAvatar: document.getElementById("account-avatar"),
-  accountName: document.getElementById("account-name"),
-  accountEmail: document.getElementById("account-email"),
-  accountSyncMeta: document.getElementById("account-sync-meta"),
+  oauthApple: document.getElementById("oauth-apple"),
+  toastHost: document.getElementById("toast-host"),
   btnSyncNow: document.getElementById("btn-sync-now"),
   btnUploadLocal: document.getElementById("btn-upload-local"),
   btnSignOut: document.getElementById("btn-sign-out"),
@@ -135,7 +233,10 @@ const els = {
   noteNew: document.getElementById("note-new"),
   noteEditor: document.getElementById("note-editor"),
   noteTitle: document.getElementById("note-title"),
-  noteBody: document.getElementById("note-body"),
+  noteToolbar: document.getElementById("note-toolbar"),
+  noteEditorMount: document.getElementById("note-editor-mount"),
+  noteRawToggle: document.getElementById("note-raw-toggle"),
+  noteRawMarkdown: document.getElementById("note-raw-markdown"),
   noteSession: document.getElementById("note-session"),
   notePinned: document.getElementById("note-pinned"),
   noteLinksList: document.getElementById("note-links-list"),
@@ -143,10 +244,22 @@ const els = {
   noteLinkUrl: document.getElementById("note-link-url"),
   noteLinkAdd: document.getElementById("note-link-add"),
   noteLinkError: document.getElementById("note-link-error"),
-  notePreviewBody: document.getElementById("note-preview-body"),
   noteCancel: document.getElementById("note-cancel"),
   noteDelete: document.getElementById("note-delete"),
   notesList: document.getElementById("notes-list"),
+  landing: document.getElementById("landing"),
+  appShell: document.getElementById("app-shell"),
+  landingStart: document.getElementById("landing-start"),
+  landingEnter: document.getElementById("landing-enter"),
+  landingLogin: document.getElementById("landing-login"),
+  landingPrivacy: document.getElementById("landing-privacy"),
+  privacyModal: document.getElementById("privacy-modal"),
+  privacyClose: document.getElementById("privacy-close"),
+  privacyDone: document.getElementById("privacy-done"),
+  btnOpenLanding: document.getElementById("btn-open-landing"),
+  btnOpenPrivacy: document.getElementById("btn-open-privacy"),
+  btnHomeLink: document.getElementById("btn-home-link"),
+  btnPrivacyLink: document.getElementById("btn-privacy-link"),
   historyOpen: document.getElementById("history-open"),
   historyClose: document.getElementById("history-close"),
   historyPanel: document.getElementById("history-panel"),
@@ -194,12 +307,17 @@ let phaseStartedAt = null;
 let lastLoggedSessionId = null;
 let syncTimer = null;
 let syncing = false;
+let authMode = "signin"; // signin | signup
+let authFocusBefore = null;
 
 /** @type {{ sessions: import('./db.js').SessionRecord[], notes: import('./db.js').NoteRecord[], settings: object | null, source: string } | null} */
 let pendingImport = null;
 
 /** @type {{ id: string | null, links: import('./db.js').NoteLink[] }} */
 let noteDraft = { id: null, links: [] };
+let notesOpenPreferred = localStorage.getItem(STORAGE_NOTES_OPEN) === "1";
+let zenMode = false;
+let reducedMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function loadSettings() {
   try {
@@ -392,22 +510,51 @@ function updateTaskField() {
   els.taskLabel.disabled = running;
 }
 
+function animationsEnabled() {
+  return Boolean(settings.animations) && !reducedMotionMq.matches;
+}
+
+function updateDocumentTitle() {
+  if (!els.appShell || els.appShell.hidden) return;
+  const clock = formatTime(remainingMs);
+  if (!running && remainingMs > 0 && remainingMs < durationMs) {
+    document.title = `⏸ ${clock} · Pausado — Pomodoro`;
+  } else if (running) {
+    document.title = `⏱ ${clock} · ${PHASES[phase].label} — Pomodoro`;
+  } else {
+    document.title = `⏱ ${clock} · ${PHASES[phase].label} — Pomodoro`;
+  }
+}
+
+function updateAtmosphere() {
+  const progress = durationMs ? 1 - remainingMs / durationMs : 0;
+  document.documentElement.dataset.phase = phase;
+  document.documentElement.style.setProperty("--phase-progress", String(Math.max(0, Math.min(1, progress))));
+  document.documentElement.classList.toggle("animations-off", !animationsEnabled());
+  const color =
+    phase === "focus" ? (theme === "light" ? "#c94a3a" : "#e85d4c") :
+    phase === "longBreak" ? (theme === "light" ? "#2f8f6b" : "#3dba8b") :
+    theme === "light" ? "#2f6f8f" : "#5eb0d6";
+  updateFaviconProgress(progress, color, theme === "light" ? "rgba(27,34,41,0.15)" : "rgba(255,255,255,0.15)");
+}
+
 function render(announce = false) {
-  const text = formatTime(remainingMs);
-  els.timeDisplay.textContent = text;
+  const clock = formatTime(remainingMs);
+  els.timeDisplay.textContent = clock;
   els.phaseLabel.textContent = PHASES[phase].label;
   els.phaseLabel.dataset.phase = phase;
-  els.timerWrap.dataset.phase = phase;
-  document.title = `${text} — ${PHASES[phase].titlePrefix}`;
+  if (els.timerWrap) els.timerWrap.dataset.phase = phase;
+  updateDocumentTitle();
   els.btnToggle.textContent = running ? "Pausar" : "Iniciar";
   updateRing();
   updateSessionMeta();
   updateStatsView();
   updateTaskField();
+  updateAtmosphere();
   const minute = Math.floor(Math.max(0, remainingMs) / 60000);
   if (announce || minute !== lastAnnouncedMinute) {
     lastAnnouncedMinute = minute;
-    els.timeAnnounce.textContent = `${PHASES[phase].label}: ${text}`;
+    els.timeAnnounce.textContent = `${PHASES[phase].label}: ${clock}`;
   }
 }
 
@@ -437,6 +584,7 @@ function start() {
   running = true;
   endTimestamp = Date.now() + remainingMs;
   updateTaskField();
+  setAmbientTick(Boolean(settings.ambientTick), settings.soundVolume);
   cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(tick);
 }
@@ -448,6 +596,7 @@ function pause() {
   endTimestamp = null;
   cancelAnimationFrame(rafId);
   rafId = null;
+  setAmbientTick(false);
   render(true);
 }
 
@@ -513,42 +662,50 @@ async function resetPhase() {
 }
 
 function ensureAudio() {
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    audioCtx = new Ctx();
-  }
-  if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-  return audioCtx;
+  return unlockAudio();
 }
 
-function playChime() {
-  if (!settings.sound) return;
-  const ctx = ensureAudio();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  [523.25, 659.25, 783.99].forEach((freq, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02 + i * 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55 + i * 0.1);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now + i * 0.08);
-    osc.stop(now + 0.7 + i * 0.1);
+function showAlarmBanner(finishedLabel) {
+  if (!els.alarmBanner) return;
+  els.alarmTitle.textContent = `${finishedLabel} concluído`;
+  els.alarmCopy.textContent = "Toque em Parar alarme para silenciar.";
+  els.alarmBanner.hidden = false;
+}
+
+function hideAlarmBanner() {
+  if (els.alarmBanner) els.alarmBanner.hidden = true;
+}
+
+function acknowledgeAlarm() {
+  stopPhaseAlarm();
+  hideAlarmBanner();
+}
+
+function startEndAlert(finishedPhase) {
+  if (!settings.sound && !(settings.vibrateEnabled && settings.vibratePattern !== "off")) {
+    if (settings.notifications) {
+      notifyPhase(`${PHASES[finishedPhase].label} concluído`, `Próximo: ${PHASES[phase].label}`, {
+        enabled: true,
+      });
+    }
+    return;
+  }
+  const soundId = finishedPhase === "focus" ? settings.focusSound : settings.breakSound;
+  if (settings.sound) {
+    startPhaseAlarm({
+      soundId,
+      volume: settings.soundVolume,
+      repeats: settings.soundRepeats,
+      loopUntilAck: settings.loopUntilAck,
+      vibrate: settings.vibrateEnabled ? settings.vibratePattern : "off",
+    });
+    showAlarmBanner(PHASES[finishedPhase].label);
+  } else if (settings.vibrateEnabled) {
+    vibrate(settings.vibratePattern);
+  }
+  notifyPhase(`${PHASES[finishedPhase].label} concluído`, "Abra a aba e toque em Parar alarme se o som continuar.", {
+    enabled: settings.notifications,
   });
-}
-
-function notify(title, body) {
-  if (!settings.notifications || !("Notification" in window) || Notification.permission !== "granted") return;
-  try {
-    new Notification(title, { body, icon: "icons/icon-192.png", silent: true });
-  } catch {
-    /* ignore */
-  }
 }
 
 function advanceFromFocus() {
@@ -575,19 +732,36 @@ async function completePhase() {
   pause();
   remainingMs = 0;
   render(true);
-  playChime();
+  const finishedPhase = phase;
   const finished = PHASES[phase].label;
   await logPhase("concluida");
   if (phase === "focus") els.taskLabel.value = "";
   const upcoming = nextPhase();
-  notify(`${finished} concluído`, `Próximo: ${PHASES[upcoming].label}`);
   enterPhase(upcoming, { auto: true });
+  startEndAlert(finishedPhase);
+  if (settings.notifications) {
+    notifyPhase(`${finished} concluído`, `Próximo: ${PHASES[upcoming].label}`, { enabled: true });
+  }
 }
 
 async function skip() {
   pause();
   await logPhase("pulada");
   enterPhase(nextPhase(), { auto: settings.autoStart });
+}
+
+function populateSoundSelects() {
+  const makeOptions = (selected) =>
+    SOUND_OPTIONS.map(
+      (opt) => `<option value="${opt.id}" ${opt.id === selected ? "selected" : ""}>${opt.label}</option>`
+    ).join("");
+  if (els.settingFocusSound) els.settingFocusSound.innerHTML = makeOptions(settings.focusSound);
+  if (els.settingBreakSound) els.settingBreakSound.innerHTML = makeOptions(settings.breakSound);
+  if (els.settingVibratePattern) {
+    els.settingVibratePattern.innerHTML = VIBRATE_OPTIONS.map(
+      (opt) => `<option value="${opt.id}" ${opt.id === settings.vibratePattern ? "selected" : ""}>${opt.label}</option>`
+    ).join("");
+  }
 }
 
 function fillSettingsForm() {
@@ -598,29 +772,100 @@ function fillSettingsForm() {
   els.settingAutostart.checked = settings.autoStart;
   els.settingSound.checked = settings.sound;
   els.settingNotify.checked = settings.notifications;
+  if (els.settingAnimations) els.settingAnimations.checked = settings.animations;
+  if (els.settingZenFullscreen) els.settingZenFullscreen.checked = settings.zenFullscreen;
+  if (els.settingVolume) els.settingVolume.value = String(Math.round((settings.soundVolume ?? 0.7) * 100));
+  if (els.settingSoundRepeats) els.settingSoundRepeats.value = String(settings.soundRepeats ?? 3);
+  if (els.settingLoopAlarm) els.settingLoopAlarm.checked = Boolean(settings.loopUntilAck);
+  if (els.settingAmbient) els.settingAmbient.checked = Boolean(settings.ambientTick);
+  if (els.settingVibrate) els.settingVibrate.checked = Boolean(settings.vibrateEnabled);
+  populateSoundSelects();
 }
 
 function anyPanelOpen() {
+  const notesBlocking = !els.notesPanel.hidden && isMobileNotesDrawer();
   return (
     !els.settingsPanel.hidden ||
     !els.historyPanel.hidden ||
     !els.importModal.hidden ||
-    !els.accountPanel.hidden ||
-    !els.notesPanel.hidden
+    !els.authModal.hidden ||
+    notesBlocking ||
+    !els.accountMenu.hidden ||
+    !els.privacyModal.hidden ||
+    (els.alarmBanner && !els.alarmBanner.hidden)
   );
+}
+
+function showLanding() {
+  els.landing.hidden = false;
+  els.appShell.hidden = true;
+  document.title = "Pomodoro — Foque com calma";
+  setLandingHash();
+}
+
+function isAuthCallbackHash() {
+  const raw = (location.hash || "").replace(/^#/, "");
+  return (
+    raw.includes("type=recovery") ||
+    raw.startsWith("access_token") ||
+    raw.startsWith("error") ||
+    raw.includes("refresh_token=")
+  );
+}
+
+function showApp({ mark = false } = {}) {
+  if (mark) markVisited();
+  els.landing.hidden = true;
+  els.appShell.hidden = false;
+  // Never clobber OAuth / magic-link / recovery tokens in the hash.
+  if (!isAuthCallbackHash()) setAppHash();
+  render(true);
+}
+
+function openPrivacy() {
+  els.privacyModal.hidden = false;
+  els.panelOverlay.hidden = false;
+  els.privacyClose.focus();
+}
+
+function shouldKeepOverlay() {
+  return (
+    !els.settingsPanel.hidden ||
+    !els.historyPanel.hidden ||
+    !els.importModal.hidden ||
+    !els.authModal.hidden ||
+    !els.privacyModal.hidden ||
+    (!els.notesPanel.hidden && isMobileNotesDrawer())
+  );
+}
+
+function syncOverlay() {
+  els.panelOverlay.hidden = !shouldKeepOverlay();
+}
+
+function closePrivacy() {
+  els.privacyModal.hidden = true;
+  syncOverlay();
 }
 
 function closeAllPanels() {
   els.settingsPanel.hidden = true;
   els.historyPanel.hidden = true;
   els.importModal.hidden = true;
-  els.accountPanel.hidden = true;
-  els.notesPanel.hidden = true;
+  els.privacyModal.hidden = true;
   els.panelOverlay.hidden = true;
+  if (!els.notesPanel.hidden && isMobileNotesDrawer()) {
+    applyNotesOpen(false);
+  }
+  closeAccountMenu();
+  // Avoid recursion: openAuthModal calls closeAllPanels.
+  if (!els.authModal.hidden) {
+    els.authModal.hidden = true;
+    els.accountOpen.setAttribute("aria-expanded", "false");
+  }
   els.settingsOpen.setAttribute("aria-expanded", "false");
   els.historyOpen.setAttribute("aria-expanded", "false");
-  els.accountOpen.setAttribute("aria-expanded", "false");
-  els.notesOpen.setAttribute("aria-expanded", "false");
+  els.notesOpen.setAttribute("aria-expanded", String(!els.notesPanel.hidden));
   resetImportUi();
 }
 
@@ -635,15 +880,7 @@ function openPanel(panel, openBtn, closeBtn) {
 function closePanel(panel, openBtn) {
   panel.hidden = true;
   openBtn.setAttribute("aria-expanded", "false");
-  if (
-    els.settingsPanel.hidden &&
-    els.historyPanel.hidden &&
-    els.importModal.hidden &&
-    els.accountPanel.hidden &&
-    els.notesPanel.hidden
-  ) {
-    els.panelOverlay.hidden = true;
-  }
+  syncOverlay();
   openBtn.focus();
 }
 
@@ -746,7 +983,17 @@ async function onSettingsSubmit(event) {
     sessionsUntilLong: clampInt(els.settingCycle.value, 1, 12, settings.sessionsUntilLong),
     autoStart: els.settingAutostart.checked,
     sound: els.settingSound.checked,
+    soundVolume: clampInt(els.settingVolume?.value ?? 70, 0, 100, 70) / 100,
+    focusSound: els.settingFocusSound?.value || settings.focusSound,
+    breakSound: els.settingBreakSound?.value || settings.breakSound,
+    soundRepeats: clampInt(els.settingSoundRepeats?.value ?? 3, 1, 20, 3),
+    loopUntilAck: Boolean(els.settingLoopAlarm?.checked),
+    ambientTick: Boolean(els.settingAmbient?.checked),
+    vibrateEnabled: Boolean(els.settingVibrate?.checked),
+    vibratePattern: els.settingVibratePattern?.value || settings.vibratePattern,
     notifications: els.settingNotify.checked,
+    animations: els.settingAnimations ? els.settingAnimations.checked : true,
+    zenFullscreen: els.settingZenFullscreen ? els.settingZenFullscreen.checked : true,
   };
   if (next.notifications && "Notification" in window) {
     if (Notification.permission === "default") {
@@ -760,8 +1007,10 @@ async function onSettingsSubmit(event) {
       els.settingNotify.checked = false;
     }
   }
-  settings = next;
+  settings = { ...DEFAULT_SETTINGS, ...next };
   saveSettings();
+  setAmbientTick(settings.ambientTick && running, settings.soundVolume);
+  updateAtmosphere();
   closeSettings();
   await resetPhase();
   scheduleSync();
@@ -813,7 +1062,7 @@ function openImportModal() {
 function closeImportModal() {
   els.importModal.hidden = true;
   resetImportUi();
-  if (els.historyPanel.hidden && els.settingsPanel.hidden && els.accountPanel.hidden && els.notesPanel.hidden) {
+  if (els.historyPanel.hidden && els.settingsPanel.hidden && els.authModal.hidden && els.notesPanel.hidden) {
     els.panelOverlay.hidden = true;
   }
 }
@@ -846,15 +1095,29 @@ function applyImportedSettings(raw) {
   if (!raw || typeof raw !== "object") return;
   settings = {
     ...DEFAULT_SETTINGS,
+    ...raw,
     focus: clampInt(raw.focus, 1, 120, settings.focus),
     shortBreak: clampInt(raw.shortBreak, 1, 60, settings.shortBreak),
     longBreak: clampInt(raw.longBreak, 1, 90, settings.longBreak),
     sessionsUntilLong: clampInt(raw.sessionsUntilLong, 1, 12, settings.sessionsUntilLong),
     autoStart: Boolean(raw.autoStart),
     sound: raw.sound !== false,
+    soundVolume: Math.max(0, Math.min(1, Number(raw.soundVolume ?? settings.soundVolume) || 0.7)),
+    focusSound: SOUND_OPTIONS.some((o) => o.id === raw.focusSound) ? raw.focusSound : settings.focusSound,
+    breakSound: SOUND_OPTIONS.some((o) => o.id === raw.breakSound) ? raw.breakSound : settings.breakSound,
+    soundRepeats: clampInt(raw.soundRepeats, 1, 20, settings.soundRepeats),
+    loopUntilAck: Boolean(raw.loopUntilAck),
+    ambientTick: Boolean(raw.ambientTick),
+    vibrateEnabled: raw.vibrateEnabled !== false,
+    vibratePattern: VIBRATE_OPTIONS.some((o) => o.id === raw.vibratePattern)
+      ? raw.vibratePattern
+      : settings.vibratePattern,
     notifications: Boolean(raw.notifications),
+    animations: raw.animations !== false,
+    zenFullscreen: raw.zenFullscreen !== false,
   };
   saveSettings();
+  updateAtmosphere();
 }
 
 async function importMerge() {
@@ -933,58 +1196,207 @@ async function clearAllHistory() {
 
 /* -------------------- Auth / sync -------------------- */
 
-function setAuthMessage(errorText, successText) {
-  els.authError.hidden = !errorText;
-  els.authError.textContent = errorText || "";
-  els.authSuccess.hidden = !successText;
-  els.authSuccess.textContent = successText || "";
+function showToast(message, { tone = "info" } = {}) {
+  if (!els.toastHost || !message) return;
+  const el = document.createElement("div");
+  el.className = `toast toast-${tone}`;
+  el.textContent = message;
+  els.toastHost.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("is-in"));
+  setTimeout(() => {
+    el.classList.remove("is-in");
+    el.classList.add("is-out");
+    setTimeout(() => el.remove(), 280);
+  }, 4200);
+}
+
+function setStatus(el, message, { tone = "info" } = {}) {
+  if (!el) return;
+  if (!message) {
+    el.hidden = true;
+    el.textContent = "";
+    el.dataset.tone = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = message;
+  el.dataset.tone = tone;
+}
+
+function syncLabel() {
+  if (!navigator.onLine) return { short: "offline", long: "Offline — mudanças ficam neste aparelho" };
+  if (syncing) return { short: "sincronizando", long: "Sincronizando com a nuvem…" };
+  const sync = loadSyncState();
+  if (sync.lastError) return { short: "erro", long: `Falha na sync: ${sync.lastError}` };
+  if (sync.lastSyncAt) {
+    return {
+      short: "sincronizado",
+      long: `Sincronizado · ${new Date(sync.lastSyncAt).toLocaleString("pt-BR")}`,
+    };
+  }
+  return { short: "conectado", long: "Conectado — ainda não sincronizado" };
+}
+
+function applyAvatar(imgEl, initialsEl, display) {
+  if (display.avatar) {
+    imgEl.src = display.avatar;
+    imgEl.hidden = false;
+    initialsEl.hidden = true;
+  } else {
+    imgEl.hidden = true;
+    initialsEl.hidden = false;
+    initialsEl.textContent = display.initials || "?";
+  }
 }
 
 function renderAccount() {
   const flags = oauthFlags();
-  els.oauthGithub.hidden = !flags.github;
-  els.oauthGithub.disabled = !flags.github;
   els.oauthGoogle.hidden = !flags.google;
-  els.oauthGoogle.disabled = !flags.google;
+  els.oauthApple.hidden = !flags.apple;
+  els.oauthGithub.hidden = !flags.github;
 
   if (!currentUser) {
-    els.accountSignedOut.hidden = false;
-    els.accountSignedIn.hidden = true;
+    els.accountOpen.hidden = false;
+    els.accountMenuBtn.hidden = true;
+    closeAccountMenu();
     els.syncStatus.textContent = "";
     return;
   }
 
   const display = userDisplay(currentUser);
-  els.accountSignedOut.hidden = true;
-  els.accountSignedIn.hidden = false;
-  els.accountEmail.textContent = display.email || "Conta conectada";
-  els.accountName.textContent = display.name || "Usuário";
-  if (display.avatar) {
-    els.accountAvatar.src = display.avatar;
-    els.accountAvatar.hidden = false;
-  } else {
-    els.accountAvatar.hidden = true;
+  const sync = syncLabel();
+  els.accountOpen.hidden = true;
+  els.accountMenuBtn.hidden = false;
+  els.accountChipName.textContent = display.name || display.email || "Conta";
+  els.accountChipSync.textContent = sync.short;
+  els.accountChipSync.dataset.state = sync.short;
+  applyAvatar(els.accountChipImg, els.accountChipAvatar, display);
+
+  els.accountMenuName.textContent = display.name || "Usuário";
+  els.accountMenuEmail.textContent = display.email || "";
+  els.accountMenuSync.textContent = sync.long;
+  els.accountMenuSync.dataset.state = sync.short;
+  applyAvatar(els.accountMenuImg, els.accountMenuInitials, display);
+
+  els.syncStatus.textContent = syncing ? "Sincronizando…" : "";
+}
+
+function showAuthView(view) {
+  els.authMainView.hidden = view !== "main";
+  els.authMagicView.hidden = view !== "magic";
+  els.authForgotView.hidden = view !== "forgot";
+  els.authRecoveryView.hidden = view !== "recovery";
+  if (view === "main") {
+    els.authLead.textContent =
+      "Entre para sincronizar sessões e notas entre dispositivos. Sem conta, tudo continua funcionando só neste aparelho.";
+  } else if (view === "recovery") {
+    els.authLead.textContent = "Defina uma nova senha para continuar.";
   }
-  const sync = loadSyncState();
-  els.accountSyncMeta.textContent = sync.lastSyncAt
-    ? `Última sync: ${new Date(sync.lastSyncAt).toLocaleString("pt-BR")}${sync.lastError ? ` · erro: ${sync.lastError}` : ""}`
-    : "Ainda não sincronizado.";
-  els.syncStatus.textContent = syncing ? "Sincronizando…" : sync.lastError ? "Sync com erro (toque em Conta)" : "Conta conectada";
 }
 
-async function openAccount() {
-  renderAccount();
-  openPanel(els.accountPanel, els.accountOpen, els.accountClose);
+function setAuthMode(mode) {
+  authMode = mode;
+  const signup = mode === "signup";
+  els.authTabSignin.classList.toggle("is-active", !signup);
+  els.authTabSignup.classList.toggle("is-active", signup);
+  els.authTabSignin.setAttribute("aria-selected", String(!signup));
+  els.authTabSignup.setAttribute("aria-selected", String(signup));
+  els.authSubmit.textContent = signup ? "Criar conta" : "Entrar";
+  els.authPassword.autocomplete = signup ? "new-password" : "current-password";
+  els.authForgot.hidden = signup;
+  setStatus(els.authStatus, "");
 }
 
-function closeAccount() {
-  closePanel(els.accountPanel, els.accountOpen);
+function getFocusable(container) {
+  return [...container.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
+    (el) => !el.hasAttribute("disabled") && !el.hidden && el.offsetParent !== null
+  );
+}
+
+function openAuthModal({ view = "main", mode = "signin" } = {}) {
+  closeAccountMenu();
+  closeAllPanels();
+  authFocusBefore = document.activeElement;
+  showAuthView(view);
+  setAuthMode(mode);
+  setStatus(els.authStatus, "");
+  setStatus(els.authMagicStatus, "");
+  setStatus(els.authForgotStatus, "");
+  setStatus(els.authRecoveryStatus, "");
+  els.authModal.hidden = false;
+  els.panelOverlay.hidden = false;
+  els.accountOpen.setAttribute("aria-expanded", "true");
+  const focusTarget =
+    view === "recovery"
+      ? els.authNewPassword
+      : view === "magic"
+        ? els.authMagicEmail
+        : view === "forgot"
+          ? els.authForgotEmail
+          : els.authEmail;
+  focusTarget?.focus();
+}
+
+function closeAuthModal({ restoreFocus = true } = {}) {
+  if (els.authModal.hidden) return;
+  els.authModal.hidden = true;
+  els.accountOpen.setAttribute("aria-expanded", "false");
+  syncOverlay();
+  if (restoreFocus) {
+    (authFocusBefore || els.accountOpen).focus?.();
+  }
+  authFocusBefore = null;
+}
+
+function openAccountMenu() {
+  if (!currentUser) return;
+  els.accountMenu.hidden = false;
+  els.accountMenuBtn.setAttribute("aria-expanded", "true");
+  els.btnSyncNow.focus();
+}
+
+function closeAccountMenu() {
+  els.accountMenu.hidden = true;
+  els.accountMenuBtn.setAttribute("aria-expanded", "false");
+}
+
+function togglePassword(input, button) {
+  const show = input.type === "password";
+  input.type = show ? "text" : "password";
+  button.textContent = show ? "Ocultar" : "Mostrar";
+  button.setAttribute("aria-label", show ? "Ocultar senha" : "Mostrar senha");
+}
+
+async function handleOAuthClick(provider) {
+  try {
+    await signInWithOAuth(provider);
+  } catch (err) {
+    const message = friendlyAuthError(err, { provider });
+    if (isProviderDisabledError(err)) {
+      showToast(message, { tone: "warn" });
+    } else {
+      setStatus(els.authStatus, message, { tone: "error" });
+      showToast(message, { tone: "error" });
+    }
+  }
 }
 
 async function handleAuthUser(user, { offerUpload = false } = {}) {
   currentUser = user;
   renderAccount();
   if (!user) return;
+  markVisited();
+  const view = resolveInitialView({ signedIn: true });
+  // Explicit #landing wins; otherwise signed-in users land in the app.
+  if (view !== "landing" && (els.appShell?.hidden || view === "app" || view === "auth" || view === "privacy")) {
+    if (view === "privacy") {
+      showApp({ mark: true });
+      openPrivacy();
+    } else {
+      showApp({ mark: true });
+    }
+  }
+  closeAuthModal({ restoreFocus: false });
   if (offerUpload && !wasUploadOffered()) {
     const localCount = sessionsCache.length + notesCache.length;
     if (localCount > 0) {
@@ -1022,6 +1434,7 @@ async function doSync() {
   renderAccount();
   if (!result.ok && result.code !== "SIGNED_OUT") {
     els.syncStatus.textContent = `Falha na sync: ${result.error}`;
+    showToast(`Falha na sync: ${result.error}`, { tone: "error" });
   }
   return result;
 }
@@ -1034,21 +1447,73 @@ function scheduleSync() {
   }, 1200);
 }
 
+function maybeOpenRecoveryFromRedirect() {
+  const type = getAuthRedirectType();
+  if (type === "recovery") {
+    openAuthModal({ view: "recovery" });
+  }
+}
+
 /* -------------------- Notes -------------------- */
+
+function isMobileNotesDrawer() {
+  return window.matchMedia("(max-width: 900px)").matches;
+}
+
+function persistNotesOpen(open) {
+  notesOpenPreferred = open;
+  try {
+    localStorage.setItem(STORAGE_NOTES_OPEN, open ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+}
+
+function applyNotesOpen(open, { focusClose = false } = {}) {
+  els.notesPanel.hidden = !open;
+  els.notesOpen.setAttribute("aria-expanded", String(open));
+  els.appLayout?.classList.toggle("notes-open", open);
+  document.body.classList.toggle("notes-drawer-open", open && isMobileNotesDrawer());
+  if (open && isMobileNotesDrawer()) {
+    els.notesPanel.setAttribute("role", "dialog");
+    els.notesPanel.setAttribute("aria-modal", "true");
+  } else {
+    els.notesPanel.setAttribute("role", "complementary");
+    els.notesPanel.removeAttribute("aria-modal");
+  }
+  syncOverlay();
+  persistNotesOpen(open);
+  if (!open) hideNoteEditor();
+  if (focusClose && !open) els.notesOpen.focus();
+}
 
 async function openNotes() {
   await refreshCaches();
-  hideNoteEditor();
+  if (!els.noteEditor || els.noteEditor.hidden) hideNoteEditor();
   renderNotesList();
-  openPanel(els.notesPanel, els.notesOpen, els.notesClose);
+  applyNotesOpen(true);
 }
 
 function closeNotes() {
-  hideNoteEditor();
-  closePanel(els.notesPanel, els.notesOpen);
+  applyNotesOpen(false, { focusClose: true });
+}
+
+async function toggleNotes() {
+  if (els.notesPanel.hidden) await openNotes();
+  else closeNotes();
 }
 
 function hideNoteEditor() {
+  destroyNotesEditor();
+  if (els.noteRawMarkdown) {
+    els.noteRawMarkdown.value = "";
+    els.noteRawMarkdown.hidden = true;
+  }
+  if (els.noteEditorMount) els.noteEditorMount.hidden = false;
+  if (els.noteRawToggle) {
+    els.noteRawToggle.setAttribute("aria-pressed", "false");
+    els.noteRawToggle.textContent = "Markdown";
+  }
   els.noteEditor.hidden = true;
   noteDraft = { id: null, links: [] };
   els.noteDelete.hidden = true;
@@ -1084,25 +1549,38 @@ function renderNoteLinksEditor() {
     .join("");
 }
 
-function updateNotePreview() {
-  els.notePreviewBody.innerHTML = renderMarkdown(els.noteBody.value || "");
-}
-
-function startNoteEditor(note = {}) {
+async function startNoteEditor(note = {}) {
   noteDraft = {
     id: note.id || null,
     links: normalizeLinks(note.links || []),
   };
   els.noteEditor.hidden = false;
   els.noteTitle.value = note.title || "";
-  els.noteBody.value = note.body || "";
   els.notePinned.checked = Boolean(note.pinned);
   fillNoteSessionOptions(note.sessionId || lastLoggedSessionId || "");
   if (note.sessionId) els.noteSession.value = note.sessionId;
   else if (!note.id && lastLoggedSessionId) els.noteSession.value = lastLoggedSessionId;
   els.noteDelete.hidden = !note.id;
   renderNoteLinksEditor();
-  updateNotePreview();
+  els.noteRawMarkdown.hidden = true;
+  els.noteEditorMount.hidden = false;
+  els.noteRawToggle.setAttribute("aria-pressed", "false");
+  els.noteRawToggle.textContent = "Markdown";
+  try {
+    await mountNotesEditor({
+      element: els.noteEditorMount,
+      toolbar: els.noteToolbar,
+      rawToggle: els.noteRawToggle,
+      rawArea: els.noteRawMarkdown,
+      initialMarkdown: note.body || "",
+    });
+  } catch (err) {
+    console.error(err);
+    showToast("Não foi possível carregar o editor. Tentando modo texto…", { tone: "error" });
+    els.noteRawMarkdown.value = note.body || "";
+    els.noteRawMarkdown.hidden = false;
+    els.noteEditorMount.hidden = true;
+  }
   els.noteTitle.focus();
 }
 
@@ -1153,7 +1631,7 @@ async function saveNote(event) {
     id: noteDraft.id || createId(),
     sessionId: els.noteSession.value || null,
     title,
-    body: els.noteBody.value,
+    body: getMarkdown() || els.noteRawMarkdown.value || "",
     links: normalizeLinks(noteDraft.links),
     pinned: els.notePinned.checked,
     createdAt: noteDraft.id
@@ -1187,9 +1665,59 @@ function isTypingTarget(el) {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
 }
 
+function enterZen() {
+  zenMode = true;
+  document.body.classList.add("zen-mode");
+  els.zenToggle?.setAttribute("aria-pressed", "true");
+  if (els.zenExit) els.zenExit.hidden = false;
+  if (settings.zenFullscreen && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+}
+
+function exitZen() {
+  zenMode = false;
+  document.body.classList.remove("zen-mode");
+  els.zenToggle?.setAttribute("aria-pressed", "false");
+  if (els.zenExit) els.zenExit.hidden = true;
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+
+function toggleZen() {
+  if (zenMode) exitZen();
+  else enterZen();
+}
+
 function onKeydown(event) {
-  if (isTypingTarget(event.target)) return;
   if (event.key === "Escape") {
+    if (isAlarmActive()) {
+      event.preventDefault();
+      acknowledgeAlarm();
+      return;
+    }
+    if (zenMode) {
+      event.preventDefault();
+      exitZen();
+      return;
+    }
+    if (!els.accountMenu.hidden) {
+      event.preventDefault();
+      closeAccountMenu();
+      els.accountMenuBtn.focus();
+      return;
+    }
+    if (!els.authModal.hidden) {
+      event.preventDefault();
+      closeAuthModal();
+      return;
+    }
+    if (!els.privacyModal.hidden) {
+      event.preventDefault();
+      closePrivacy();
+      return;
+    }
     if (!els.importModal.hidden) {
       event.preventDefault();
       closeImportModal();
@@ -1198,11 +1726,6 @@ function onKeydown(event) {
     if (!els.settingsPanel.hidden) {
       event.preventDefault();
       closeSettings();
-      return;
-    }
-    if (!els.accountPanel.hidden) {
-      event.preventDefault();
-      closeAccount();
       return;
     }
     if (!els.notesPanel.hidden) {
@@ -1216,7 +1739,24 @@ function onKeydown(event) {
       return;
     }
   }
-  if (anyPanelOpen()) return;
+
+  if (!els.authModal.hidden && event.key === "Tab") {
+    const focusables = getFocusable(els.authSheet);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+    return;
+  }
+
+  if (isTypingTarget(event.target)) return;
+  if (anyPanelOpen() && !(zenMode && (event.key === "z" || event.key === "Z" || event.code === "Space"))) return;
   if (event.code === "Space" || event.key === " ") {
     event.preventDefault();
     ensureAudio();
@@ -1227,6 +1767,12 @@ function onKeydown(event) {
   } else if (event.key === "s" || event.key === "S") {
     event.preventDefault();
     skip();
+  } else if (event.key === "n" || event.key === "N") {
+    event.preventDefault();
+    toggleNotes();
+  } else if (event.key === "z" || event.key === "Z") {
+    event.preventDefault();
+    toggleZen();
   }
 }
 
@@ -1253,16 +1799,44 @@ els.settingsOpen.addEventListener("click", openSettings);
 els.settingsClose.addEventListener("click", closeSettings);
 els.historyOpen.addEventListener("click", () => openHistory());
 els.historyClose.addEventListener("click", closeHistory);
-els.accountOpen.addEventListener("click", () => openAccount());
-els.accountClose.addEventListener("click", closeAccount);
-els.notesOpen.addEventListener("click", () => openNotes());
+els.accountOpen.addEventListener("click", () => openAuthModal());
+els.accountMenuBtn.addEventListener("click", () => {
+  if (els.accountMenu.hidden) openAccountMenu();
+  else closeAccountMenu();
+});
+els.authClose.addEventListener("click", () => closeAuthModal());
+els.notesOpen.addEventListener("click", () => toggleNotes());
 els.notesClose.addEventListener("click", closeNotes);
+els.zenToggle?.addEventListener("click", () => toggleZen());
+els.zenExit?.addEventListener("click", () => exitZen());
+els.alarmStop?.addEventListener("click", () => acknowledgeAlarm());
+els.previewFocusSound?.addEventListener("click", () => {
+  unlockAudio();
+  playTone(els.settingFocusSound.value || "chime", clampInt(els.settingVolume.value, 0, 100, 70) / 100);
+});
+els.previewBreakSound?.addEventListener("click", () => {
+  unlockAudio();
+  playTone(els.settingBreakSound.value || "bell", clampInt(els.settingVolume.value, 0, 100, 70) / 100);
+});
+els.timerWrap?.addEventListener("click", (event) => {
+  if (event.target.closest("button")) return;
+  unlockAudio();
+  toggle();
+});
 els.panelOverlay.addEventListener("click", () => {
-  if (!els.importModal.hidden) closeImportModal();
+  if (!els.authModal.hidden) closeAuthModal();
+  else if (!els.privacyModal.hidden) closePrivacy();
+  else if (!els.importModal.hidden) closeImportModal();
   else if (!els.settingsPanel.hidden) closeSettings();
-  else if (!els.accountPanel.hidden) closeAccount();
   else if (!els.notesPanel.hidden) closeNotes();
   else if (!els.historyPanel.hidden) closeHistory();
+});
+document.addEventListener("click", (event) => {
+  if (els.accountMenu.hidden) return;
+  const target = event.target;
+  if (!(target instanceof Node)) return;
+  if (els.accountMenu.contains(target) || els.accountMenuBtn.contains(target)) return;
+  closeAccountMenu();
 });
 els.settingsForm.addEventListener("submit", onSettingsSubmit);
 els.exportJson.addEventListener("click", () => exportJson());
@@ -1276,42 +1850,124 @@ els.importReplace.addEventListener("click", () => importReplace());
 els.historyClear.addEventListener("click", () => clearAllHistory());
 els.historyList.addEventListener("click", (event) => onHistoryListClick(event));
 
-els.magicForm.addEventListener("submit", async (event) => {
+els.authTabSignin.addEventListener("click", () => setAuthMode("signin"));
+els.authTabSignup.addEventListener("click", () => setAuthMode("signup"));
+els.authPasswordToggle.addEventListener("click", () => togglePassword(els.authPassword, els.authPasswordToggle));
+els.authNewPasswordToggle.addEventListener("click", () =>
+  togglePassword(els.authNewPassword, els.authNewPasswordToggle)
+);
+els.authForgot.addEventListener("click", () => {
+  els.authForgotEmail.value = els.authEmail.value;
+  showAuthView("forgot");
+  els.authForgotEmail.focus();
+});
+els.authForgotBack.addEventListener("click", () => {
+  showAuthView("main");
+  els.authEmail.focus();
+});
+els.authMagicToggle.addEventListener("click", () => {
+  els.authMagicEmail.value = els.authEmail.value;
+  showAuthView("magic");
+  els.authMagicEmail.focus();
+});
+els.authMagicBack.addEventListener("click", () => {
+  showAuthView("main");
+  els.authEmail.focus();
+});
+
+els.authPasswordForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  setAuthMessage("", "");
+  setStatus(els.authStatus, "");
+  const email = els.authEmail.value;
+  const password = els.authPassword.value;
   try {
-    await signInWithMagicLink(els.magicEmail.value);
-    setAuthMessage("", "Link enviado. Confira seu e-mail para entrar.");
+    if (authMode === "signup") {
+      const data = await signUpWithPassword(email, password);
+      if (data?.user && !data.session) {
+        setStatus(
+          els.authStatus,
+          "Conta criada! Confirme seu e-mail pelo link que enviamos e depois entre.",
+          { tone: "success" }
+        );
+        showToast("Enviamos um e-mail de confirmação.", { tone: "success" });
+        setAuthMode("signin");
+        return;
+      }
+      showToast("Conta criada. Bem-vindo!", { tone: "success" });
+    } else {
+      await signInWithPassword(email, password);
+      showToast("Login realizado.", { tone: "success" });
+    }
   } catch (err) {
-    setAuthMessage(err instanceof Error ? err.message : "Falha ao enviar o link.", "");
+    const message = friendlyAuthError(err);
+    setStatus(els.authStatus, message, { tone: "error" });
   }
 });
-els.oauthGithub.addEventListener("click", async () => {
+
+els.authMagicForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setStatus(els.authMagicStatus, "");
   try {
-    await signInWithOAuth("github");
+    await signInWithMagicLink(els.authMagicEmail.value);
+    setStatus(els.authMagicStatus, "Link enviado. Confira sua caixa de entrada.", { tone: "success" });
+    showToast("Link mágico enviado por e-mail.", { tone: "success" });
   } catch (err) {
-    setAuthMessage(err instanceof Error ? err.message : "Falha no GitHub.", "");
+    setStatus(els.authMagicStatus, friendlyAuthError(err), { tone: "error" });
   }
 });
-els.oauthGoogle.addEventListener("click", async () => {
+
+els.authForgotForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setStatus(els.authForgotStatus, "");
   try {
-    await signInWithOAuth("google");
+    await requestPasswordReset(els.authForgotEmail.value);
+    setStatus(
+      els.authForgotStatus,
+      "Se o e-mail existir, enviaremos um link para redefinir a senha.",
+      { tone: "success" }
+    );
+    showToast("Link de recuperação enviado.", { tone: "success" });
   } catch (err) {
-    setAuthMessage(err instanceof Error ? err.message : "Falha no Google.", "");
+    setStatus(els.authForgotStatus, friendlyAuthError(err), { tone: "error" });
   }
 });
+
+els.authRecoveryForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  setStatus(els.authRecoveryStatus, "");
+  try {
+    await updatePassword(els.authNewPassword.value);
+    setStatus(els.authRecoveryStatus, "Senha atualizada. Você já pode usar o app.", { tone: "success" });
+    showToast("Senha redefinida com sucesso.", { tone: "success" });
+    setTimeout(() => closeAuthModal(), 900);
+  } catch (err) {
+    setStatus(els.authRecoveryStatus, friendlyAuthError(err), { tone: "error" });
+  }
+});
+
+els.oauthGoogle.addEventListener("click", () => handleOAuthClick("google"));
+els.oauthApple.addEventListener("click", () => handleOAuthClick("apple"));
+els.oauthGithub.addEventListener("click", () => handleOAuthClick("github"));
+
 els.btnSignOut.addEventListener("click", async () => {
+  closeAccountMenu();
   await signOut();
   currentUser = null;
   renderAccount();
+  showToast("Você saiu da conta.", { tone: "info" });
 });
-els.btnSyncNow.addEventListener("click", () => doSync());
+els.btnSyncNow.addEventListener("click", () => {
+  closeAccountMenu();
+  doSync();
+});
 els.btnUploadLocal.addEventListener("click", async () => {
+  closeAccountMenu();
   try {
     const result = await uploadAllLocal({ settings: { ...settings, _updatedAt: settingsUpdatedAt } });
-    els.accountSyncMeta.textContent = `Enviado: ${result.sessions} sessões, ${result.notes} notas.`;
+    showToast(`Enviado: ${result.sessions} sessões, ${result.notes} notas.`, { tone: "success" });
+    renderAccount();
   } catch (err) {
-    els.accountSyncMeta.textContent = err instanceof Error ? err.message : "Falha no envio.";
+    showToast(friendlyAuthError(err), { tone: "error" });
   }
 });
 
@@ -1319,8 +1975,34 @@ els.noteNew.addEventListener("click", () => startNoteEditor({ sessionId: lastLog
 els.noteCancel.addEventListener("click", hideNoteEditor);
 els.noteEditor.addEventListener("submit", (event) => saveNote(event));
 els.noteDelete.addEventListener("click", () => deleteCurrentNote());
-els.noteBody.addEventListener("input", updateNotePreview);
 els.notesSearch.addEventListener("input", renderNotesList);
+
+els.landingStart?.addEventListener("click", () => showApp({ mark: true }));
+els.landingEnter?.addEventListener("click", () => {
+  showApp({ mark: true });
+  openAuthModal({ view: "signin" });
+});
+els.landingLogin?.addEventListener("click", () => {
+  showApp({ mark: true });
+  openAuthModal({ view: "signin" });
+});
+els.landingPrivacy?.addEventListener("click", openPrivacy);
+els.privacyClose?.addEventListener("click", closePrivacy);
+els.privacyDone?.addEventListener("click", closePrivacy);
+els.btnOpenLanding?.addEventListener("click", () => {
+  closeAccountMenu();
+  closeAllPanels();
+  showLanding();
+});
+els.btnOpenPrivacy?.addEventListener("click", () => {
+  closeAccountMenu();
+  openPrivacy();
+});
+els.btnHomeLink?.addEventListener("click", () => {
+  closeAllPanels();
+  showLanding();
+});
+els.btnPrivacyLink?.addEventListener("click", () => openPrivacy());
 els.notesList.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
@@ -1359,32 +2041,90 @@ document.addEventListener("visibilitychange", () => {
     if (remainingMs <= 0) completePhase();
     else render();
   }
+  if (document.visibilityState === "visible" && isAlarmActive()) {
+    els.alarmBanner.hidden = false;
+  }
+  if (document.visibilityState === "hidden") {
+    // rAF throttles in background; keep end accurate via timestamp on return
+    setAmbientTick(false);
+  } else if (running && settings.ambientTick) {
+    setAmbientTick(true, settings.soundVolume);
+  }
   if (document.visibilityState === "visible" && currentUser) scheduleSync();
-});
-window.addEventListener("online", () => {
-  if (currentUser) scheduleSync();
 });
 
 ensureLegacyStatsCaptured();
 applyTheme();
 els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
 resetPhaseTiming();
-render(true);
 registerServiceWorker();
 renderAccount();
+populateSoundSelects();
+setAlarmStateListener((active) => {
+  if (!active) hideAlarmBanner();
+});
+document.addEventListener(
+  "pointerdown",
+  () => {
+    unlockAudio();
+  },
+  { once: true, passive: true }
+);
+if (notesOpenPreferred && !isMobileNotesDrawer()) {
+  openNotes().catch(() => {});
+}
 
+
+const bootView = resolveInitialView({ signedIn: false });
+if (bootView === "landing") {
+  showLanding();
+} else if (bootView === "privacy") {
+  showApp();
+  openPrivacy();
+} else {
+  showApp();
+}
+maybeOpenRecoveryFromRedirect();
 refreshCaches().catch(() => {});
 
-onAuthChange(async (_event, session) => {
+onAuthChange(async (event, session) => {
+  if (event === "PASSWORD_RECOVERY") {
+    showApp({ mark: true });
+    openAuthModal({ view: "recovery" });
+  }
   await handleAuthUser(session?.user ?? null, { offerUpload: Boolean(session?.user) });
 });
 
 getUser()
-  .then((user) => handleAuthUser(user, { offerUpload: Boolean(user) }))
+  .then((user) => {
+    if (user) {
+      const view = resolveInitialView({ signedIn: true });
+      if (view === "landing") showLanding();
+      else if (view !== "privacy") showApp({ mark: true });
+    }
+    return handleAuthUser(user, { offerUpload: Boolean(user) });
+  })
   .catch(() => {
     currentUser = null;
     renderAccount();
   });
+
+window.addEventListener("hashchange", () => {
+  const view = resolveInitialView({ signedIn: Boolean(currentUser) });
+  if (view === "landing") showLanding();
+  else if (view === "privacy") {
+    if (els.appShell.hidden) showApp();
+    openPrivacy();
+  } else if (view === "app") {
+    showApp();
+  }
+});
+
+window.addEventListener("offline", () => renderAccount());
+window.addEventListener("online", () => {
+  renderAccount();
+  if (currentUser) scheduleSync();
+});
 
 // Expose a tiny test hook for unit-style checks in Playwright.
 window.__pomodoroTest = {
@@ -1395,4 +2135,11 @@ window.__pomodoroTest = {
   sessionToRemote,
   noteToRemote,
   probeRlsWhenSignedOut,
+  friendlyAuthError,
+  openAuthModal,
+  resolveInitialView,
+  markVisited,
+  getMarkdown,
+  showApp,
+  showLanding,
 };

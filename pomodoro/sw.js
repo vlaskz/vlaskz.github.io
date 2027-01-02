@@ -1,5 +1,5 @@
 /* Pomodoro service worker — relative paths for /pomodoro/ subpath */
-const CACHE_NAME = "pomodoro-v3";
+const CACHE_NAME = "pomodoro-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -12,6 +12,9 @@ const ASSETS = [
   "./auth.js",
   "./sync.js",
   "./markdown.js",
+  "./routing.js",
+  "./notes-editor.js",
+  "./alerts.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./icons/icon-192.png",
@@ -56,8 +59,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Don't put cross-origin CDN ESM modules into the offline shell cache blindly;
-  // network-first, with cache fallback when available.
+  // CDN ESM modules (TipTap, marked, turndown, supabase): network-first, cache for offline.
   if (url.origin !== self.location.origin) {
     event.respondWith(
       fetch(request)
@@ -75,7 +77,7 @@ self.addEventListener("fetch", (event) => {
 
   const isAppShell =
     url.pathname.endsWith("/") ||
-    /\/(index\.html|app\.js|db\.js|session-io\.js|config\.js|auth\.js|sync\.js|markdown\.js|styles\.css|sw\.js)$/.test(
+    /\/(index\.html|app\.js|db\.js|session-io\.js|config\.js|auth\.js|sync\.js|markdown\.js|routing\.js|notes-editor\.js|alerts\.js|styles\.css|sw\.js)$/.test(
       url.pathname
     );
 

@@ -1,0 +1,507 @@
+/**
+ * Lazy-loaded TipTap notes editor.
+ * Stores markdown (compatible with existing notes/sync/export).
+ */
+
+import { renderMarkdown } from "./markdown.js";
+
+// esm.sh dedupes ProseMirror deps (jsDelivr +esm can load multiple model copies).
+const TIPTAP_CORE = "https://esm.sh/@tiptap/core@2.11.7";
+const TIPTAP_STARTER = "https://esm.sh/@tiptap/starter-kit@2.11.7";
+const TIPTAP_LINK = "https://esm.sh/@tiptap/extension-link@2.11.7";
+const TIPTAP_TASK_LIST = "https://esm.sh/@tiptap/extension-task-list@2.11.7";
+const TIPTAP_TASK_ITEM = "https://esm.sh/@tiptap/extension-task-item@2.11.7";
+const TIPTAP_PLACEHOLDER = "https://esm.sh/@tiptap/extension-placeholder@2.11.7";
+const TIPTAP_TYPOGRAPHY = "https://esm.sh/@tiptap/extension-typography@2.11.7";
+const MARKED = "https://esm.sh/marked@15.0.7";
+const TURNDOWN = "https://esm.sh/turndown@7.2.0";
+
+/** @type {Promise<any> | null} */
+let loadPromise = null;
+/** @type {import('@tiptap/core').Editor | null} */
+let editor = null;
+let turndownService = null;
+let markedParse = null;
+let rawMode = false;
+let onChangeCb = null;
+
+async function loadDeps() {
+  if (loadPromise) return loadPromise;
+  loadPromise = Promise.all([
+    import(TIPTAP_CORE),
+    import(TIPTAP_STARTER),
+    import(TIPTAP_LINK),
+    import(TIPTAP_TASK_LIST),
+    import(TIPTAP_TASK_ITEM),
+    import(TIPTAP_PLACEHOLDER),
+    import(TIPTAP_TYPOGRAPHY),
+    import(MARKED),
+    import(TURNDOWN),
+  ]).then(
+    ([
+      core,
+      starter,
+      link,
+      taskList,
+      taskItem,
+      placeholder,
+      typography,
+      markedMod,
+      turndownMod,
+    ]) => {
+      const TurndownService = turndownMod.default || turndownMod.TurndownService;
+      turndownService = new TurndownService({
+        headingStyle: "atx",
+        codeBlockStyle: "fenced",
+        bulletListMarker: "-",
+      });
+      turndownService.addRule("taskListItems", {
+        filter: (node) =>
+          node.nodeName === "LI" &&
+          node.getAttribute &&
+          (node.getAttribute("data-checked") != null ||
+            node.classList?.contains("task-list-item")),
+        replacement: (content, node) => {
+          const checked =
+            node.getAttribute("data-checked") === "true" ||
+            node.classList?.contains("checked") ||
+            node.querySelector?.("input[type=checkbox]:checked");
+          return `- [${checked ? "x" : " "}] ${content.trim()}\n`;
+        },
+      });
+      markedParse = markedMod.marked?.parse || markedMod.parse || markedMod.marked;
+      if (markedMod.marked?.setOptions) {
+        markedMod.marked.setOptions({ gfm: true, breaks: false });
+      }
+      return {
+        Editor: core.Editor,
+        StarterKit: starter.default || starter.StarterKit,
+        Link: link.default || link.Link,
+        TaskList: taskList.default || taskList.TaskList,
+        TaskItem: taskItem.default || taskItem.TaskItem,
+        Placeholder: placeholder.default || placeholder.Placeholder,
+        Typography: typography.default || typography.Typography,
+        Extension: core.Extension,
+        Plugin: core.Plugin || null,
+      };
+    }
+  );
+  return loadPromise;
+}
+
+function htmlToMarkdown(html) {
+  if (!turndownService) return "";
+  return turndownService.turndown(html || "").trim();
+}
+
+function sanitizeEditorHtml(html) {
+  const template = document.createElement("template");
+  template.innerHTML = String(html || "");
+  template.content.querySelectorAll("script, iframe, object, embed, link, meta").forEach((el) => el.remove());
+  template.content.querySelectorAll("*").forEach((el) => {
+    [...el.attributes].forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      const value = String(attr.value || "");
+      if (name.startsWith("on") || name === "srcdoc") {
+        el.removeAttribute(attr.name);
+        return;
+      }
+      if ((name === "href" || name === "src") && /^\s*javascript:/i.test(value)) {
+        el.removeAttribute(attr.name);
+      }
+    });
+  });
+  return template.innerHTML;
+}
+
+function markdownToHtml(md) {
+  // Prefer the app's XSS-safe renderer for trusted subset; fall back to marked+sanitize.
+  const local = renderMarkdown(md || "");
+  if (!markedParse) return local;
+  try {
+    const html = markedParse(md || "");
+    return sanitizeEditorHtml(typeof html === "string" ? html : String(html));
+  } catch {
+    return local;
+  }
+}
+
+function moveBlock(direction) {
+  if (!editor) return false;
+  const { state, view } = editor;
+  const { $from } = state.selection;
+  let depth = $from.depth;
+  while (depth > 0 && $from.node(depth).isInline) depth -= 1;
+  if (depth === 0) return false;
+  const pos = $from.before(depth);
+  const node = $from.node(depth);
+  const parent = $from.node(depth - 1);
+  if (!parent) return false;
+  const index = $from.index(depth - 1);
+  const targetIndex = direction === "up" ? index - 1 : index + 1;
+  if (targetIndex < 0 || targetIndex >= parent.childCount) return false;
+
+  let tr = state.tr;
+  if (direction === "up") {
+    const prev = parent.child(targetIndex);
+    const prevPos = pos - prev.nodeSize;
+    tr = tr.delete(pos, pos + node.nodeSize);
+    tr = tr.insert(prevPos, node);
+    const mapped = tr.mapping.map(prevPos + 1);
+    tr = tr.setSelection(state.selection.constructor.near(tr.doc.resolve(mapped)));
+  } else {
+    const next = parent.child(targetIndex);
+    tr = tr.delete(pos, pos + node.nodeSize);
+    const insertAt = tr.mapping.map(pos + next.nodeSize);
+    tr = tr.insert(insertAt, node);
+    tr = tr.setSelection(state.selection.constructor.near(tr.doc.resolve(insertAt + 1)));
+  }
+  view.dispatch(tr);
+  view.focus();
+  return true;
+}
+
+function createBlockMoveExtension(Extension) {
+  return Extension.create({
+    name: "blockMove",
+    addKeyboardShortcuts() {
+      return {
+        "Alt-ArrowUp": () => moveBlock("up"),
+        "Alt-ArrowDown": () => moveBlock("down"),
+      };
+    },
+  });
+}
+
+function setupDragHandle(root) {
+  root.querySelectorAll(".editor-drag-handle").forEach((el) => el.remove());
+  const handle = document.createElement("button");
+  handle.type = "button";
+  handle.className = "editor-drag-handle";
+  handle.title = "Arrastar bloco";
+  handle.setAttribute("aria-label", "Arrastar bloco");
+  handle.innerHTML = "⋮⋮";
+  handle.hidden = true;
+  root.appendChild(handle);
+
+  let currentBlock = null;
+  let dragging = false;
+
+  const findBlock = (clientY) => {
+    const blocks = [...root.querySelectorAll(".ProseMirror > *")];
+    return (
+      blocks.find((el) => {
+        const rect = el.getBoundingClientRect();
+        return clientY >= rect.top && clientY <= rect.bottom;
+      }) || null
+    );
+  };
+
+  const positionHandle = (block) => {
+    if (!block) {
+      handle.hidden = true;
+      currentBlock = null;
+      return;
+    }
+    currentBlock = block;
+    const rootRect = root.getBoundingClientRect();
+    const rect = block.getBoundingClientRect();
+    handle.hidden = false;
+    handle.style.top = `${rect.top - rootRect.top + root.scrollTop + 4}px`;
+  };
+
+  root.addEventListener("mousemove", (event) => {
+    if (dragging || rawMode) return;
+    const block = findBlock(event.clientY);
+    if (block) positionHandle(block);
+  });
+
+  root.addEventListener("mouseleave", () => {
+    if (!dragging) handle.hidden = true;
+  });
+
+  handle.addEventListener("pointerdown", (event) => {
+    if (!currentBlock || !editor) return;
+    event.preventDefault();
+    dragging = true;
+    handle.classList.add("is-dragging");
+    const fromBlock = currentBlock;
+    const onMove = (ev) => {
+      const over = findBlock(ev.clientY);
+      if (over && over !== fromBlock) {
+        const blocks = [...root.querySelectorAll(".ProseMirror > *")];
+        const from = blocks.indexOf(fromBlock);
+        const to = blocks.indexOf(over);
+        if (from < 0 || to < 0 || from === to) return;
+        // Move via repeated block moves for reliability with ProseMirror positions
+        const steps = Math.abs(to - from);
+        const dir = to < from ? "up" : "down";
+        // Re-select fromBlock each time by y position after moves is hard;
+        // use document order index approach through commands:
+        for (let i = 0; i < steps; i += 1) {
+          // Place caret in original block index adjusted
+          const live = [...root.querySelectorAll(".ProseMirror > *")];
+          const idx = live.indexOf(fromBlock);
+          if (idx < 0) break;
+          const targetIdx = dir === "up" ? idx - 1 : idx + 1;
+          if (targetIdx < 0 || targetIdx >= live.length) break;
+          const pos = editor.view.posAtDOM(live[idx], 0);
+          editor.chain().setTextSelection(pos).run();
+          moveBlock(dir);
+        }
+        positionHandle(fromBlock);
+      }
+    };
+    const onUp = () => {
+      dragging = false;
+      handle.classList.remove("is-dragging");
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      emitChange();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  });
+
+  return handle;
+}
+
+function emitChange() {
+  if (typeof onChangeCb === "function") onChangeCb(getMarkdown());
+}
+
+/**
+ * @param {{
+ *   element: HTMLElement,
+ *   toolbar: HTMLElement,
+ *   rawToggle: HTMLButtonElement,
+ *   rawArea: HTMLTextAreaElement,
+ *   initialMarkdown?: string,
+ *   onChange?: (md: string) => void,
+ * }} opts
+ */
+export async function mountNotesEditor(opts) {
+  const deps = await loadDeps();
+  onChangeCb = opts.onChange || null;
+  rawMode = false;
+
+  if (editor) {
+    editor.destroy();
+    editor = null;
+  }
+
+  const extensions = [
+    deps.StarterKit.configure({
+      heading: { levels: [1, 2, 3] },
+      codeBlock: { HTMLAttributes: { class: "editor-code-block" } },
+    }),
+    deps.Link.configure({
+      openOnClick: false,
+      autolink: true,
+      HTMLAttributes: { rel: "noopener noreferrer", target: "_blank" },
+      validate: (href) => /^https?:\/\//i.test(href),
+    }),
+    deps.TaskList,
+    deps.TaskItem.configure({ nested: true }),
+    deps.Placeholder.configure({ placeholder: "Escreva sua nota… Markdown e atalhos funcionam." }),
+    deps.Typography,
+    createBlockMoveExtension(deps.Extension),
+  ];
+
+  const initialHtml = markdownToHtml(opts.initialMarkdown || "");
+
+  editor = new deps.Editor({
+    element: opts.element,
+    extensions,
+    content: initialHtml,
+    editorProps: {
+      attributes: {
+        class: "rich-editor ProseMirror",
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": "Editor de nota",
+      },
+      handlePaste(_view, event) {
+        const text = event.clipboardData?.getData("text/plain") || "";
+        if (text && /(#|\*\*|`|^\s*[-*] |\[[ xX]\])/m.test(text) && !event.clipboardData?.getData("text/html")) {
+          event.preventDefault();
+          const html = markdownToHtml(text);
+          editor?.commands.insertContent(html);
+          return true;
+        }
+        return false;
+      },
+    },
+    onUpdate: () => {
+      if (!rawMode) emitChange();
+      syncToolbar(opts.toolbar);
+    },
+    onSelectionUpdate: () => syncToolbar(opts.toolbar),
+  });
+
+  wireToolbar(opts.toolbar);
+  setupDragHandle(opts.element.parentElement || opts.element);
+
+  opts.rawToggle.onclick = () => {
+    rawMode = !rawMode;
+    opts.rawToggle.setAttribute("aria-pressed", String(rawMode));
+    opts.rawToggle.textContent = rawMode ? "Ver editor" : "Markdown";
+    if (rawMode) {
+      opts.rawArea.value = getMarkdown();
+      opts.rawArea.hidden = false;
+      opts.element.hidden = true;
+      opts.toolbar.setAttribute("aria-hidden", "true");
+      opts.rawArea.focus();
+    } else {
+      const md = opts.rawArea.value;
+      editor?.commands.setContent(markdownToHtml(md), false);
+      opts.rawArea.hidden = true;
+      opts.element.hidden = false;
+      opts.toolbar.removeAttribute("aria-hidden");
+      emitChange();
+      editor?.commands.focus();
+    }
+  };
+
+  opts.rawArea.oninput = () => {
+    if (rawMode) emitChange();
+  };
+
+  opts.rawArea.hidden = true;
+  opts.element.hidden = false;
+  syncToolbar(opts.toolbar);
+  return editor;
+}
+
+export function destroyNotesEditor() {
+  if (editor) {
+    editor.destroy();
+    editor = null;
+  }
+  onChangeCb = null;
+}
+
+export function getMarkdown() {
+  if (!editor) return "";
+  if (rawMode) {
+    const raw = document.getElementById("note-raw-markdown");
+    return raw ? raw.value : "";
+  }
+  return htmlToMarkdown(editor.getHTML());
+}
+
+export function setMarkdown(md) {
+  if (!editor) return;
+  if (rawMode) {
+    const raw = document.getElementById("note-raw-markdown");
+    if (raw) raw.value = md || "";
+    return;
+  }
+  editor.commands.setContent(markdownToHtml(md || ""), false);
+}
+
+function syncToolbar(toolbar) {
+  if (!editor || !toolbar) return;
+  toolbar.querySelectorAll("[data-command]").forEach((btn) => {
+    const cmd = btn.getAttribute("data-command");
+    let active = false;
+    if (cmd === "bold") active = editor.isActive("bold");
+    if (cmd === "italic") active = editor.isActive("italic");
+    if (cmd === "strike") active = editor.isActive("strike");
+    if (cmd === "code") active = editor.isActive("code");
+    if (cmd === "heading1") active = editor.isActive("heading", { level: 1 });
+    if (cmd === "heading2") active = editor.isActive("heading", { level: 2 });
+    if (cmd === "bulletList") active = editor.isActive("bulletList");
+    if (cmd === "orderedList") active = editor.isActive("orderedList");
+    if (cmd === "taskList") active = editor.isActive("taskList");
+    if (cmd === "blockquote") active = editor.isActive("blockquote");
+    if (cmd === "codeBlock") active = editor.isActive("codeBlock");
+    if (cmd === "link") active = editor.isActive("link");
+    btn.classList.toggle("is-active", Boolean(active));
+  });
+}
+
+function wireToolbar(toolbar) {
+  if (toolbar.dataset.wired === "1") return;
+  toolbar.dataset.wired = "1";
+  toolbar.addEventListener("mousedown", (event) => {
+    const btn = event.target.closest("[data-command]");
+    if (btn) event.preventDefault();
+  });
+  toolbar.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-command]");
+    if (!btn || !editor || rawMode) return;
+    const cmd = btn.getAttribute("data-command");
+    const chain = editor.chain().focus();
+    switch (cmd) {
+      case "heading1":
+        chain.toggleHeading({ level: 1 }).run();
+        break;
+      case "heading2":
+        chain.toggleHeading({ level: 2 }).run();
+        break;
+      case "bold":
+        chain.toggleBold().run();
+        break;
+      case "italic":
+        chain.toggleItalic().run();
+        break;
+      case "strike":
+        chain.toggleStrike().run();
+        break;
+      case "code":
+        chain.toggleCode().run();
+        break;
+      case "bulletList":
+        chain.toggleBulletList().run();
+        break;
+      case "orderedList":
+        chain.toggleOrderedList().run();
+        break;
+      case "taskList":
+        chain.toggleTaskList().run();
+        break;
+      case "blockquote":
+        chain.toggleBlockquote().run();
+        break;
+      case "codeBlock":
+        chain.toggleCodeBlock().run();
+        break;
+      case "link": {
+        const prev = editor.getAttributes("link").href || "https://";
+        const url = window.prompt("URL do link (http/https):", prev);
+        if (url === null) break;
+        if (url === "") {
+          chain.extendMarkRange("link").unsetLink().run();
+        } else if (/^https?:\/\//i.test(url)) {
+          chain.extendMarkRange("link").setLink({ href: url }).run();
+        } else {
+          window.alert("Use apenas URLs http:// ou https://");
+        }
+        break;
+      }
+      case "moveUp":
+        moveBlock("up");
+        break;
+      case "moveDown":
+        moveBlock("down");
+        break;
+      default:
+        break;
+    }
+    syncToolbar(toolbar);
+    emitChange();
+  });
+}
+
+export const EDITOR_CDN_ASSETS = [
+  TIPTAP_CORE,
+  TIPTAP_STARTER,
+  TIPTAP_LINK,
+  TIPTAP_TASK_LIST,
+  TIPTAP_TASK_ITEM,
+  TIPTAP_PLACEHOLDER,
+  TIPTAP_TYPOGRAPHY,
+  MARKED,
+  TURNDOWN,
+];
