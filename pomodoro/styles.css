@@ -2763,11 +2763,16 @@ body:has(#landing:not([hidden])) .atmosphere {
   gap: var(--space-4);
 }
 
+.landing-top .brand {
+  min-width: 0;
+}
+
 .landing-name {
   color: var(--landing-ink);
   font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: -0.03em;
+  white-space: nowrap;
 }
 
 .landing-nav {
@@ -3169,6 +3174,10 @@ body:has(#landing:not([hidden])) .atmosphere {
 }
 
 @media (max-width: 640px) {
+  .landing-name {
+    font-size: 1.05rem;
+  }
+
   .landing-hero {
     gap: var(--space-5);
   }
