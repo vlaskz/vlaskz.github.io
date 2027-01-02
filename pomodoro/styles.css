@@ -223,11 +223,14 @@ html.animations-off .ring-progress {
 .zen-mode .notes-panel,
 .zen-mode .session-meta,
 .zen-mode .sync-status,
-.zen-mode .task-field {
-  opacity: 0;
-  pointer-events: none;
+.zen-mode .task-field,
+.zen-mode .app-footer-links,
+.zen-mode .shortcuts-hint {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
   transform: translateY(-6px);
-  transition: opacity 0.35s ease, transform 0.35s ease;
+  transition: opacity 0.35s ease, transform 0.35s ease, visibility 0.35s ease;
 }
 
 .zen-mode .topbar {
@@ -248,6 +251,11 @@ html.animations-off .ring-progress {
   min-height: 70vh;
   display: flex;
   flex-direction: column;
+  justify-content: center;
+}
+
+.zen-mode .app-layout.notes-open {
+  grid-template-columns: minmax(280px, 520px);
   justify-content: center;
 }
 
