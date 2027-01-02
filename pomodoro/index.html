@@ -739,9 +739,13 @@
 
     <div class="history-toolbar" role="group" aria-label="Exportar e importar">
       <button type="button" class="btn btn-secondary btn-compact" id="export-json">Exportar JSON</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-csv">Exportar CSV sessões</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-csv">Exportar CSV notas</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-pdf">Exportar PDF notas</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-csv">CSV sessões</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-csv">CSV notas</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-agenda-csv">CSV agenda</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-xlsx">XLSX</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-pdf">PDF notas</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-docs-pdf">PDF documentos</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-odt">ODT texto</button>
       <button type="button" class="btn btn-secondary btn-compact" id="import-open">Importar</button>
       <button type="button" class="btn btn-danger btn-compact" id="history-clear">Limpar tudo</button>
     </div>
@@ -749,7 +753,7 @@
       <input type="checkbox" id="export-include-settings" />
       Incluir configurações no JSON
     </label>
-    <p class="history-hint">CSV em UTF-8 com BOM, separado por ponto e vírgula (;). JSON schema v3 inclui notas e timers (v1/v2 ainda importam).</p>
+    <p class="history-hint">CSV (; / UTF-8). XLSX com abas Sessões/Matérias/Agenda/Notas/Documentos. ODT e PDF para texto (notas + documentos). Tudo no navegador.</p>
     <div id="history-list" class="history-list" aria-live="polite"></div>
   </aside>
 
