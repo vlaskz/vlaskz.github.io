@@ -731,7 +731,17 @@ export function applyDomI18n(root = document) {
   });
   root.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
     const key = el.getAttribute("data-i18n-aria-label");
-    if (key) el.setAttribute("aria-label", t(key));
+    if (!key) return;
+    const label = t(key);
+    el.setAttribute("aria-label", label);
+    // Icon-only controls expose the same string as native tooltip.
+    if (el.classList.contains("icon-btn") || el.classList.contains("btn-icon") || el.hasAttribute("data-i18n-title")) {
+      el.setAttribute("title", label);
+    }
+  });
+  root.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-title");
+    if (key) el.setAttribute("title", t(key));
   });
   if (typeof document !== "undefined") {
     document.title = t("app.title");

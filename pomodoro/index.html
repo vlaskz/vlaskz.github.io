@@ -61,7 +61,22 @@
     <symbol id="i-math-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4zM8 10h3M9.5 10v4M14 10l4 4M18 10l-4 4"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6M9 12h10"/></symbol>
     <symbol id="i-docs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7V3z"/><path d="M14 3v4h4M10 12h6M10 16h6"/></symbol>
-  </svg>
+  
+    <symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6v12M15 6v12"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0113.66-5.66M20 12a8 8 0 01-13.66 5.66M4 5v5h5M20 19v-5h-5"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l8 6-8 6V6zM18 6v12"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L18 10l-4-4L4 16v4zM12 8l4 4"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM10 5v14"/></symbol>
+    <symbol id="i-writing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16l9-9 3 3-9 9H7v-3z"/></symbol>
+    <symbol id="i-pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7V3zM14 3v4h4M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 9l5-5 5 5M5 19h14"/></symbol>
+    <symbol id="i-zip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7V3zM14 3v4h4M10 8h2M10 11h2M10 14h4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 19h14"/></symbol>
+    <symbol id="i-anchor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M8 8h8M7 16a5 5 0 0010 0"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5V4zM8 4v5h7M8 16h8"/></symbol>
+</svg>
   <a class="skip-link" href="#main" data-i18n="app.skip">Ir para o conteúdo</a>
 
   <div id="landing" class="landing" hidden>
@@ -210,14 +225,14 @@
       <aside class="subjects-rail neu-surface zen-hide" id="subjects-rail" aria-label="Matérias" hidden>
         <div class="rail-head">
           <h2 data-i18n="subjects.title">Matérias</h2>
-          <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new-rail" data-i18n="subjects.new">Nova</button>
+          <button type="button" class="btn btn-primary btn-compact btn-icon" id="timer-new-rail" title="Nova matéria" data-i18n-aria-label="subjects.new" aria-label="Nova"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg></button>
         </div>
         <input type="search" id="subjects-filter" class="neu-input" data-i18n-placeholder="subjects.search" placeholder="Buscar matéria…" data-i18n-aria-label="subjects.search" aria-label="Buscar matéria" />
         <div id="subjects-list" class="subjects-list" aria-live="polite"></div>
         <div class="pager" id="subjects-pager" hidden>
-          <button type="button" class="btn btn-ghost btn-compact" id="subjects-page-prev" aria-label="Anterior">‹</button>
+          <button type="button" class="icon-btn" id="subjects-page-prev" aria-label="Anterior" title="Anterior"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
           <span id="subjects-page-label">1</span>
-          <button type="button" class="btn btn-ghost btn-compact" id="subjects-page-next" aria-label="Próxima">›</button>
+          <button type="button" class="icon-btn" id="subjects-page-next" aria-label="Próxima" title="Próxima"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         </div>
       </aside>
 
@@ -304,9 +319,9 @@
             <div class="stage-note-head">
               <h3 id="stage-run-note-title" data-i18n="stage.note">Nota da sessão</h3>
               <div class="stage-note-actions">
-                <button type="button" class="btn btn-ghost btn-compact" id="stage-writing-focus" aria-pressed="false" title="Expandir a área de escrita" data-i18n="stage.writingFocus">Foco na escrita</button>
-                <button type="button" class="btn btn-ghost btn-compact" id="stage-note-open-panel" title="Abrir notas" data-i18n="stage.panel">Painel</button>
-                <button type="button" class="btn btn-ghost btn-compact" id="stage-note-edit" data-i18n="stage.edit">Editar</button>
+                <button type="button" class="icon-btn" id="stage-writing-focus" aria-pressed="false" title="Foco na escrita" data-i18n-aria-label="stage.writingFocus" aria-label="Foco na escrita"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-writing"/></svg></button>
+                <button type="button" class="icon-btn" id="stage-note-open-panel" title="Painel" data-i18n-aria-label="stage.panel" aria-label="Painel"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-panel"/></svg></button>
+                <button type="button" class="icon-btn" id="stage-note-edit" title="Editar" data-i18n-aria-label="stage.edit" aria-label="Editar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-edit"/></svg></button>
               </div>
             </div>
             <div class="stage-note-scroll">
@@ -333,9 +348,9 @@
               </svg>
             </div>
             <div class="controls" id="timer-controls" role="group" aria-label="Controles do timer">
-              <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)" data-i18n="stage.reset">Reiniciar</button>
-              <button type="button" class="btn btn-primary" id="btn-pause" title="Pausar (Espaço)" data-i18n="stage.pause">Pausar</button>
-              <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)" data-i18n="stage.skip">Pular</button>
+              <button type="button" class="btn btn-secondary btn-icon" id="btn-reset" title="Reiniciar (R)" data-i18n-aria-label="stage.reset" aria-label="Reiniciar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-reset"/></svg></button>
+              <button type="button" class="btn btn-primary btn-icon" id="btn-pause" title="Pausar (Espaço)" data-i18n-aria-label="stage.pause" aria-label="Pausar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pause"/></svg></button>
+              <button type="button" class="btn btn-secondary btn-icon" id="btn-skip" title="Pular (S)" data-i18n-aria-label="stage.skip" aria-label="Pular"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-skip"/></svg></button>
             </div>
             <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
           </div>
@@ -401,8 +416,8 @@
               <input type="hidden" id="notes-timer-filter" value="" />
             </div>
             <div class="notes-toolbar-actions">
-              <button type="button" class="btn btn-secondary btn-compact" id="notes-export-pdf" title="Exportar notas filtradas em PDF">PDF</button>
-              <button type="button" class="btn btn-primary btn-compact" id="note-new" data-i18n="notes.new">Nova nota</button>
+              <button type="button" class="icon-btn" id="notes-export-pdf" title="Exportar PDF" aria-label="Exportar PDF"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pdf"/></svg></button>
+              <button type="button" class="btn btn-primary btn-compact btn-icon" id="note-new" title="Nova nota" data-i18n-aria-label="notes.new" aria-label="Nova nota"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg></button>
             </div>
           </div>
             <div id="notes-list" class="notes-list" aria-live="polite"></div>
@@ -463,7 +478,7 @@
 
             <div class="import-actions">
               <button type="submit" class="btn btn-primary">Salvar nota</button>
-              <button type="button" class="btn btn-secondary" id="note-export-pdf" title="Exportar esta nota em PDF">PDF</button>
+              <button type="button" class="btn btn-secondary btn-icon" id="note-export-pdf" title="Exportar esta nota em PDF" aria-label="Exportar esta nota em PDF"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pdf"/></svg></button>
               <button type="button" class="btn btn-secondary" id="note-cancel">Cancelar</button>
               <button type="button" class="btn btn-danger" id="note-delete" hidden>Excluir</button>
             </div>
@@ -485,13 +500,13 @@
                 <input type="hidden" id="documents-timer-filter" value="" />
               </div>
               <div class="notes-toolbar-actions">
-                <label class="btn btn-secondary btn-compact" for="document-upload">
-                  Subir .md
+                <label class="icon-btn" for="document-upload" title="Subir .md" aria-label="Subir .md">
+                  <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-upload"/></svg>
                   <input type="file" id="document-upload" accept=".md,text/markdown,text/plain" hidden />
                 </label>
-                <button type="button" class="btn btn-secondary btn-compact" id="documents-import-zip" title="Importar vault Obsidian (.zip)">Zip</button>
-                <button type="button" class="btn btn-secondary btn-compact" id="documents-export-zip" title="Exportar vault Obsidian (.zip)">Exportar</button>
-                <button type="button" class="btn btn-primary btn-compact" id="document-new" data-i18n="docs.new">Novo</button>
+                <button type="button" class="icon-btn" id="documents-import-zip" title="Importar vault Obsidian (.zip)" aria-label="Importar vault Obsidian (.zip)"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-zip"/></svg></button>
+                <button type="button" class="icon-btn" id="documents-export-zip" title="Exportar vault Obsidian (.zip)" aria-label="Exportar vault Obsidian (.zip)"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-download"/></svg></button>
+                <button type="button" class="btn btn-primary btn-compact btn-icon" id="document-new" title="Novo documento" data-i18n-aria-label="docs.new" aria-label="Novo"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg></button>
               </div>
             </div>
             <div id="documents-list" class="notes-list documents-list" aria-live="polite"></div>
@@ -521,7 +536,7 @@
             <div class="document-annotations" id="document-annotations"></div>
             <div class="import-actions">
               <button type="submit" class="btn btn-primary">Salvar documento</button>
-              <button type="button" class="btn btn-secondary" id="document-copy-block" title="Criar âncora do trecho selecionado">Permalink</button>
+              <button type="button" class="btn btn-secondary btn-icon" id="document-copy-block" title="Criar âncora do trecho selecionado" aria-label="Criar âncora do trecho selecionado"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-anchor"/></svg></button>
               <button type="button" class="btn btn-secondary" id="document-cancel">Cancelar</button>
               <button type="button" class="btn btn-danger" id="document-delete" hidden>Excluir</button>
             </div>
@@ -813,9 +828,9 @@
     </div>
     <div class="agenda-toolbar">
       <div class="agenda-nav" role="group" aria-label="Navegação">
-        <button type="button" class="btn btn-secondary btn-compact" id="agenda-prev" aria-label="Anterior">‹</button>
+        <button type="button" class="icon-btn" id="agenda-prev" aria-label="Anterior" title="Anterior"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
         <button type="button" class="btn btn-secondary btn-compact" id="agenda-today" data-i18n="agenda.today">Hoje</button>
-        <button type="button" class="btn btn-secondary btn-compact" id="agenda-next" aria-label="Próximo">›</button>
+        <button type="button" class="icon-btn" id="agenda-next" aria-label="Próximo" title="Próximo"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
       </div>
       <p class="agenda-heading" id="agenda-heading">Esta semana</p>
       <div class="agenda-views" role="tablist" aria-label="Visualização">

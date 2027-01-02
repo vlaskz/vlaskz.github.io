@@ -994,7 +994,14 @@ function render(announce = false) {
   }
   updateDocumentTitle();
   if (els.btnToggle) els.btnToggle.textContent = t("stage.startFocus");
-  if (els.btnPause) els.btnPause.textContent = running ? t("stage.pause") : t("stage.resume");
+  if (els.btnPause) {
+    const pauseLabel = running ? t("stage.pause") : t("stage.resume");
+    els.btnPause.setAttribute("aria-label", pauseLabel);
+    els.btnPause.setAttribute("title", pauseLabel);
+    els.btnPause.setAttribute("data-i18n-aria-label", running ? "stage.pause" : "stage.resume");
+    const use = els.btnPause.querySelector("use");
+    if (use) use.setAttribute("href", running ? "#i-pause" : "#i-play");
+  }
   updateRing();
   updateSessionMeta();
   updateStatsView();
@@ -1059,7 +1066,14 @@ function renderStageNotePanel(note, linksExtra = []) {
       els.stageRunNoteEditor.value = note?.body || "";
     }
   }
-  if (els.stageNoteEdit) els.stageNoteEdit.textContent = stageNoteEditing ? t("stage.save") : t("stage.edit");
+  if (els.stageNoteEdit) {
+    const editLabel = stageNoteEditing ? t("stage.save") : t("stage.edit");
+    els.stageNoteEdit.setAttribute("aria-label", editLabel);
+    els.stageNoteEdit.setAttribute("title", editLabel);
+    els.stageNoteEdit.setAttribute("data-i18n-aria-label", stageNoteEditing ? "stage.save" : "stage.edit");
+    const use = els.stageNoteEdit.querySelector("use");
+    if (use) use.setAttribute("href", stageNoteEditing ? "#i-save" : "#i-edit");
+  }
   syncWritingFocusButton();
   if (els.stageRunLinks) els.stageRunLinks.innerHTML = formatLinksHtml(links);
   stageNoteDraftId = note?.id || null;
@@ -4549,7 +4563,13 @@ function syncWritingFocusButton() {
   const on = document.body.classList.contains("writing-focus");
   if (els.stageWritingFocus) {
     els.stageWritingFocus.setAttribute("aria-pressed", String(on));
-    els.stageWritingFocus.textContent = on ? t("stage.writingFocusExit") : t("stage.writingFocus");
+    const label = on ? t("stage.writingFocusExit") : t("stage.writingFocus");
+    els.stageWritingFocus.setAttribute("aria-label", label);
+    els.stageWritingFocus.setAttribute("title", label);
+    els.stageWritingFocus.setAttribute(
+      "data-i18n-aria-label",
+      on ? "stage.writingFocusExit" : "stage.writingFocus"
+    );
   }
   if (els.stageSplitter) els.stageSplitter.hidden = on || window.matchMedia("(max-width: 1099px)").matches;
 }
