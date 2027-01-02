@@ -41,15 +41,19 @@ $$f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}$$
     docTitle: "Cálculo 1: resumo da prova",
     linked: ["Limites", "Regra da cadeia"],
     backlink: "Plano de estudos",
-    doc: `Resumo para a prova de quinta. Antes, revisar [[Limites]] e [[Regra da cadeia]].
+    doc: `Resumo para a prova de quinta. Antes, revisar [[Limites]] e [[Regra da cadeia]]. Refazer as listas 3 e 4 sem consulta.
 
 ## Integral definida
 
 $$\\int_a^b f(x)\\,dx = F(b) - F(a)$$
 
-- Refazer a lista 4
+- Teorema fundamental do cálculo
 - Exercícios de área entre curvas
-- Prova do semestre passado`,
+- Prova do semestre passado
+
+## Antes da prova
+
+A integral de uma taxa de variação devolve a **variação total**. Conferir sempre os limites de integração.`,
   },
   en: {
     subjects: ["Mathematics", "Civil law", "Literature", "Physics", "Essay"],
@@ -69,15 +73,19 @@ $$f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}$$
     docTitle: "Calculus 1: exam summary",
     linked: ["Limits", "Chain rule"],
     backlink: "Study plan",
-    doc: `Summary for Thursday's exam. First, review [[Limits]] and [[Chain rule]].
+    doc: `Summary for Thursday's exam. First, review [[Limits]] and [[Chain rule]]. Redo problem sets 3 and 4 without notes.
 
 ## Definite integral
 
 $$\\int_a^b f(x)\\,dx = F(b) - F(a)$$
 
-- Redo problem set 4
+- Fundamental theorem of calculus
 - Exercises on area between curves
-- Last semester's exam`,
+- Last semester's exam
+
+## Before the exam
+
+The integral of a rate of change gives the **total change**. Always check the limits of integration.`,
   },
   es: {
     subjects: ["Matemáticas", "Derecho", "Lengua", "Física", "Redacción"],
@@ -97,15 +105,19 @@ $$f'(x) = \\lim_{h \\to 0} \\frac{f(x+h) - f(x)}{h}$$
     docTitle: "Cálculo 1: resumen del examen",
     linked: ["Límites", "Regla de la cadena"],
     backlink: "Plan de estudio",
-    doc: `Resumen para el examen del jueves. Antes, repasar [[Límites]] y [[Regla de la cadena]].
+    doc: `Resumen para el examen del jueves. Antes, repasar [[Límites]] y [[Regla de la cadena]]. Rehacer las listas 3 y 4 sin apuntes.
 
 ## Integral definida
 
 $$\\int_a^b f(x)\\,dx = F(b) - F(a)$$
 
-- Rehacer la lista 4
+- Teorema fundamental del cálculo
 - Ejercicios de área entre curvas
-- Examen del semestre pasado`,
+- Examen del semestre pasado
+
+## Antes del examen
+
+La integral de una tasa de variación devuelve la **variación total**. Revisar siempre los límites de integración.`,
   },
 };
 
@@ -262,7 +274,7 @@ async function startFocus(page, goal) {
 }
 
 /** Clip to one element so the app bar, and the brand in it, stays out of the shot. */
-async function clip(page, selector, { top = 0, until = null, maxHeight = Infinity } = {}) {
+async function clip(page, selector, { top = 0, until = null, maxHeight = Infinity, pad = 0 } = {}) {
   const box = await page.locator(selector).boundingBox();
   const y = box.y + top;
   let height = Math.min(box.height - top, maxHeight);
@@ -270,7 +282,7 @@ async function clip(page, selector, { top = 0, until = null, maxHeight = Infinit
     const end = await page.locator(until.selector).boundingBox();
     height = end.y + end.height + until.pad - y;
   }
-  return page.screenshot({ clip: { x: box.x, y, width: box.width, height } });
+  return page.screenshot({ clip: { x: box.x - pad, y: y - pad, width: box.width + 2 * pad, height: height + pad } });
 }
 
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
@@ -300,14 +312,15 @@ for (const locale of Object.keys(CONTENT)) {
       await context.close();
     }
     if (wants("docs")) {
-      const { context, page } = await open(browser, { locale, theme, width: 1100, height: 820 });
+      const { context, page } = await open(browser, { locale, theme, width: 960, height: 820 });
       await page.evaluate(async () => {
         const T = window.__pomodoroTest;
         await T.openDocuments();
         T.startDocumentEditor(T.getDocumentsCache().find((d) => d.id.endsWith("0001")));
+        document.getElementById("notes-lists-toggle").click();
       });
       await page.waitForTimeout(900);
-      await save(await clip(page, "#documents-editor-column", { top: 18, maxHeight: 448 }), `docs-${suffix}`, 1280);
+      await save(await clip(page, "#documents-pane", { top: 8, maxHeight: 500, pad: 10 }), `docs-${suffix}`, 1280);
       await context.close();
     }
   }

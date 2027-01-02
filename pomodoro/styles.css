@@ -3218,7 +3218,8 @@ body:has(#landing:not([hidden])) .atmosphere {
   }
 
   .landing-shot-docs img {
-    object-position: 0 100%;
+    aspect-ratio: 9 / 7;
+    object-position: 100% 0;
   }
 
   .landing-final {
