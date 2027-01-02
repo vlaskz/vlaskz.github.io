@@ -931,23 +931,11 @@
       <div><span class="summary-label" data-i18n="history.weekLabel">Esta semana</span><strong id="history-week-total">0 focos · 0 min</strong></div>
     </section>
 
-    <div class="history-toolbar" role="group" aria-label="Exportar e importar" data-i18n-aria-label="history.exportImport">
-      <button type="button" class="btn btn-secondary btn-compact" id="export-json" data-i18n="history.exportJson">Exportar JSON</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-csv" data-i18n="history.csvSessions">CSV sessões</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-csv" data-i18n="history.csvNotes">CSV notas</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-agenda-csv" data-i18n="history.csvAgenda">CSV agenda</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-xlsx">XLSX</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-pdf" data-i18n="history.pdfNotes">PDF notas</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-docs-pdf" data-i18n="history.pdfDocs">PDF documentos</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-odt" data-i18n="history.odt">ODT texto</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="import-open" data-i18n="history.import">Importar</button>
+    <div class="history-toolbar" role="group" aria-label="Dados" data-i18n-aria-label="dados.title">
+      <button type="button" class="btn btn-secondary btn-compact" id="dados-open" data-i18n="dados.title">Dados</button>
       <button type="button" class="btn btn-danger btn-compact" id="history-clear" data-i18n="history.clear">Limpar tudo</button>
     </div>
-    <label class="check export-settings-toggle">
-      <input type="checkbox" id="export-include-settings" />
-      <span data-i18n="history.includeSettings">Incluir configurações no JSON</span>
-    </label>
-    <p class="history-hint" data-i18n="history.exportHint">CSV (; / UTF-8). XLSX com abas Sessões/Matérias/Agenda/Notas/Documentos. ODT e PDF para texto (notas + documentos). Tudo no navegador.</p>
+    <p class="history-hint" data-i18n="dados.historyHint">Exporte ou importe notas, documentos, sessões e backup em um só lugar.</p>
     <div id="history-list" class="history-list" aria-live="polite"></div>
   </aside>
 
@@ -1089,26 +1077,40 @@
     </div>
   </div>
 
-  <div class="modal" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
-    <div class="modal-card">
+  <div class="modal" id="dados-modal" role="dialog" aria-modal="true" aria-labelledby="dados-title" hidden>
+    <div class="modal-card dados-card neu-surface glass-surface">
       <div class="settings-header">
-        <h2 id="import-title" data-i18n="history.import">Importar</h2>
-        <button type="button" class="icon-btn" id="import-close" aria-label="Fechar importação" data-i18n-aria-label="import.close">
+        <h2 id="dados-title" data-i18n="dados.title">Dados</h2>
+        <button type="button" class="icon-btn" id="dados-close" aria-label="Fechar dados" data-i18n-aria-label="dados.close">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
-      <p class="modal-copy" data-i18n="import.copy">JSON (sessões + notas + timers) ou CSV exportado por este app. Schemas v1–v3 são compatíveis.</p>
-      <label class="file-field">
-        <span class="file-field-label" data-i18n="import.chooseFile">Escolher arquivo</span>
-        <input type="file" id="import-file" accept=".json,.csv,application/json,text/csv,text/plain" />
-      </label>
-      <p class="import-error" id="import-error" role="alert" hidden></p>
-      <div class="import-preview" id="import-preview" hidden>
-        <p id="import-preview-text"></p>
-        <label class="check"><input type="checkbox" id="import-apply-settings" /><span data-i18n="import.applySettings">Aplicar configurações do arquivo (se houver)</span></label>
-        <div class="import-actions">
-          <button type="button" class="btn btn-secondary" id="import-merge" data-i18n="import.merge">Mesclar (sem duplicar id)</button>
-          <button type="button" class="btn btn-primary" id="import-replace" data-i18n="import.replace">Substituir tudo</button>
+      <div class="side-tabs dados-tabs" role="tablist" aria-label="Dados" data-i18n-aria-label="dados.title">
+        <button type="button" class="side-tab is-active" id="dados-tab-export" role="tab" aria-selected="true" aria-controls="dados-export-pane" data-i18n="dados.export">Exportar</button>
+        <button type="button" class="side-tab" id="dados-tab-import" role="tab" aria-selected="false" aria-controls="dados-import-pane" data-i18n="dados.import">Importar</button>
+      </div>
+      <div class="dados-body" id="dados-export-pane" role="tabpanel" aria-labelledby="dados-tab-export">
+        <div id="dados-groups" class="dados-groups"></div>
+        <label class="check dados-settings-toggle">
+          <input type="checkbox" id="dados-include-settings" checked />
+          <span data-i18n="dados.includeSettings">Incluir configurações no backup JSON</span>
+        </label>
+      </div>
+      <div class="dados-body" id="dados-import-pane" role="tabpanel" aria-labelledby="dados-tab-import" hidden>
+        <div class="dados-drop" id="dados-drop" tabindex="0" role="button" aria-controls="dados-file" data-i18n-aria-label="dados.dropTitle">
+          <p class="dados-drop-title" data-i18n="dados.dropTitle">Arraste um arquivo aqui</p>
+          <p class="dados-drop-hint" data-i18n="dados.dropHint">JSON, CSV, Markdown ou ZIP do Obsidian</p>
+          <button type="button" class="btn btn-secondary btn-compact" id="dados-choose" data-i18n="dados.chooseFile">Escolher arquivo</button>
+          <input type="file" id="dados-file" accept=".json,.csv,.txt,.md,.markdown,.zip,application/json,text/csv,text/markdown,application/zip" hidden />
+        </div>
+        <p class="import-error" id="dados-error" role="alert" hidden></p>
+        <div class="import-preview dados-preview" id="dados-preview" hidden>
+          <p id="dados-preview-text"></p>
+          <label class="check"><input type="checkbox" id="dados-apply-settings" /><span data-i18n="import.applySettings">Aplicar configurações do arquivo (se houver)</span></label>
+          <div class="import-actions">
+            <button type="button" class="btn btn-secondary" id="dados-merge" data-i18n="dados.merge">Mesclar</button>
+            <button type="button" class="btn btn-primary" id="dados-replace" data-i18n="dados.replace">Substituir</button>
+          </div>
         </div>
       </div>
     </div>

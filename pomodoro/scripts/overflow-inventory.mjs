@@ -75,7 +75,7 @@ const SELECTORS = [
   { id: "auth-modal", sel: "#auth-modal" },
   { id: "auth-sheet", sel: "#auth-sheet" },
   { id: "account-menu", sel: "#account-menu" },
-  { id: "import-modal", sel: "#import-modal .modal-card" },
+  { id: "dados-modal", sel: "#dados-modal .modal-card" },
   { id: "privacy-modal", sel: "#privacy-modal .modal-card" },
   { id: "ui-dialog", sel: ".ui-dialog" },
   { id: "document", sel: "html" },
@@ -178,7 +178,7 @@ async function closeAll(page) {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(120);
   await page.evaluate(() => {
-    document.querySelectorAll("[id$='-panel'], #auth-modal, #import-modal, #privacy-modal, #agenda-panel, #account-menu, #ui-dialog-host").forEach((el) => {
+    document.querySelectorAll("[id$='-panel'], #auth-modal, #dados-modal, #privacy-modal, #agenda-panel, #account-menu, #ui-dialog-host").forEach((el) => {
       if ("hidden" in el) el.hidden = true;
     });
     document.getElementById("panel-overlay")?.setAttribute("hidden", "");
@@ -310,7 +310,7 @@ const scenarios = [
     },
   },
   {
-    name: "import-modal",
+    name: "dados-modal",
     run: async (page) => {
       await closeAll(page);
       await page.evaluate(() => {
@@ -318,12 +318,12 @@ const scenarios = [
         const overlay = document.getElementById("panel-overlay");
         if (history) history.hidden = false;
         if (overlay) overlay.hidden = false;
-        document.getElementById("import-open")?.click();
+        document.getElementById("dados-open")?.click();
       });
       await page.waitForTimeout(250);
-      if (await page.locator("#import-modal:not([hidden])").count() !== 1) {
+      if (await page.locator("#dados-modal:not([hidden])").count() !== 1) {
         await page.evaluate(() => {
-          const modal = document.getElementById("import-modal");
+          const modal = document.getElementById("dados-modal");
           if (modal) modal.hidden = false;
         });
         await page.waitForTimeout(100);

@@ -967,6 +967,10 @@ export async function putScheduledSessions(records) {
   await writeScheduledRows(records || []);
 }
 
+export async function replaceScheduled(records) {
+  await writeScheduledRows(records || [], { replace: true });
+}
+
 export async function deleteScheduled(id, { hard = false } = {}) {
   if (hard) {
     try {

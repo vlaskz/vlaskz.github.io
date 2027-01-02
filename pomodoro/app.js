@@ -29,11 +29,15 @@ import {
   putNote,
   putNotes,
   putScheduled,
+  putScheduledSessions,
   putSession,
   putSessions,
   putTimer,
   putTimers,
+  putDocuments,
+  replaceDocuments,
   replaceNotes,
+  replaceScheduled,
   replaceSessions,
   replaceTimers,
   timerToSettingsMinutes,
@@ -224,6 +228,7 @@ import {
   syncGcalConnectionStatus,
 } from "./gcal.js";
 import { uiAlert, uiConfirm, uiPrompt } from "./ui-dialog.js";
+import { bindDadosPanel } from "./dados-panel.js";
 
 const STORAGE_SETTINGS = "pomodoro.settings.v1";
 const STORAGE_STATS = "pomodoro.stats.v1";
@@ -637,25 +642,8 @@ const els = {
   historyTodayTotal: document.getElementById("history-today-total"),
   historyWeekTotal: document.getElementById("history-week-total"),
   historyClear: document.getElementById("history-clear"),
-  exportJson: document.getElementById("export-json"),
-  exportCsv: document.getElementById("export-csv"),
-  exportNotesCsv: document.getElementById("export-notes-csv"),
-  exportAgendaCsv: document.getElementById("export-agenda-csv"),
-  exportXlsx: document.getElementById("export-xlsx"),
-  exportNotesPdf: document.getElementById("export-notes-pdf"),
-  exportDocsPdf: document.getElementById("export-docs-pdf"),
-  exportOdt: document.getElementById("export-odt"),
-  exportIncludeSettings: document.getElementById("export-include-settings"),
-  importOpen: document.getElementById("import-open"),
-  importModal: document.getElementById("import-modal"),
-  importClose: document.getElementById("import-close"),
-  importFile: document.getElementById("import-file"),
-  importError: document.getElementById("import-error"),
-  importPreview: document.getElementById("import-preview"),
-  importPreviewText: document.getElementById("import-preview-text"),
-  importApplySettings: document.getElementById("import-apply-settings"),
-  importMerge: document.getElementById("import-merge"),
-  importReplace: document.getElementById("import-replace"),
+  dadosOpen: document.getElementById("dados-open"),
+  dadosModal: document.getElementById("dados-modal"),
 };
 
 let settings = loadSettings();
@@ -722,9 +710,6 @@ let agendaAnchor = new Date();
 let agendaBlocks = [];
 /** @type {object[]} */
 let gcalEventsCache = [];
-
-/** @type {{ sessions: import('./db.js').SessionRecord[], notes: import('./db.js').NoteRecord[], timers: import('./db.js').TimerRecord[], settings: object | null, source: string } | null} */
-let pendingImport = null;
 
 /** @type {{ id: string | null, links: import('./db.js').NoteLink[] }} */
 let noteDraft = { id: null, links: [] };
@@ -976,6 +961,7 @@ function applyLocale(locale) {
   renderTimersList();
   renderSubjectsRail();
   renderHistory();
+  if (dadosPanel?.isOpen()) dadosPanel.renderGroups();
   updateGcalChrome();
   if (els.agendaPanel && !els.agendaPanel.hidden) renderAgenda().catch(() => {});
   if (els.noteEditorMount && !els.noteEditorMount.hidden) {
@@ -1986,7 +1972,7 @@ function anyPanelOpen() {
   return (
     !els.settingsPanel.hidden ||
     !els.historyPanel.hidden ||
-    !els.importModal.hidden ||
+    !els.dadosModal.hidden ||
     !els.authModal.hidden ||
     notesBlocking ||
     !els.accountMenu.hidden ||
@@ -2034,7 +2020,7 @@ function shouldKeepOverlay() {
   return (
     !els.settingsPanel.hidden ||
     !els.historyPanel.hidden ||
-    !els.importModal.hidden ||
+    !els.dadosModal.hidden ||
     !els.authModal.hidden ||
     !els.privacyModal.hidden ||
     (els.scheduleModal && !els.scheduleModal.hidden)
@@ -2053,7 +2039,7 @@ function closePrivacy() {
 function closeAllPanels() {
   els.settingsPanel.hidden = true;
   els.historyPanel.hidden = true;
-  els.importModal.hidden = true;
+  if (els.dadosModal) els.dadosModal.hidden = true;
   els.privacyModal.hidden = true;
   if (els.scheduleModal) els.scheduleModal.hidden = true;
   els.panelOverlay.hidden = true;
@@ -2076,7 +2062,6 @@ function closeAllPanels() {
   els.settingsOpen.setAttribute("aria-expanded", "false");
   els.historyOpen.setAttribute("aria-expanded", "false");
   els.notesOpen.setAttribute("aria-expanded", String(!els.notesPanel.hidden));
-  resetImportUi();
   syncChromeNav(getActivePrimaryView());
 }
 
@@ -2248,141 +2233,172 @@ function stampFilename(prefix, ext) {
   return `${prefix}-${stamp}.${ext}`;
 }
 
-async function exportJson() {
-  await refreshCaches();
-  const payload = buildExportPayload(sessionsCache, {
-    includeSettings: els.exportIncludeSettings.checked,
+function currentBackupPayload({ includeSettings = true } = {}) {
+  return buildExportPayload(sessionsCache, {
+    includeSettings,
     settings,
     notes: notesCache,
     timers: timersCache,
+    documents: documentsCache,
+    scheduled: scheduledCache,
   });
+}
+
+async function downloadFullBackup({ includeSettings = true } = {}) {
+  await refreshCaches();
+  const payload = currentBackupPayload({ includeSettings });
   downloadBlob(JSON.stringify(payload, null, 2), stampFilename("sos-backup", "json"), "application/json;charset=utf-8");
 }
 
-async function exportCsv() {
-  await refreshCaches();
-  downloadBlob(sessionsToCsv(sessionsCache), stampFilename("sos-sessoes", "csv"), "text/csv;charset=utf-8");
-}
-
-async function exportNotesCsv() {
-  await refreshCaches();
-  downloadBlob(notesToCsv(notesCache), stampFilename("sos-notas", "csv"), "text/csv;charset=utf-8");
-}
-
-async function exportNotesPdf() {
-  await refreshCaches();
-  await exportNotesAsPdf(notesCache, t("notes.exportAll"));
-}
-
-async function exportAgendaCsv() {
-  await refreshCaches();
-  downloadBlob(scheduledToCsv(scheduledCache), stampFilename("sos-agenda", "csv"), "text/csv;charset=utf-8");
-}
-
-async function exportXlsx() {
+async function exportDadosGroup(groupId, formatId, { includeSettings = true } = {}) {
   await refreshCaches();
   try {
-    const blob = await buildWorkbookBlob({
-      sessions: sessionsCache,
-      timers: timersCache,
-      scheduled: scheduledCache,
-      notes: notesCache,
-      documents: documentsCache,
-    });
-    downloadBlob(blob, stampFilename("sos-planilha", "xlsx"));
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : t("export.xlsxFail"), { tone: "error" });
-  }
-}
-
-async function exportDocsPdf() {
-  await refreshCaches();
-  await ensureKatexReady();
-  const win = await exportNotesDocumentsPdf(documentsCache, {
-    timers: timersCache,
-    renderMarkdown: (src) => renderNoteMarkdownForPrint(src),
-    title: t("docs.exportTitle"),
-    theme: theme === "dark" ? "dark" : "light",
-  });
-  if (!win) showToast(t("toast.allowPopups"), { tone: "warn" });
-}
-
-async function exportOdt() {
-  await refreshCaches();
-  try {
-    const docs = [
-      ...notesCache.map((n) => ({ title: n.title, body: n.body })),
-      ...documentsCache.map((d) => ({ title: d.title, body: d.body })),
-    ];
-    if (!docs.length) {
-      showToast(t("toast.nothingExport"), { tone: "warn" });
+    if (groupId === "notes") {
+      if (!notesCache.length) {
+        showToast(t("dados.nothing"), { tone: "warn" });
+        return;
+      }
+      if (formatId === "csv") {
+        downloadBlob(notesToCsv(notesCache), stampFilename("sos-notas", "csv"), "text/csv;charset=utf-8");
+      } else if (formatId === "pdf") {
+        await exportNotesAsPdf(notesCache, t("notes.exportAll"));
+        return;
+      } else if (formatId === "odt") {
+        const blob = await buildOdtBlob(notesCache.map((n) => ({ title: n.title, body: n.body })));
+        downloadBlob(blob, stampFilename("sos-notas", "odt"), "application/vnd.oasis.opendocument.text");
+      } else if (formatId === "json") {
+        const payload = buildExportPayload([], { notes: notesCache, timers: timersCache });
+        downloadBlob(JSON.stringify(payload, null, 2), stampFilename("sos-notas", "json"), "application/json;charset=utf-8");
+      } else {
+        const blob = await exportObsidianZip([], { notes: notesCache, includeNotes: true });
+        downloadBlob(blob, stampFilename("sos-notas", "zip"), "application/zip");
+      }
+    } else if (groupId === "docs") {
+      if (!documentsCache.length) {
+        showToast(t("dados.nothing"), { tone: "warn" });
+        return;
+      }
+      if (formatId === "pdf") {
+        await ensureKatexReady();
+        const win = await exportNotesDocumentsPdf(documentsCache, {
+          timers: timersCache,
+          renderMarkdown: (src) => renderNoteMarkdownForPrint(src),
+          title: t("docs.exportTitle"),
+          theme: theme === "dark" ? "dark" : "light",
+        });
+        if (!win) showToast(t("toast.allowPopups"), { tone: "warn" });
+        return;
+      }
+      if (formatId === "odt") {
+        const blob = await buildOdtBlob(documentsCache.map((d) => ({ title: d.title, body: d.body })));
+        downloadBlob(blob, stampFilename("sos-documentos", "odt"), "application/vnd.oasis.opendocument.text");
+      } else {
+        const blob = await exportObsidianZip(documentsCache);
+        downloadBlob(blob, stampFilename("sos-obsidian", "zip"), "application/zip");
+      }
+    } else if (groupId === "sessions") {
+      if (formatId === "json") {
+        const payload = buildExportPayload(sessionsCache, { notes: [], timers: timersCache, scheduled: scheduledCache });
+        downloadBlob(JSON.stringify(payload, null, 2), stampFilename("sos-sessoes", "json"), "application/json;charset=utf-8");
+      } else if (formatId === "xlsx") {
+        const blob = await buildWorkbookBlob({
+          sessions: sessionsCache,
+          timers: timersCache,
+          scheduled: scheduledCache,
+        });
+        downloadBlob(blob, stampFilename("sos-sessoes", "xlsx"));
+      } else if (formatId === "agenda") {
+        downloadBlob(scheduledToCsv(scheduledCache), stampFilename("sos-agenda", "csv"), "text/csv;charset=utf-8");
+      } else {
+        downloadBlob(sessionsToCsv(sessionsCache), stampFilename("sos-sessoes", "csv"), "text/csv;charset=utf-8");
+      }
+    } else if (formatId === "xlsx") {
+      const blob = await buildWorkbookBlob({
+        sessions: sessionsCache,
+        timers: timersCache,
+        scheduled: scheduledCache,
+        notes: notesCache,
+        documents: documentsCache,
+      });
+      downloadBlob(blob, stampFilename("sos-planilha", "xlsx"));
+    } else {
+      await downloadFullBackup({ includeSettings });
+      showToast(t("dados.exported"), { tone: "success" });
       return;
     }
-    const blob = await buildOdtBlob(docs);
-    downloadBlob(blob, stampFilename("sos-texto", "odt"), "application/vnd.oasis.opendocument.text");
+    showToast(t("dados.exported"), { tone: "success" });
   } catch (err) {
-    showToast(err instanceof Error ? err.message : t("export.odtFail"), { tone: "error" });
+    showToast(err instanceof Error ? err.message : t("dados.err.read"), { tone: "error" });
   }
 }
 
-async function exportTimersCsv() {
-  await refreshCaches();
-  downloadBlob(timersToCsv(timersCache), stampFilename("sos-timers", "csv"), "text/csv;charset=utf-8");
-}
+let dadosPanel = null;
 
-function resetImportUi() {
-  pendingImport = null;
-  els.importFile.value = "";
-  els.importError.hidden = true;
-  els.importError.textContent = "";
-  els.importPreview.hidden = true;
-  els.importPreviewText.textContent = "";
-  els.importApplySettings.checked = false;
-  els.importApplySettings.disabled = true;
-}
-
-function openImportModal() {
-  resetImportUi();
-  els.importModal.hidden = false;
+function openDadosPanel() {
+  if (!dadosPanel) return;
+  dadosPanel.open();
   els.panelOverlay.hidden = false;
-  els.importClose.focus();
 }
 
-function closeImportModal() {
-  els.importModal.hidden = true;
-  resetImportUi();
+function closeDadosPanel() {
+  if (dadosPanel?.isOpen()) dadosPanel.close();
+  else if (els.dadosModal) els.dadosModal.hidden = true;
   syncOverlay();
 }
 
-async function onImportFileChange() {
-  els.importError.hidden = true;
-  els.importPreview.hidden = true;
-  pendingImport = null;
-  const file = els.importFile.files && els.importFile.files[0];
-  if (!file) return;
-  try {
-    const parsed = parseImportText(await file.text());
-    pendingImport = {
-      sessions: parsed.sessions,
-      notes: parsed.notes,
-      timers: parsed.timers || [],
-      settings: parsed.settings,
-      source: parsed.source,
-    };
-    const timerPart = pendingImport.timers.length ? t("import.timersPart", { count: pendingImport.timers.length }) : "";
-    els.importPreviewText.textContent = t("import.preview", {
-      sessions: parsed.sessions.length,
-      notes: parsed.notes.length,
-      timers: timerPart,
-      source: parsed.source,
+async function applyDadosImport(parsed, mode, { applySettings = false } = {}) {
+  if (mode === "replace") {
+    const ok = await uiConfirm({
+      title: t("dados.replaceTitle"),
+      message: t("dados.replaceMessage"),
+      okLabel: t("dados.replaceOk"),
+      tone: "danger",
     });
-    els.importApplySettings.disabled = !parsed.settings;
-    els.importApplySettings.checked = Boolean(parsed.settings);
-    els.importPreview.hidden = false;
-  } catch (err) {
-    els.importError.textContent = err instanceof Error ? err.message : t("import.readFail");
-    els.importError.hidden = false;
+    if (!ok) return false;
+    await downloadFullBackup({ includeSettings: true });
+    showToast(t("dados.backupSaved"), { tone: "info" });
+    const notesOnlyJson =
+      parsed.source === "json" &&
+      !parsed.sessions.length &&
+      parsed.notes.length &&
+      !(parsed.documents || []).length &&
+      !(parsed.scheduled || []).length;
+    if (parsed.source === "timers-csv") {
+      await replaceTimers(parsed.timers || []);
+    } else if (parsed.source === "notes-csv" || parsed.source === "markdown" || notesOnlyJson) {
+      if (parsed.notes.length) await replaceNotes(parsed.notes);
+      if (parsed.documents?.length) await replaceDocuments(parsed.documents);
+    } else if (parsed.source === "csv") {
+      await replaceSessions(parsed.sessions);
+    } else if (parsed.source === "obsidian-zip") {
+      await replaceDocuments(parsed.documents || []);
+      if (parsed.notes.length) await replaceNotes(parsed.notes);
+    } else {
+      await replaceSessions(parsed.sessions);
+      await replaceNotes(parsed.notes);
+      if (parsed.timers) await replaceTimers(parsed.timers);
+      if (parsed.documents) await replaceDocuments(parsed.documents);
+      if (parsed.scheduled) await replaceScheduled(parsed.scheduled);
+    }
+    localStorage.setItem(STORAGE_LEGACY_STATS, JSON.stringify({ date: todayKey(), sessions: 0, focusMinutes: 0 }));
+  } else {
+    if (parsed.sessions.length) await putSessions(parsed.sessions);
+    if (parsed.notes.length) await putNotes(parsed.notes);
+    if (parsed.timers?.length) await putTimers(parsed.timers);
+    if (parsed.documents?.length) await putDocuments(parsed.documents);
+    if (parsed.scheduled?.length) await putScheduledSessions(parsed.scheduled);
   }
+  if (applySettings && parsed.settings) applyImportedSettings(parsed.settings);
+  await refreshCaches();
+  renderHistory();
+  if (!els.notesPanel.hidden) {
+    renderNotesList();
+    renderTimersList();
+    renderDocumentsList();
+  }
+  showToast(t("dados.imported"), { tone: "success" });
+  scheduleSync();
+  return true;
 }
 
 function applyImportedSettings(raw) {
@@ -2414,59 +2430,6 @@ function applyImportedSettings(raw) {
   saveSettings();
   updateAtmosphere();
   void refreshMarkdownViews();
-}
-
-async function importMerge() {
-  if (!pendingImport) return;
-  if (pendingImport.sessions.length) await putSessions(pendingImport.sessions);
-  if (pendingImport.notes.length) await putNotes(pendingImport.notes);
-  if (pendingImport.timers?.length) await putTimers(pendingImport.timers);
-  if (els.importApplySettings.checked && pendingImport.settings) applyImportedSettings(pendingImport.settings);
-  await refreshCaches();
-  renderHistory();
-  if (!els.notesPanel.hidden) {
-    renderNotesList();
-    renderTimersList();
-  }
-  closeImportModal();
-  scheduleSync();
-}
-
-async function importReplace() {
-  if (!pendingImport) return;
-  const timerPart = pendingImport.timers?.length ? t("import.timersPart", { count: pendingImport.timers.length }) : "";
-  const ok = await uiConfirm({
-    title: t("import.replaceTitle"),
-    message: t("import.replaceMessage", {
-      sessions: pendingImport.sessions.length,
-      notes: pendingImport.notes.length,
-      timers: timerPart,
-    }),
-    okLabel: t("import.replaceOk"),
-    tone: "danger",
-  });
-  if (!ok) return;
-  if (pendingImport.source === "timers-csv") {
-    await replaceTimers(pendingImport.timers || []);
-  } else if (pendingImport.source === "notes-csv" || (pendingImport.sessions.length === 0 && pendingImport.notes.length > 0 && !(pendingImport.timers || []).length)) {
-    await replaceNotes(pendingImport.notes);
-  } else if (pendingImport.notes.length === 0 && pendingImport.sessions.length > 0 && pendingImport.source === "csv") {
-    await replaceSessions(pendingImport.sessions);
-  } else {
-    await replaceSessions(pendingImport.sessions);
-    await replaceNotes(pendingImport.notes);
-    if (pendingImport.timers) await replaceTimers(pendingImport.timers);
-  }
-  localStorage.setItem(STORAGE_LEGACY_STATS, JSON.stringify({ date: todayKey(), sessions: 0, focusMinutes: 0 }));
-  if (els.importApplySettings.checked && pendingImport.settings) applyImportedSettings(pendingImport.settings);
-  await refreshCaches();
-  renderHistory();
-  if (!els.notesPanel.hidden) {
-    renderNotesList();
-    renderTimersList();
-  }
-  closeImportModal();
-  scheduleSync();
 }
 
 async function onHistoryListClick(event) {
@@ -4455,7 +4418,7 @@ async function openAgenda() {
   closeSettings();
   closeHistory();
   closeAuthModal({ restoreFocus: false });
-  if (els.importModal) els.importModal.hidden = true;
+  if (els.dadosModal) els.dadosModal.hidden = true;
   if (els.scheduleModal) els.scheduleModal.hidden = true;
   closePrivacy();
   if (!els.notesPanel.hidden) {
@@ -5190,9 +5153,9 @@ function onKeydown(event) {
       closePrivacy();
       return;
     }
-    if (!els.importModal.hidden) {
+    if (els.dadosModal && !els.dadosModal.hidden) {
       event.preventDefault();
-      closeImportModal();
+      closeDadosPanel();
       return;
     }
     if (els.scheduleModal && !els.scheduleModal.hidden) {
@@ -5718,7 +5681,7 @@ els.timerWrap?.addEventListener("click", (event) => {
 els.panelOverlay.addEventListener("click", () => {
   if (!els.authModal.hidden) closeAuthModal();
   else if (!els.privacyModal.hidden) closePrivacy();
-  else if (!els.importModal.hidden) closeImportModal();
+  else if (els.dadosModal && !els.dadosModal.hidden) closeDadosPanel();
   else if (els.agendaPanel && !els.agendaPanel.hidden) closeAgenda();
   else if (!els.settingsPanel.hidden) closeSettings();
   else if (!els.notesPanel.hidden) closeNotes();
@@ -5732,18 +5695,23 @@ document.addEventListener("click", (event) => {
   closeAccountMenu();
 });
 els.settingsForm.addEventListener("submit", onSettingsSubmit);
-els.exportJson.addEventListener("click", () => exportJson());
-els.exportCsv.addEventListener("click", () => exportCsv());
-els.exportNotesCsv.addEventListener("click", () => exportNotesCsv());
-els.exportAgendaCsv?.addEventListener("click", () => exportAgendaCsv());
-els.exportXlsx?.addEventListener("click", () => exportXlsx());
-els.exportDocsPdf?.addEventListener("click", () => exportDocsPdf());
-els.exportOdt?.addEventListener("click", () => exportOdt());
-els.importOpen.addEventListener("click", openImportModal);
-els.importClose.addEventListener("click", closeImportModal);
-els.importFile.addEventListener("change", () => onImportFileChange());
-els.importMerge.addEventListener("click", () => importMerge());
-els.importReplace.addEventListener("click", () => importReplace());
+if (els.dadosModal) {
+  dadosPanel = bindDadosPanel({
+    modal: els.dadosModal,
+    getExisting: () => ({
+      sessions: sessionsCache,
+      notes: notesCache,
+      timers: timersCache,
+      documents: documentsCache,
+      scheduled: scheduledCache,
+    }),
+    onExport: (groupId, formatId, exportOpts) => exportDadosGroup(groupId, formatId, exportOpts),
+    onImport: (parsed, mode, importOpts) => applyDadosImport(parsed, mode, importOpts),
+    onClose: () => syncOverlay(),
+    showToast,
+  });
+}
+els.dadosOpen?.addEventListener("click", () => openDadosPanel());
 els.historyClear.addEventListener("click", () => clearAllHistory());
 els.historyList.addEventListener("click", (event) => onHistoryListClick(event));
 
@@ -5963,8 +5931,6 @@ els.noteExportPdf?.addEventListener("click", async () => {
 els.stageNoteOpenPanel?.addEventListener("click", () => {
   void openNotes({ preferActiveTimer: true });
 });
-els.exportNotesPdf?.addEventListener("click", () => exportNotesPdf());
-
 els.landingStart?.addEventListener("click", () => showApp({ mark: true }));
 els.landingEnter?.addEventListener("click", () => {
   showApp({ mark: true });
@@ -7304,6 +7270,7 @@ window.__pomodoroTest = {
   putScheduled,
   getAllScheduled,
   putSession,
+  putNote,
   putTimer,
   createDefaultTimerRecord,
   refreshCaches,
@@ -7318,7 +7285,6 @@ window.__pomodoroTest = {
   uiConfirm,
   uiPrompt,
   uiAlert,
-  putNote,
   getAllNotes,
   getNote,
   deleteNote,
@@ -7330,4 +7296,6 @@ window.__pomodoroTest = {
   closeContextMenu,
   deleteNoteWithUndo,
   deleteDocumentWithUndo,
+  openDadosPanel,
+  closeDadosPanel,
 };

@@ -2106,6 +2106,183 @@ body.notes-drawer-open {
   margin-bottom: 0.65rem;
 }
 
+.dados-card {
+  width: min(100%, 520px);
+  max-height: min(92vh, 720px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-5);
+}
+
+.dados-card .settings-header {
+  margin-bottom: var(--space-3);
+}
+
+.dados-tabs {
+  margin-bottom: var(--space-3);
+}
+
+.dados-body {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.dados-body::-webkit-scrollbar {
+  display: none;
+}
+
+.dados-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.dados-group {
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  box-shadow: var(--neu-inset);
+}
+
+.dados-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 0.45rem;
+}
+
+.dados-group h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.dados-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.dados-chip {
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 0.28rem 0.7rem;
+  background: var(--glass-bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--neu-outset);
+}
+
+.dados-chip.is-active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent-btn) 18%, var(--glass-bg-solid));
+}
+
+.dados-chip:focus-visible,
+.dados-drop:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.dados-format-desc {
+  margin: 0.4rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.dados-settings-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0.75rem 0 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.dados-settings-toggle input[type="checkbox"],
+.dados-preview input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0;
+  flex-shrink: 0;
+  border-radius: 0.35rem;
+  border: 1px solid var(--glass-border);
+  background: var(--bg);
+  box-shadow: var(--neu-inset);
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+}
+
+.dados-settings-toggle input[type="checkbox"]::before,
+.dados-preview input[type="checkbox"]::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 0.15rem;
+  transform: scale(0);
+  background: var(--accent-btn);
+}
+
+.dados-settings-toggle input[type="checkbox"]:checked::before,
+.dados-preview input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+
+.dados-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 1.15rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--glass-border);
+  background: var(--bg-soft);
+  box-shadow: var(--neu-inset);
+  text-align: center;
+  cursor: pointer;
+}
+
+.dados-drop.is-over {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border));
+  background: color-mix(in srgb, var(--accent-btn) 12%, var(--bg-soft));
+}
+
+.dados-drop-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.dados-drop-hint {
+  margin: 0 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.dados-preview {
+  margin-top: 0.85rem;
+}
+
+@media (max-width: 420px) {
+  .dados-card {
+    width: 100%;
+    max-height: min(94vh, 720px);
+    padding: var(--space-4);
+  }
+
+  .dados-card .btn-primary {
+    order: 0;
+  }
+}
+
 .export-settings-toggle {
   display: flex;
   align-items: flex-start;
