@@ -106,15 +106,15 @@
       </div>
       <div class="top-actions">
         <div class="account-slot">
-          <button type="button" class="icon-btn" id="account-open" aria-label="Entrar" aria-haspopup="dialog" aria-controls="auth-modal" aria-expanded="false" title="Entrar">
+          <button type="button" class="icon-btn auth-when-out" id="account-open" aria-label="Entrar" aria-haspopup="dialog" aria-controls="auth-modal" aria-expanded="false" title="Entrar">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="8" r="3.5" />
               <path d="M5 19c1.8-3.2 4.2-4.8 7-4.8s5.2 1.6 7 4.8" />
             </svg>
           </button>
-          <button type="button" class="account-chip" id="account-menu-btn" hidden aria-label="Menu da conta" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu">
+          <button type="button" class="account-chip auth-when-in" id="account-menu-btn" hidden aria-label="Menu da conta" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" title="Conta">
             <span class="account-chip-avatar" id="account-chip-avatar" aria-hidden="true">?</span>
-            <img class="account-chip-img" id="account-chip-img" alt="" width="28" height="28" hidden />
+            <img class="account-chip-img" id="account-chip-img" alt="" width="28" height="28" hidden referrerpolicy="no-referrer" />
             <span class="account-chip-meta">
               <span class="account-chip-name" id="account-chip-name">Conta</span>
               <span class="account-chip-sync" id="account-chip-sync">offline</span>
@@ -124,7 +124,7 @@
             <div class="account-menu-header">
               <div class="account-menu-avatar-wrap">
                 <span class="account-chip-avatar" id="account-menu-initials" aria-hidden="true">?</span>
-                <img class="account-chip-img" id="account-menu-img" alt="" width="40" height="40" hidden />
+                <img class="account-chip-img" id="account-menu-img" alt="" width="40" height="40" hidden referrerpolicy="no-referrer" />
               </div>
               <div>
                 <strong id="account-menu-name">Usuário</strong>
@@ -140,19 +140,19 @@
             <button type="button" class="account-menu-item danger" id="btn-sign-out" role="menuitem">Sair</button>
           </div>
         </div>
-        <button type="button" class="icon-btn" id="agenda-open" aria-label="Abrir agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)">
+        <button type="button" class="icon-btn" id="agenda-open" aria-label="Agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="5" width="18" height="16" rx="2" />
             <path d="M3 10h18M8 3v4M16 3v4" />
           </svg>
         </button>
-        <button type="button" class="icon-btn" id="notes-open" aria-label="Mostrar ou ocultar painel lateral" aria-controls="notes-panel" aria-expanded="false" title="Painel (N)">
+        <button type="button" class="icon-btn" id="notes-open" aria-label="Notas e timers" aria-controls="notes-panel" aria-expanded="false" title="Notas e timers (N)">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M5 4h11l3 3v13H5z" />
             <path d="M16 4v4h4M8 11h8M8 15h6" />
           </svg>
         </button>
-        <button type="button" class="icon-btn" id="history-open" aria-label="Abrir histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
+        <button type="button" class="icon-btn" id="history-open" aria-label="Histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v5l3 2" />
@@ -164,7 +164,7 @@
             <path d="M4 12h4M16 12h4M12 4v4M12 16v4" />
           </svg>
         </button>
-        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Alternar tema claro" title="Alternar tema">
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Tema claro ou escuro" title="Tema claro / escuro">
           <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="4" />
             <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
@@ -173,7 +173,7 @@
             <path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z" />
           </svg>
         </button>
-        <button type="button" class="icon-btn" id="settings-open" aria-label="Abrir configurações" aria-controls="settings-panel" aria-expanded="false" title="Configurações">
+        <button type="button" class="icon-btn" id="settings-open" aria-label="Configurações" aria-controls="settings-panel" aria-expanded="false" title="Configurações">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" />
             <path d="M19.4 13a7.8 7.8 0 0 0 .1-2l2-1.2-2-3.4-2.3.7a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.5 2.9a7.6 7.6 0 0 0-1.7 1L6.5 6.4l-2 3.4 2 1.2a7.8 7.8 0 0 0 .1 2l-2 1.2 2 3.4 2.3-.7a7.6 7.6 0 0 0 1.7 1L11 21h4l.5-2.9a7.6 7.6 0 0 0 1.7-1l2.3.7 2-3.4-2-1.2z" />
@@ -250,9 +250,9 @@
         </div>
 
         <div class="side-pane" id="timers-pane" role="tabpanel" aria-labelledby="tab-timers">
-          <div class="notes-toolbar">
+          <div class="notes-toolbar timers-toolbar">
             <p class="side-pane-lead">Timers por disciplina. Selecione para usar no centro.</p>
-            <button type="button" class="btn btn-primary btn-compact" id="timer-new">Novo timer</button>
+            <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new">Novo timer</button>
           </div>
           <form id="timer-editor" class="note-editor timer-editor" hidden>
             <label>Nome<input type="text" id="timer-name" maxlength="80" required placeholder="Ex.: Matemática" /></label>
@@ -580,13 +580,24 @@
       </div>
     </div>
     <div class="agenda-gcal-bar glass-surface">
-      <label class="check"><input type="checkbox" id="gcal-toggle" />Mostrar Google Agenda</label>
-      <button type="button" class="btn btn-secondary btn-compact auth-when-in" id="gcal-connect">Conectar Google Agenda</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="gcal-reconnect" hidden>Reconectar Google Agenda</button>
-      <label class="agenda-cal-picker" id="gcal-picker-wrap" hidden>
-        Calendários
-        <select id="gcal-calendars" multiple size="3"></select>
+      <label class="switch" title="Mostrar eventos do Google Agenda">
+        <input type="checkbox" id="gcal-toggle" />
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="switch-label">Mostrar Google Agenda</span>
       </label>
+      <div class="agenda-gcal-actions">
+        <button type="button" class="btn btn-secondary btn-compact" id="gcal-connect" hidden>Conectar Google Agenda</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="gcal-reconnect" hidden>Reconectar Google Agenda</button>
+        <button type="button" class="btn btn-ghost btn-compact" id="gcal-disconnect" hidden>Desconectar</button>
+      </div>
+      <div class="agenda-gcal-account" id="gcal-account" hidden>
+        <span class="agenda-gcal-account-label">Conta</span>
+        <strong id="gcal-account-email"></strong>
+      </div>
+      <div class="agenda-cal-picker" id="gcal-picker-wrap" hidden>
+        <span class="agenda-cal-picker-label">Calendários</span>
+        <div class="agenda-cal-chips" id="gcal-calendars" role="group" aria-label="Calendários do Google"></div>
+      </div>
       <p class="agenda-gcal-status" id="gcal-status" role="status"></p>
     </div>
     <div class="agenda-layout">
@@ -594,11 +605,14 @@
       <aside class="agenda-summary glass-surface" aria-labelledby="agenda-summary-title">
         <h3 id="agenda-summary-title">Resumo do período</h3>
         <p class="agenda-summary-total" id="agenda-summary-total">0 min</p>
-        <div class="agenda-donut-wrap">
+        <div class="agenda-donut-wrap" id="agenda-donut-wrap">
           <svg class="agenda-donut" id="agenda-donut" viewBox="0 0 42 42" aria-hidden="true"></svg>
+          <div class="agenda-empty-state" id="agenda-empty">
+            <p>Nenhum foco concluído neste período.</p>
+            <p class="history-hint">Conclua sessões de foco para ver o tempo por disciplina.</p>
+          </div>
         </div>
         <ul class="agenda-subject-list" id="agenda-subject-list"></ul>
-        <p class="history-empty" id="agenda-empty" hidden>Nenhum foco concluído neste período.</p>
       </aside>
     </div>
     <div class="agenda-detail glass-surface" id="agenda-detail" hidden>

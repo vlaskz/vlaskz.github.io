@@ -98,6 +98,7 @@ import {
 import {
   addDays,
   blockStyleForDay,
+  formatAgendaDayHead,
   formatAgendaHeading,
   formatDurationShort,
   hourLabel,
@@ -111,7 +112,10 @@ import {
 import {
   clearGcalToken,
   connectGoogleCalendar,
+  disconnectGoogleCalendar,
   friendlyGcalError,
+  getGcalAccountEmail,
+  getGcalTokenState,
   getStoredGcalToken,
   isGcalLayerEnabled,
   listGoogleCalendars,
@@ -120,7 +124,9 @@ import {
   loadSelectedCalendarIds,
   refreshGcalTokenFromSession,
   saveSelectedCalendarIds,
+  setGcalAccountEmail,
   setGcalLayerEnabled,
+  setGcalTokenState,
 } from "./gcal.js";
 import { uiAlert, uiConfirm, uiPrompt } from "./ui-dialog.js";
 
@@ -331,9 +337,13 @@ const els = {
   gcalToggle: document.getElementById("gcal-toggle"),
   gcalConnect: document.getElementById("gcal-connect"),
   gcalReconnect: document.getElementById("gcal-reconnect"),
+  gcalDisconnect: document.getElementById("gcal-disconnect"),
+  gcalAccount: document.getElementById("gcal-account"),
+  gcalAccountEmail: document.getElementById("gcal-account-email"),
   gcalPickerWrap: document.getElementById("gcal-picker-wrap"),
   gcalCalendars: document.getElementById("gcal-calendars"),
   gcalStatus: document.getElementById("gcal-status"),
+  agendaDonutWrap: document.getElementById("agenda-donut-wrap"),
   landing: document.getElementById("landing"),
   appShell: document.getElementById("app-shell"),
   landingStart: document.getElementById("landing-start"),
@@ -1431,14 +1441,25 @@ function syncLabel() {
 }
 
 function applyAvatar(imgEl, initialsEl, display) {
+  const showInitials = () => {
+    imgEl.removeAttribute("src");
+    imgEl.hidden = true;
+    initialsEl.hidden = false;
+    initialsEl.textContent = display.initials || "?";
+  };
   if (display.avatar) {
+    imgEl.referrerPolicy = "no-referrer";
+    imgEl.decoding = "async";
+    imgEl.onerror = () => showInitials();
+    imgEl.onload = () => {
+      imgEl.hidden = false;
+      initialsEl.hidden = true;
+    };
     imgEl.src = display.avatar;
     imgEl.hidden = false;
     initialsEl.hidden = true;
   } else {
-    imgEl.hidden = true;
-    initialsEl.hidden = false;
-    initialsEl.textContent = display.initials || "?";
+    showInitials();
   }
 }
 
@@ -2059,7 +2080,10 @@ function renderTimersList() {
       const active = t.id === activeTimerId;
       const subject = t.subject ? `<span class="entry-meta">${escapeHtml(t.subject)}</span>` : "";
       return `
-        <article class="timer-card${active ? " is-active" : ""}" data-timer-id="${t.id}" style="--timer-color:${escapeHtml(t.color || TIMER_COLORS[0])}">
+        <article class="timer-card${active ? " is-active" : ""}" data-timer-id="${t.id}" draggable="true" style="--timer-color:${escapeHtml(t.color || TIMER_COLORS[0])}">
+          <button type="button" class="timer-drag-handle" data-drag-handle aria-label="Arrastar para reordenar" title="Arrastar para reordenar">
+            <span aria-hidden="true">⋮⋮</span>
+          </button>
           <button type="button" class="timer-select" data-select-timer="${t.id}" aria-pressed="${active}">
             <span class="timer-card-swatch" aria-hidden="true"></span>
             <span class="timer-card-copy">
@@ -2067,11 +2091,18 @@ function renderTimersList() {
               ${subject}
               <span class="entry-meta">${Math.round((t.focusSeconds || 1500) / 60)} / ${Math.round((t.shortBreakSeconds || 300) / 60)} / ${Math.round((t.longBreakSeconds || 900) / 60)} min</span>
             </span>
+            ${active ? `<span class="timer-active-badge">Ativo</span>` : ""}
           </button>
           <div class="timer-card-actions">
-            <button type="button" class="btn btn-ghost btn-compact" data-edit-timer="${t.id}">Editar</button>
-            <button type="button" class="btn btn-ghost btn-compact" data-move-timer="up" data-timer-id="${t.id}" ${index === 0 ? "disabled" : ""} aria-label="Mover para cima">↑</button>
-            <button type="button" class="btn btn-ghost btn-compact" data-move-timer="down" data-timer-id="${t.id}" ${index === timersCache.length - 1 ? "disabled" : ""} aria-label="Mover para baixo">↓</button>
+            <button type="button" class="btn btn-ghost btn-compact" data-move-timer="up" data-timer-id="${t.id}" ${index === 0 ? "disabled" : ""} aria-label="Mover para cima" title="Mover para cima">↑</button>
+            <button type="button" class="btn btn-ghost btn-compact" data-move-timer="down" data-timer-id="${t.id}" ${index === timersCache.length - 1 ? "disabled" : ""} aria-label="Mover para baixo" title="Mover para baixo">↓</button>
+            <details class="timer-menu">
+              <summary class="btn btn-ghost btn-compact" aria-label="Mais ações">⋯</summary>
+              <div class="timer-menu-pop" role="menu">
+                <button type="button" role="menuitem" data-edit-timer="${t.id}">Editar</button>
+                <button type="button" role="menuitem" class="danger" data-archive-timer="${t.id}">Arquivar</button>
+              </div>
+            </details>
           </div>
         </article>`;
     })
@@ -2160,20 +2191,99 @@ async function reorderTimer(id, direction) {
 async function onTimersListClick(event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  if (target.closest("[data-drag-handle]")) return;
   const selectId = target.closest("[data-select-timer]")?.getAttribute("data-select-timer");
   if (selectId) {
     await selectActiveTimer(selectId, { reset: true, applySettings: true });
     return;
   }
-  const editId = target.getAttribute("data-edit-timer");
+  const editId = target.closest("[data-edit-timer]")?.getAttribute("data-edit-timer");
   if (editId) {
+    const menu = target.closest("details.timer-menu");
+    if (menu) menu.open = false;
     const timer = timersCache.find((t) => t.id === editId);
     if (timer) startTimerEditor(timer);
+    return;
+  }
+  const archiveId = target.closest("[data-archive-timer]")?.getAttribute("data-archive-timer");
+  if (archiveId) {
+    const menu = target.closest("details.timer-menu");
+    if (menu) menu.open = false;
+    const timer = timersCache.find((t) => t.id === archiveId);
+    if (!timer) return;
+    const ok = await uiConfirm({
+      title: "Arquivar timer",
+      message: `Arquivar “${timer.name || "Timer"}”?`,
+      confirmLabel: "Arquivar",
+      danger: true,
+    });
+    if (!ok) return;
+    await putTimer({ ...timer, archived: true, updatedAt: new Date().toISOString() });
+    if (activeTimerId === archiveId) {
+      const next = (await listTimers()).find((t) => !t.archived);
+      activeTimerId = next?.id || null;
+      saveActiveTimerId(activeTimerId);
+      if (next) applyTimerToSettings(next);
+    }
+    await refreshCaches();
+    renderTimersList();
+    render();
+    scheduleSync();
     return;
   }
   const move = target.getAttribute("data-move-timer");
   const moveId = target.getAttribute("data-timer-id");
   if (move && moveId) await reorderTimer(moveId, move);
+}
+
+let dragTimerId = null;
+
+function onTimersListDragStart(event) {
+  const card = event.target instanceof HTMLElement ? event.target.closest(".timer-card") : null;
+  if (!card || !(event instanceof DragEvent) || !event.dataTransfer) return;
+  dragTimerId = card.getAttribute("data-timer-id");
+  if (!dragTimerId) return;
+  card.classList.add("is-dragging");
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", dragTimerId);
+}
+
+function onTimersListDragEnd(event) {
+  const card = event.target instanceof HTMLElement ? event.target.closest(".timer-card") : null;
+  card?.classList.remove("is-dragging");
+  els.timersList?.querySelectorAll(".timer-card.is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+  dragTimerId = null;
+}
+
+function onTimersListDragOver(event) {
+  if (!(event instanceof DragEvent) || !dragTimerId) return;
+  event.preventDefault();
+  const card = event.target instanceof HTMLElement ? event.target.closest(".timer-card") : null;
+  if (!card || card.getAttribute("data-timer-id") === dragTimerId) return;
+  els.timersList?.querySelectorAll(".timer-card.is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+  card.classList.add("is-drop-target");
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+}
+
+async function onTimersListDrop(event) {
+  if (!(event instanceof DragEvent)) return;
+  event.preventDefault();
+  const card = event.target instanceof HTMLElement ? event.target.closest(".timer-card") : null;
+  const fromId = dragTimerId || event.dataTransfer?.getData("text/plain");
+  const toId = card?.getAttribute("data-timer-id");
+  els.timersList?.querySelectorAll(".timer-card.is-drop-target").forEach((el) => el.classList.remove("is-drop-target"));
+  if (!fromId || !toId || fromId === toId) return;
+  const fromIndex = timersCache.findIndex((t) => t.id === fromId);
+  const toIndex = timersCache.findIndex((t) => t.id === toId);
+  if (fromIndex < 0 || toIndex < 0) return;
+  const next = timersCache.slice();
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  const now = new Date().toISOString();
+  await Promise.all(next.map((timer, index) => putTimer({ ...timer, sortOrder: index, updatedAt: now })));
+  await refreshCaches();
+  renderTimersList();
+  scheduleSync();
 }
 
 /* -------------------- Agenda -------------------- */
@@ -2217,14 +2327,47 @@ function setAgendaView(view) {
   }
 }
 
+function renderGcalCalendarChips(calendars) {
+  if (!els.gcalCalendars) return;
+  const selected = new Set(loadSelectedCalendarIds());
+  const list = calendars || [];
+  if (!list.length) {
+    els.gcalCalendars.innerHTML = `<p class="history-hint">Nenhum calendário encontrado.</p>`;
+    return;
+  }
+  els.gcalCalendars.innerHTML = list
+    .map((cal) => {
+      const color = cal.backgroundColor || cal.color || "#9aa0a6";
+      const checked = selected.size ? selected.has(cal.id) : Boolean(cal.selected || cal.primary);
+      return `
+        <label class="agenda-cal-chip" style="--cal-color:${escapeHtml(color)}">
+          <input type="checkbox" value="${escapeHtml(cal.id)}" ${checked ? "checked" : ""} />
+          <span class="agenda-cal-chip-swatch" aria-hidden="true"></span>
+          <span class="agenda-cal-chip-label">${escapeHtml(cal.summary || cal.id)}</span>
+        </label>`;
+    })
+    .join("");
+  const ids = [...els.gcalCalendars.querySelectorAll("input:checked")].map((input) => input.value);
+  saveSelectedCalendarIds(ids.length ? ids : list.filter((c) => c.primary).map((c) => c.id));
+}
+
 function updateGcalChrome() {
   const enabled = isGcalLayerEnabled();
   const token = getStoredGcalToken();
-  const signedIn = Boolean(currentUser);
-  // Connect for first opt-in; Reconectar when the layer is on but the token is missing/expired.
-  if (els.gcalConnect) els.gcalConnect.hidden = !signedIn || Boolean(token) || enabled;
-  if (els.gcalReconnect) els.gcalReconnect.hidden = !signedIn || Boolean(token) || !enabled;
-  if (els.gcalPickerWrap) els.gcalPickerWrap.hidden = !(enabled && token);
+  const tokenState = getGcalTokenState();
+  const email = getGcalAccountEmail() || "";
+  const connected = Boolean(token) && tokenState === "ok";
+  const expired = !connected && (tokenState === "expired" || Boolean(email && !token));
+
+  if (els.gcalToggle) els.gcalToggle.checked = enabled;
+  // Exclusive actions: connect | reconnect | connected+disconnect
+  if (els.gcalConnect) els.gcalConnect.hidden = connected || expired;
+  if (els.gcalReconnect) els.gcalReconnect.hidden = !expired;
+  if (els.gcalDisconnect) els.gcalDisconnect.hidden = !connected;
+  if (els.gcalAccount) els.gcalAccount.hidden = !(connected && email);
+  if (els.gcalAccountEmail) els.gcalAccountEmail.textContent = email || "";
+  if (els.gcalPickerWrap) els.gcalPickerWrap.hidden = !(enabled && connected);
+  if (!connected && els.gcalCalendars) els.gcalCalendars.innerHTML = "";
 }
 
 function setGcalStatus(message, { tone = "info" } = {}) {
@@ -2242,7 +2385,7 @@ function gcalEventsToBlocks(events) {
       title: event.title || "(sem título)",
       start,
       end,
-      color: "#9aa0a6",
+      color: event.color || "#9aa0a6",
       subject: null,
       timerId: null,
       session: null,
@@ -2257,6 +2400,7 @@ function renderAgendaSummary(sessionBlocks) {
   const { rows, totalMs } = summarizeBySubject(sessionBlocks);
   if (els.agendaSummaryTotal) els.agendaSummaryTotal.textContent = formatDurationShort(totalMs);
   if (els.agendaEmpty) els.agendaEmpty.hidden = rows.length > 0;
+  if (els.agendaDonutWrap) els.agendaDonutWrap.classList.toggle("is-empty", rows.length === 0);
   if (els.agendaSubjectList) {
     els.agendaSubjectList.innerHTML = rows
       .map(
@@ -2288,25 +2432,66 @@ function renderAgendaSummary(sessionBlocks) {
   }
 }
 
-function renderDayColumn(day, blocks) {
-  const dayStart = startOfDay(day);
-  const label = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "numeric" }).format(day);
-  const hours = Array.from({ length: 24 }, (_, h) => `<div class="agenda-hour" style="top:${(h / 24) * 100}%"><span>${hourLabel(h)}</span></div>`).join("");
-  const items = blocks
-    .filter((b) => b.end >= dayStart && b.start <= addDays(dayStart, 1))
-    .map((block) => {
-      const style = blockStyleForDay(block, dayStart);
-      return `<button type="button" class="agenda-block agenda-block-${block.source}" data-block-id="${escapeHtml(block.id)}" style="top:${style.top};height:${style.height};--block-color:${escapeHtml(block.color)}"><span>${escapeHtml(block.title)}</span></button>`;
+function isSameDay(a, b) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+function renderTimedBoard(days, blocks) {
+  const today = new Date();
+  const showNow = days.some((day) => isSameDay(day, today));
+  const nowTop = ((today.getHours() * 60 + today.getMinutes()) / (24 * 60)) * 100;
+  const gutter = Array.from({ length: 24 }, (_, h) => {
+    return `<div class="agenda-gutter-hour" style="top:${(h / 24) * 100}%"><span>${hourLabel(h)}</span></div>`;
+  }).join("");
+  const heads = days
+    .map((day) => {
+      const dayStart = startOfDay(day);
+      const isToday = isSameDay(day, today);
+      return `<header class="agenda-day-head${isToday ? " is-today" : ""}" data-day="${dayStart.toISOString()}">${escapeHtml(formatAgendaDayHead(day))}</header>`;
+    })
+    .join("");
+  const cols = days
+    .map((day) => {
+      const dayStart = startOfDay(day);
+      const isToday = isSameDay(day, today);
+      const items = blocks
+        .filter((b) => b.end > dayStart && b.start < addDays(dayStart, 1))
+        .map((block) => {
+          const style = blockStyleForDay(block, dayStart);
+          return `<button type="button" class="agenda-block agenda-block-${block.source}" data-block-id="${escapeHtml(block.id)}" style="top:${style.top};height:${style.height};--block-color:${escapeHtml(block.color)}"><span>${escapeHtml(block.title)}</span></button>`;
+        })
+        .join("");
+      const nowLine = isToday
+        ? `<div class="agenda-now-line" style="top:${nowTop}%" aria-hidden="true"><span></span></div>`
+        : "";
+      return `<div class="agenda-day-col${isToday ? " is-today" : ""}" data-day="${dayStart.toISOString()}">${nowLine}${items}</div>`;
     })
     .join("");
   return `
-    <div class="agenda-day-col" data-day="${dayStart.toISOString()}">
-      <header class="agenda-day-head">${escapeHtml(label)}</header>
-      <div class="agenda-day-grid">
-        ${hours}
-        ${items}
+    <div class="agenda-timeboard agenda-cols-${days.length}">
+      <div class="agenda-timeboard-head">
+        <div class="agenda-gutter-spacer" aria-hidden="true"></div>
+        <div class="agenda-day-heads">${heads}</div>
+      </div>
+      <div class="agenda-timeboard-body" data-agenda-scroll>
+        <div class="agenda-gutter" aria-hidden="true">${gutter}</div>
+        <div class="agenda-day-cols">${cols}</div>
       </div>
     </div>`;
+}
+
+function scrollAgendaToWorkingHours() {
+  const scroller = els.agendaBoard?.querySelector("[data-agenda-scroll]");
+  if (!scroller) return;
+  const bodyHeight = scroller.querySelector(".agenda-day-cols")?.scrollHeight || scroller.scrollHeight;
+  const hourHeight = bodyHeight / 24;
+  const now = new Date();
+  const targetHour = Math.max(0, Math.min(20, now.getHours() >= 7 ? now.getHours() - 1 : 7));
+  scroller.scrollTop = Math.round(targetHour * hourHeight);
 }
 
 function renderMonthBoard(range, blocks) {
@@ -2339,26 +2524,21 @@ function renderMonthBoard(range, blocks) {
 async function loadGcalForRange(range) {
   if (!isGcalLayerEnabled()) {
     gcalEventsCache = [];
+    updateGcalChrome();
     return [];
   }
   try {
     await refreshGcalTokenFromSession();
     if (!getStoredGcalToken()) {
+      if (getGcalAccountEmail()) setGcalTokenState("expired");
       setGcalStatus(friendlyGcalError({ code: "GCAL_TOKEN_MISSING" }), { tone: "warn" });
       gcalEventsCache = [];
       updateGcalChrome();
       return [];
     }
+    setGcalTokenState("ok");
     const calendars = loadCachedCalendars().length ? loadCachedCalendars() : await listGoogleCalendars();
-    if (els.gcalCalendars) {
-      const selected = new Set(loadSelectedCalendarIds());
-      els.gcalCalendars.innerHTML = calendars
-        .map(
-          (cal) =>
-            `<option value="${escapeHtml(cal.id)}" ${selected.has(cal.id) ? "selected" : ""}>${escapeHtml(cal.summary)}</option>`
-        )
-        .join("");
-    }
+    renderGcalCalendarChips(calendars);
     const events = await listGoogleEvents({
       timeMin: range.start.toISOString(),
       timeMax: range.end.toISOString(),
@@ -2372,6 +2552,7 @@ async function loadGcalForRange(range) {
     return events;
   } catch (err) {
     gcalEventsCache = [];
+    if (err?.code === "GCAL_TOKEN_EXPIRED") setGcalTokenState("expired");
     setGcalStatus(friendlyGcalError(err), { tone: "error" });
     updateGcalChrome();
     return [];
@@ -2394,9 +2575,10 @@ async function renderAgenda() {
   } else {
     els.agendaBoard.className = `agenda-board is-${agendaView}`;
     const days = agendaView === "day" ? [range.start] : range.days;
-    els.agendaBoard.innerHTML = `<div class="agenda-week-grid agenda-cols-${days.length}">${days
-      .map((day) => renderDayColumn(day, agendaBlocks))
-      .join("")}</div>`;
+    els.agendaBoard.innerHTML = renderTimedBoard(days, agendaBlocks);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => scrollAgendaToWorkingHours());
+    });
   }
 }
 
@@ -2444,7 +2626,10 @@ async function handleGcalConnect() {
     const result = await connectGoogleCalendar();
     if (result?.redirected) return;
     setGcalLayerEnabled(true);
+    setGcalTokenState("ok");
     if (els.gcalToggle) els.gcalToggle.checked = true;
+    const email = currentUser?.email || currentUser?.user_metadata?.email || "";
+    if (email) setGcalAccountEmail(email);
     setGcalStatus("Google Agenda conectado.", { tone: "success" });
     updateGcalChrome();
     if (!els.agendaPanel.hidden) await renderAgenda();
@@ -2455,7 +2640,23 @@ async function handleGcalConnect() {
 
 async function handleGcalReconnect() {
   clearGcalToken();
+  setGcalTokenState("missing");
   await handleGcalConnect();
+}
+
+async function handleGcalDisconnect() {
+  const ok = await uiConfirm({
+    title: "Desconectar Google Agenda",
+    message: "Remover a conexão com o Google Agenda neste dispositivo?",
+    confirmLabel: "Desconectar",
+    danger: true,
+  });
+  if (!ok) return;
+  disconnectGoogleCalendar();
+  if (els.gcalToggle) els.gcalToggle.checked = false;
+  setGcalStatus("Google Agenda desconectado.", { tone: "info" });
+  updateGcalChrome();
+  if (!els.agendaPanel.hidden) await renderAgenda();
 }
 
 /* -------------------- misc -------------------- */
@@ -2878,6 +3079,10 @@ els.timerColorSwatches?.addEventListener("click", (event) => {
   syncTimerSwatchSelection();
 });
 els.timersList?.addEventListener("click", (event) => onTimersListClick(event));
+els.timersList?.addEventListener("dragstart", (event) => onTimersListDragStart(event));
+els.timersList?.addEventListener("dragend", (event) => onTimersListDragEnd(event));
+els.timersList?.addEventListener("dragover", (event) => onTimersListDragOver(event));
+els.timersList?.addEventListener("drop", (event) => onTimersListDrop(event));
 
 els.agendaOpen?.addEventListener("click", () => openAgenda());
 els.agendaClose?.addEventListener("click", () => closeAgenda());
@@ -2930,8 +3135,9 @@ els.gcalToggle?.addEventListener("change", async () => {
 });
 els.gcalConnect?.addEventListener("click", () => handleGcalConnect());
 els.gcalReconnect?.addEventListener("click", () => handleGcalReconnect());
+els.gcalDisconnect?.addEventListener("click", () => handleGcalDisconnect());
 els.gcalCalendars?.addEventListener("change", async () => {
-  const ids = [...els.gcalCalendars.selectedOptions].map((opt) => opt.value);
+  const ids = [...els.gcalCalendars.querySelectorAll("input:checked")].map((input) => input.value);
   saveSelectedCalendarIds(ids);
   if (!els.agendaPanel.hidden) await renderAgenda();
 });

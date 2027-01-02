@@ -86,24 +86,52 @@ export function shiftAnchor(view, anchor, delta) {
   return addDays(d, delta * 7);
 }
 
+function lowerPt(text) {
+  return String(text || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^./, (c) => c.toLowerCase())
+    .replace(/\bDe\b/g, "de")
+    .replace(/\bDo\b/g, "do")
+    .replace(/\bDa\b/g, "da");
+}
+
 export function formatAgendaHeading(view, range, locale = "pt-BR") {
-  const fmt = new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    year: view === "month" ? "numeric" : undefined,
-  });
   if (view === "day") {
-    return new Intl.DateTimeFormat(locale, {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }).format(range.start);
+    return lowerPt(
+      new Intl.DateTimeFormat(locale, {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(range.start)
+    );
   }
   if (view === "month") {
-    return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(range.start);
+    return lowerPt(
+      new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(range.start)
+    );
   }
-  return `${fmt.format(range.start)} – ${fmt.format(range.end)}`;
+  // Week ranges: "28 de dez. – 3 de jan. de 2027" (year only on the end).
+  const start = lowerPt(
+    new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+    }).format(range.start)
+  );
+  const end = lowerPt(
+    new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(range.end)
+  );
+  return `${start} – ${end}`;
+}
+
+export function formatAgendaDayHead(day, locale = "pt-BR") {
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(day).replace(/\.$/, "");
+  return `${weekday} ${day.getDate()}`;
 }
 
 /**

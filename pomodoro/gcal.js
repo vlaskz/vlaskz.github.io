@@ -8,9 +8,12 @@ const TOKEN_KEY = "pomodoro.gcal.providerToken.v1";
 const CALENDARS_KEY = "pomodoro.gcal.calendars.v1";
 const ENABLED_KEY = "pomodoro.gcal.enabled.v1";
 const SELECTED_KEY = "pomodoro.gcal.selected.v1";
+const ACCOUNT_KEY = "pomodoro.gcal.accountEmail.v1";
 
 /** @type {string | null} */
 let memoryToken = null;
+/** @type {'ok' | 'missing' | 'expired'} */
+let tokenState = "missing";
 
 export function gcalScope() {
   return GCAL_SCOPE;
@@ -76,6 +79,44 @@ export function setStoredGcalToken(token) {
 
 export function clearGcalToken() {
   setStoredGcalToken(null);
+  tokenState = "missing";
+}
+
+export function getGcalTokenState() {
+  if (getStoredGcalToken()) return tokenState === "expired" ? "expired" : "ok";
+  return tokenState === "expired" ? "expired" : "missing";
+}
+
+export function setGcalTokenState(state) {
+  tokenState = state === "expired" || state === "ok" ? state : "missing";
+}
+
+export function getGcalAccountEmail() {
+  try {
+    return sessionStorage.getItem(ACCOUNT_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setGcalAccountEmail(email) {
+  try {
+    if (email) sessionStorage.setItem(ACCOUNT_KEY, String(email));
+    else sessionStorage.removeItem(ACCOUNT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function disconnectGoogleCalendar() {
+  clearGcalToken();
+  setGcalAccountEmail("");
+  setGcalLayerEnabled(false);
+  try {
+    sessionStorage.removeItem(CALENDARS_KEY);
+  } catch {
+    /* ignore */
+  }
 }
 
 /**
@@ -84,7 +125,12 @@ export function clearGcalToken() {
 export async function refreshGcalTokenFromSession() {
   const session = await getSession();
   const token = session?.provider_token || null;
-  if (token) setStoredGcalToken(token);
+  if (token) {
+    setStoredGcalToken(token);
+    setGcalTokenState("ok");
+    const email = session?.user?.email || session?.user?.user_metadata?.email || "";
+    if (email) setGcalAccountEmail(email);
+  }
   return token;
 }
 
@@ -154,7 +200,8 @@ async function gcalFetch(path, params = {}) {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (res.status === 401 || res.status === 403) {
-    clearGcalToken();
+    setStoredGcalToken(null);
+    setGcalTokenState("expired");
     const err = new Error("Sessão do Google Agenda expirada. Reconecte para continuar.");
     err.code = "GCAL_TOKEN_EXPIRED";
     throw err;
@@ -191,6 +238,7 @@ export async function listGoogleCalendars() {
 export async function listGoogleEvents(range) {
   const ids = range.calendarIds?.length ? range.calendarIds : loadSelectedCalendarIds();
   if (!ids.length) return [];
+  const colorById = new Map(loadCachedCalendars().map((cal) => [cal.id, cal.backgroundColor || "#9aa0a6"]));
   const events = [];
   for (const calendarId of ids) {
     const json = await gcalFetch(`calendars/${encodeURIComponent(calendarId)}/events`, {
@@ -200,6 +248,7 @@ export async function listGoogleEvents(range) {
       orderBy: "startTime",
       maxResults: 2500,
     });
+    const color = colorById.get(calendarId) || "#9aa0a6";
     for (const item of json.items || []) {
       const start = item.start?.dateTime || item.start?.date;
       const end = item.end?.dateTime || item.end?.date;
@@ -212,6 +261,7 @@ export async function listGoogleEvents(range) {
         end: end || start,
         allDay: Boolean(item.start?.date && !item.start?.dateTime),
         htmlLink: item.htmlLink || null,
+        color,
         source: "gcal",
       });
     }
