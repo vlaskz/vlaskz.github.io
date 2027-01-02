@@ -43,7 +43,7 @@
     <symbol id="i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></symbol>
     <symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></symbol>
   </svg>
-  <a class="skip-link" href="#main">Ir para o conteúdo</a>
+  <a class="skip-link" href="#main" data-i18n="app.skip">Ir para o conteúdo</a>
 
   <div id="landing" class="landing" hidden>
     <header class="landing-top">
@@ -52,19 +52,19 @@
         <strong>Pomodoro</strong>
       </div>
       <div class="landing-auth-slot">
-        <button type="button" class="btn btn-secondary btn-compact auth-when-out" id="landing-login">Entrar</button>
-        <button type="button" class="btn btn-secondary btn-compact auth-when-in" id="landing-account" hidden>Minha conta</button>
+        <button type="button" class="btn btn-secondary btn-compact auth-when-out" id="landing-login" data-i18n="landing.login">Entrar</button>
+        <button type="button" class="btn btn-secondary btn-compact auth-when-in" id="landing-account" hidden data-i18n="landing.account">Minha conta</button>
       </div>
     </header>
 
     <section class="landing-hero">
       <div class="landing-copy">
-        <p class="landing-eyebrow">Foque. Pause. Repita.</p>
-        <h1>Um Pomodoro limpo para o seu ritmo</h1>
-        <p class="landing-lead">Ciclos clássicos, histórico local, notas ricas e sincronização quando você quiser. Funciona offline e pode ser instalado como app.</p>
+        <p class="landing-eyebrow" data-i18n="landing.eyebrow">Foque. Pause. Repita.</p>
+        <h1 data-i18n="landing.headline">Um Pomodoro limpo para o seu ritmo</h1>
+        <p class="landing-lead" data-i18n="landing.lead">Ciclos clássicos, histórico local, notas ricas e sincronização quando você quiser. Funciona offline e pode ser instalado como app.</p>
         <div class="landing-cta">
-          <button type="button" class="btn btn-primary" id="landing-start">Começar agora</button>
-          <button type="button" class="btn btn-secondary auth-when-out" id="landing-enter">Entrar</button>
+          <button type="button" class="btn btn-primary" id="landing-start" data-i18n="landing.cta">Começar agora</button>
+          <button type="button" class="btn btn-secondary auth-when-out" id="landing-enter" data-i18n="landing.enter">Já usei — entrar</button>
         </div>
       </div>
       <div class="landing-visual" aria-hidden="true">
@@ -86,18 +86,18 @@
       </div>
     </section>
 
-    <section class="landing-benefits" aria-label="Benefícios">
-      <article><h2>Foco</h2><p>Ciclos 25/5/15 com atalhos e anel de progresso.</p></article>
-      <article><h2>Histórico</h2><p>Sessões salvas no aparelho, com exportação JSON/CSV.</p></article>
-      <article><h2>Notas</h2><p>Escreva ideias durante o foco e vincule às sessões.</p></article>
-      <article><h2>Sync</h2><p>Com conta, sincronize entre aparelhos via Supabase.</p></article>
-      <article><h2>Offline</h2><p>Use sem internet; a PWA continua disponível.</p></article>
-      <article><h2>Instalável</h2><p>Adicione à tela inicial e abra como aplicativo.</p></article>
+    <section class="landing-benefits" data-i18n-aria-label="landing.benefits" aria-label="Benefícios">
+      <article><h2 data-i18n="landing.benefit.focus.title">Foco</h2><p data-i18n="landing.benefit.focus.body">Ciclos 25/5/15 com atalhos e anel de progresso.</p></article>
+      <article><h2 data-i18n="landing.benefit.history.title">Histórico</h2><p data-i18n="landing.benefit.history.body">Sessões salvas no aparelho, com exportação JSON/CSV.</p></article>
+      <article><h2 data-i18n="landing.benefit.notes.title">Notas</h2><p data-i18n="landing.benefit.notes.body">Escreva ideias durante o foco e vincule às sessões.</p></article>
+      <article><h2 data-i18n="landing.benefit.sync.title">Sync</h2><p data-i18n="landing.benefit.sync.body">Com conta, sincronize entre aparelhos via Supabase.</p></article>
+      <article><h2 data-i18n="landing.benefit.offline.title">Offline</h2><p data-i18n="landing.benefit.offline.body">Use sem internet; a PWA continua disponível.</p></article>
+      <article><h2 data-i18n="landing.benefit.install.title">Instalável</h2><p data-i18n="landing.benefit.install.body">Adicione à tela inicial e abra como aplicativo.</p></article>
     </section>
 
     <footer class="landing-footer">
-      <p>Feito para uso pessoal · dados sob o seu controle</p>
-      <button type="button" class="text-btn" id="landing-privacy">Privacidade</button>
+      <p data-i18n="landing.footer">Feito para uso pessoal · dados sob o seu controle</p>
+      <button type="button" class="text-btn" id="landing-privacy" data-i18n="landing.privacy">Privacidade</button>
     </footer>
   </div>
 
@@ -113,19 +113,19 @@
         <span class="brand-mark" aria-hidden="true"></span>
         <h1>Pomodoro</h1>
       </div>
-      <nav class="primary-nav neu-inset-panel" id="primary-nav" aria-label="Navegação principal">
-        <button type="button" class="nav-seg is-active" id="nav-foco" data-nav="foco" aria-current="page">Foco</button>
-        <button type="button" class="nav-seg" id="agenda-open" data-nav="agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)">Agenda</button>
-        <button type="button" class="nav-seg" id="notes-open" data-nav="notas" aria-controls="notes-panel" aria-expanded="false" title="Notas (N)">Notas</button>
+      <nav class="primary-nav neu-inset-panel" id="primary-nav" data-i18n-aria-label="nav.primary" aria-label="Navegação principal">
+        <button type="button" class="nav-seg is-active" id="nav-foco" data-nav="foco" aria-current="page" data-i18n="nav.foco">Foco</button>
+        <button type="button" class="nav-seg" id="agenda-open" data-nav="agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)" data-i18n="nav.agenda">Agenda</button>
+        <button type="button" class="nav-seg" id="notes-open" data-nav="notas" aria-controls="notes-panel" aria-expanded="false" title="Notas (N)" data-i18n="nav.notas">Notas</button>
       </nav>
       <div class="top-actions">
-        <button type="button" class="icon-btn desktop-only" id="history-open" aria-label="Histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
+        <button type="button" class="icon-btn desktop-only" id="history-open" data-i18n-aria-label="history.open" aria-label="Histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v5l3 2" />
           </svg>
         </button>
-        <button type="button" class="icon-btn desktop-only" id="zen-toggle" aria-label="Modo zen" aria-pressed="false" title="Modo zen (Z)">
+        <button type="button" class="icon-btn desktop-only" id="zen-toggle" data-i18n-aria-label="zen.toggle" aria-label="Modo zen" aria-pressed="false" title="Modo zen (Z)">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3" />
             <path d="M4 12h4M16 12h4M12 4v4M12 16v4" />
@@ -266,7 +266,7 @@
             </div>
 
             <div class="stage-actions">
-              <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)">Iniciar foco</button>
+              <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)" data-i18n="stage.startFocus">Iniciar foco</button>
               <button type="button" class="btn btn-secondary" id="btn-pick-subject">Escolher matéria</button>
             </div>
           </section>
@@ -325,7 +325,7 @@
 
       <aside class="notes-panel side-panel fit-fallback" id="notes-panel" role="complementary" aria-labelledby="side-panel-title" hidden>
         <div class="settings-header">
-          <h2 id="side-panel-title">Notas</h2>
+          <h2 id="side-panel-title" data-i18n="notes.title">Notas</h2>
           <button type="button" class="icon-btn" id="notes-close" aria-label="Fechar notas">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
@@ -375,7 +375,7 @@
             </label>
             <div class="notes-toolbar-actions">
               <button type="button" class="btn btn-secondary btn-compact" id="notes-export-pdf" title="Exportar notas filtradas em PDF">PDF</button>
-              <button type="button" class="btn btn-primary btn-compact" id="note-new">Nova nota</button>
+              <button type="button" class="btn btn-primary btn-compact" id="note-new" data-i18n="notes.new">Nova nota</button>
             </div>
           </div>
 
@@ -457,7 +457,7 @@
               </label>
               <button type="button" class="btn btn-secondary btn-compact" id="documents-import-zip" title="Importar vault Obsidian (.zip)">Zip</button>
               <button type="button" class="btn btn-secondary btn-compact" id="documents-export-zip" title="Exportar vault Obsidian (.zip)">Exportar</button>
-              <button type="button" class="btn btn-primary btn-compact" id="document-new">Novo</button>
+              <button type="button" class="btn btn-primary btn-compact" id="document-new" data-i18n="docs.new">Novo</button>
             </div>
           </div>
 
@@ -499,29 +499,29 @@
     <nav class="mobile-tabbar zen-hide" id="mobile-tabbar" aria-label="Navegação principal">
       <button type="button" class="tabbar-btn is-active" id="tabbar-foco" data-view="foco" aria-current="page">
         <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-foco"/></svg></span>
-        <span>Foco</span>
+        <span data-i18n="nav.foco">Foco</span>
       </button>
       <button type="button" class="tabbar-btn" id="tabbar-agenda" data-view="agenda">
         <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-agenda"/></svg></span>
-        <span>Agenda</span>
+        <span data-i18n="nav.agenda">Agenda</span>
       </button>
       <button type="button" class="tabbar-btn" id="tabbar-materias" data-view="materias">
         <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-materias"/></svg></span>
-        <span>Matérias</span>
+        <span data-i18n="nav.materias">Matérias</span>
       </button>
       <button type="button" class="tabbar-btn" id="tabbar-notas" data-view="notas">
         <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-notas"/></svg></span>
-        <span>Notas</span>
+        <span data-i18n="nav.notas">Notas</span>
       </button>
     </nav>
 
     <button type="button" class="zen-exit" id="zen-exit" hidden>Sair do zen <kbd>Esc</kbd></button>
     <div class="alarm-banner" id="alarm-banner" hidden role="alertdialog" aria-labelledby="alarm-title">
       <div>
-        <strong id="alarm-title">Fase concluída</strong>
-        <p id="alarm-copy">Toque para silenciar o alerta.</p>
+        <strong id="alarm-title" data-i18n="alarm.title">Fase concluída</strong>
+        <p id="alarm-copy" data-i18n="alarm.copy">Toque para silenciar o alerta.</p>
       </div>
-      <button type="button" class="btn btn-primary" id="alarm-stop">Parar alarme</button>
+      <button type="button" class="btn btn-primary" id="alarm-stop" data-i18n="alarm.stop">Parar alarme</button>
     </div>
   </div>
 
@@ -529,50 +529,55 @@
 
   <aside class="settings fit-fallback" id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="settings-header">
-      <h2 id="settings-title">Configurações</h2>
+      <h2 id="settings-title" data-i18n="settings.title">Configurações</h2>
       <button type="button" class="icon-btn" id="settings-close" aria-label="Fechar configurações">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
     <div class="settings-layout">
-      <nav class="settings-nav" aria-label="Seções">
-        <button type="button" class="settings-nav-btn is-active" data-settings-section="durations">Durações</button>
-        <button type="button" class="settings-nav-btn" data-settings-section="appearance">Aparência</button>
-        <button type="button" class="settings-nav-btn" data-settings-section="behavior">Comportamento</button>
-        <button type="button" class="settings-nav-btn" data-settings-section="alerts">Alertas</button>
+      <nav class="settings-nav" data-i18n-aria-label="settings.sections" aria-label="Seções">
+        <button type="button" class="settings-nav-btn is-active" data-settings-section="durations" data-i18n="settings.durations">Durações</button>
+        <button type="button" class="settings-nav-btn" data-settings-section="appearance" data-i18n="settings.appearance">Aparência</button>
+        <button type="button" class="settings-nav-btn" data-settings-section="behavior" data-i18n="settings.behavior">Comportamento</button>
+        <button type="button" class="settings-nav-btn" data-settings-section="alerts" data-i18n="settings.alerts">Alertas</button>
       </nav>
       <form id="settings-form" class="settings-form">
         <fieldset class="settings-section is-active" data-settings-panel="durations">
-          <legend>Durações (minutos)</legend>
-          <label>Foco<input type="number" id="setting-focus" name="focus" min="1" max="120" step="1" required /></label>
-          <label>Pausa curta<input type="number" id="setting-short" name="shortBreak" min="1" max="60" step="1" required /></label>
-          <label>Pausa longa<input type="number" id="setting-long" name="longBreak" min="1" max="90" step="1" required /></label>
-          <label>Focos até pausa longa<input type="number" id="setting-cycle" name="sessionsUntilLong" min="1" max="12" step="1" required /></label>
+          <legend data-i18n="settings.durations.legend">Durações (minutos)</legend>
+          <label><span data-i18n="settings.focus">Foco</span><input type="number" id="setting-focus" name="focus" min="1" max="120" step="1" required /></label>
+          <label><span data-i18n="settings.short">Pausa curta</span><input type="number" id="setting-short" name="shortBreak" min="1" max="60" step="1" required /></label>
+          <label><span data-i18n="settings.long">Pausa longa</span><input type="number" id="setting-long" name="longBreak" min="1" max="90" step="1" required /></label>
+          <label><span data-i18n="settings.cycle">Focos até pausa longa</span><input type="number" id="setting-cycle" name="sessionsUntilLong" min="1" max="12" step="1" required /></label>
         </fieldset>
         <fieldset class="settings-section" data-settings-panel="appearance" hidden>
-          <legend>Aparência</legend>
-          <p class="history-hint">Cores do tema (claro/escuro). Contraste AA é verificado automaticamente no botão primário.</p>
+          <legend data-i18n="settings.appearance.legend">Aparência</legend>
+          <label>
+            <span data-i18n="settings.language">Idioma</span>
+            <select id="setting-locale" name="locale" aria-label="Idioma"></select>
+          </label>
+          <p class="history-hint" data-i18n="settings.language.help">Detectado do navegador; você pode trocar aqui.</p>
+          <p class="history-hint" data-i18n="settings.theme.help">Cores do tema (claro/escuro). Contraste AA é verificado automaticamente no botão primário.</p>
           <div class="theme-presets" id="theme-presets" role="group" aria-label="Paletas prontas"></div>
           <div class="theme-color-fields">
-            <label>Primária
+            <label><span data-i18n="settings.primary">Primária</span>
               <input type="color" id="setting-accent-primary" name="accentPrimary" />
             </label>
-            <label>Secundária
+            <label><span data-i18n="settings.secondary">Secundária</span>
               <input type="color" id="setting-accent-secondary" name="accentSecondary" />
             </label>
           </div>
           <p class="theme-contrast" id="theme-contrast" aria-live="polite">Contraste AA: —</p>
         </fieldset>
         <fieldset class="settings-section" data-settings-panel="behavior" hidden>
-          <legend>Comportamento</legend>
-          <label class="check"><input type="checkbox" id="setting-autostart" name="autoStart" />Iniciar automaticamente a próxima fase</label>
-          <label class="check"><input type="checkbox" id="setting-animations" name="animations" />Animações e atmosfera calma</label>
-          <label class="check"><input type="checkbox" id="setting-zen-fullscreen" name="zenFullscreen" />Tela cheia ao entrar no modo zen</label>
-          <label class="check"><input type="checkbox" id="setting-notify" name="notifications" />Notificações do navegador (aba oculta)</label>
-          <label class="check"><input type="checkbox" id="setting-latex" name="latex" />Modo avançado: renderizar LaTeX nas notas ($…$ e $$…$$)</label>
+          <legend data-i18n="settings.behavior.legend">Comportamento</legend>
+          <label class="check"><input type="checkbox" id="setting-autostart" name="autoStart" /><span data-i18n="settings.autostart">Iniciar automaticamente a próxima fase</span></label>
+          <label class="check"><input type="checkbox" id="setting-animations" name="animations" /><span data-i18n="settings.animations">Animações e atmosfera calma</span></label>
+          <label class="check"><input type="checkbox" id="setting-zen-fullscreen" name="zenFullscreen" /><span data-i18n="settings.zenFullscreen">Tela cheia ao entrar no modo zen</span></label>
+          <label class="check"><input type="checkbox" id="setting-notify" name="notifications" /><span data-i18n="settings.notify">Notificações do navegador (aba oculta)</span></label>
+          <label class="check"><input type="checkbox" id="setting-latex" name="latex" /><span data-i18n="settings.latex">Modo avançado: renderizar LaTeX nas notas ($…$ e $$…$$)</span></label>
         </fieldset>
         <fieldset class="settings-section" data-settings-panel="alerts" hidden>
-          <legend>Alertas ao terminar a fase</legend>
+          <legend data-i18n="settings.alerts.legend">Alertas ao terminar a fase</legend>
           <label class="check"><input type="checkbox" id="setting-sound" name="sound" />Som ao terminar</label>
           <label>Volume
             <input type="range" id="setting-volume" name="soundVolume" min="0" max="100" step="1" />
@@ -599,7 +604,7 @@
             <select id="setting-vibrate-pattern" name="vibratePattern"></select>
           </label>
         </fieldset>
-        <div class="settings-actions"><button type="submit" class="btn btn-primary">Salvar</button></div>
+        <div class="settings-actions"><button type="submit" class="btn btn-primary" data-i18n="settings.save">Salvar</button></div>
       </form>
     </div>
   </aside>
@@ -726,7 +731,7 @@
 
   <aside class="history-panel" id="history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title" hidden>
     <div class="settings-header">
-      <h2 id="history-title">Histórico</h2>
+      <h2 id="history-title" data-i18n="history.title">Histórico</h2>
       <button type="button" class="icon-btn" id="history-close" aria-label="Fechar histórico">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
