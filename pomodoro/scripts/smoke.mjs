@@ -32,12 +32,20 @@ page.on("console", (msg) => {
   if (msg.type() === "error") consoleErrors.push(msg.text());
 });
 
-// Fresh visitor -> landing
+// Fresh visitor -> landing (drop stale SW caches so asset bumps are visible)
 await context.clearCookies();
 await page.goto(BASE, { waitUntil: "networkidle" });
-await page.evaluate(() => {
+await page.evaluate(async () => {
   localStorage.clear();
   sessionStorage.clear();
+  if ("serviceWorker" in navigator) {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+  }
+  if (window.caches?.keys) {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((k) => caches.delete(k)));
+  }
 });
 await page.reload({ waitUntil: "networkidle" });
 await page.waitForTimeout(400);
@@ -491,6 +499,32 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   }));
   if (!exp.xlsx || !exp.odt || !exp.agenda || !exp.docsPdf) fail("export format buttons missing");
   console.log("issue 22 export controls ok", exp);
+}
+
+// Issue #24 i18n
+{
+  const i18n = await page.evaluate(async () => {
+    const api = window.__pomodoroTest;
+    if (!api?.assertLocaleParity || !api?.applyLocale) return { skip: true };
+    const missing = api.assertLocaleParity();
+    const gaps = Object.values(missing).flat();
+    api.applyLocale("en");
+    const enNav = document.querySelector("#tabbar-foco span[data-i18n], #tabbar-foco [data-i18n]")?.textContent
+      || document.querySelector("#tabbar-foco")?.innerText;
+    api.applyLocale("pt-BR");
+    return {
+      skip: false,
+      gaps: gaps.length,
+      localeSelect: Boolean(document.getElementById("setting-locale")),
+      enNav,
+    };
+  });
+  if (!i18n.skip) {
+    if (i18n.gaps) fail("i18n locale key gaps");
+    if (!i18n.localeSelect) fail("locale select missing");
+    if (!/Focus/i.test(String(i18n.enNav || ""))) fail("en locale not applied to tabbar");
+    console.log("issue 24 i18n ok", i18n);
+  }
 }
 
 // SW version

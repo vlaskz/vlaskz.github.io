@@ -111,6 +111,17 @@ import {
   scheduledToCsv,
 } from "./export-formats.js";
 import {
+  applyDomI18n,
+  assertLocaleParity,
+  getLocale,
+  listLocales,
+  loadLocale,
+  phaseKey,
+  saveLocale,
+  setLocale,
+  t,
+} from "./i18n.js";
+import {
   loadSyncState,
   markUploadOffered,
   noteToRemote,
@@ -222,10 +233,14 @@ const STORAGE_NOTES_TIMER_FILTER = "pomodoro.notesTimerFilter.v1";
 const STORAGE_ZEN = "pomodoro.zen.v1";
 
 const PHASES = {
-  focus: { label: "Foco", titlePrefix: "Foco", type: "foco" },
-  shortBreak: { label: "Pausa curta", titlePrefix: "Pausa", type: "pausa_curta" },
-  longBreak: { label: "Pausa longa", titlePrefix: "Pausa longa", type: "pausa_longa" },
+  focus: { type: "foco" },
+  shortBreak: { type: "pausa_curta" },
+  longBreak: { type: "pausa_longa" },
 };
+
+function phaseLabel(p = phase) {
+  return t(phaseKey(p));
+}
 
 const STATUS_LABEL = {
   concluida: "Concluída",
@@ -316,6 +331,7 @@ const els = {
   settingLatex: document.getElementById("setting-latex"),
   settingAccentPrimary: document.getElementById("setting-accent-primary"),
   settingAccentSecondary: document.getElementById("setting-accent-secondary"),
+  settingLocale: document.getElementById("setting-locale"),
   themePresets: document.getElementById("theme-presets"),
   themeContrast: document.getElementById("theme-contrast"),
   settingVolume: document.getElementById("setting-volume"),
@@ -552,6 +568,7 @@ let settingsUpdatedAt = localStorage.getItem(STORAGE_SETTINGS_UPDATED) || nowIso
 let stats = loadStats();
 let theme = loadTheme();
 let themeColors = loadThemeColors();
+setLocale(loadLocale());
 /** @type {import('./db.js').SessionRecord[]} */
 let sessionsCache = [];
 /** @type {import('./db.js').NoteRecord[]} */
@@ -712,12 +729,21 @@ function loadTheme() {
 
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", theme);
-  const next = theme === "dark" ? "claro" : "escuro";
-  els.themeToggle?.setAttribute("aria-label", `Alternar tema ${next}`);
+  const nextKey = theme === "dark" ? "theme.next.light" : "theme.next.dark";
+  els.themeToggle?.setAttribute("aria-label", t("theme.toggle", { next: t(nextKey) }));
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dark" ? "#2b2f3a" : "#e6e9ef");
   applyAccentVars(themeColors, theme === "dark" ? "dark" : "light");
   updateThemeContrastHint();
+}
+
+function applyLocale(locale) {
+  setLocale(locale);
+  saveLocale(getLocale());
+  applyDomI18n(document);
+  fillAppearanceForm();
+  applyTheme();
+  render();
 }
 
 function updateThemeContrastHint() {
@@ -725,7 +751,10 @@ function updateThemeContrastHint() {
   const aa = ensureAaBackground(themeColors.primary);
   const ratio = contrastRatio(aa.fg, aa.bg);
   const ok = meetsAa(aa.fg, aa.bg);
-  els.themeContrast.textContent = `Contraste AA do botão: ${ratio.toFixed(2)}:1 — ${ok ? "ok" : "baixo"}`;
+  els.themeContrast.textContent = t("settings.contrast", {
+    ratio: ratio.toFixed(2),
+    status: ok ? t("settings.contrast.ok") : t("settings.contrast.low"),
+  });
   els.themeContrast.dataset.tone = ok ? "ok" : "warn";
 }
 
@@ -733,13 +762,19 @@ function renderThemePresets() {
   if (!els.themePresets) return;
   els.themePresets.innerHTML = THEME_PRESETS.map((p) => {
     const active = themeColors.preset === p.id;
-    return `<button type="button" class="theme-preset-chip${active ? " is-active" : ""}" data-theme-preset="${p.id}" style="--swatch:${p.primary};--swatch2:${p.secondary}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(p.label)}</button>`;
+    const label = t(`preset.${p.id}`) || p.label;
+    return `<button type="button" class="theme-preset-chip${active ? " is-active" : ""}" data-theme-preset="${p.id}" style="--swatch:${p.primary};--swatch2:${p.secondary}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(label)}</button>`;
   }).join("");
 }
 
 function fillAppearanceForm() {
   if (els.settingAccentPrimary) els.settingAccentPrimary.value = themeColors.primary;
   if (els.settingAccentSecondary) els.settingAccentSecondary.value = themeColors.secondary;
+  if (els.settingLocale) {
+    els.settingLocale.innerHTML = listLocales()
+      .map((l) => `<option value="${l.id}"${l.id === getLocale() ? " selected" : ""}>${escapeHtml(l.label)}</option>`)
+      .join("");
+  }
   renderThemePresets();
   updateThemeContrastHint();
 }
@@ -887,9 +922,9 @@ function updateStatsView() {
 function updateSessionMeta() {
   const until = settings.sessionsUntilLong;
   const current = Math.min(completedFocusInCycle + 1, until);
-  if (phase === "focus") els.sessionMeta.textContent = `Sessão ${current} de ${until}`;
-  else if (phase === "longBreak") els.sessionMeta.textContent = "Pausa longa após o ciclo";
-  else els.sessionMeta.textContent = `Após sessão ${completedFocusInCycle} de ${until}`;
+  if (phase === "focus") els.sessionMeta.textContent = t("stage.sessionOf", { current, until });
+  else if (phase === "longBreak") els.sessionMeta.textContent = t("stage.afterLong");
+  else els.sessionMeta.textContent = t("stage.afterSession", { current: completedFocusInCycle, until });
 }
 
 function updateTaskField() {
@@ -905,11 +940,9 @@ function updateDocumentTitle() {
   if (!els.appShell || els.appShell.hidden) return;
   const clock = formatTime(remainingMs);
   if (!running && remainingMs > 0 && remainingMs < durationMs) {
-    document.title = `⏸ ${clock} · Pausado — Pomodoro`;
-  } else if (running) {
-    document.title = `⏱ ${clock} · ${PHASES[phase].label} — Pomodoro`;
+    document.title = t("app.title.paused", { clock });
   } else {
-    document.title = `⏱ ${clock} · ${PHASES[phase].label} — Pomodoro`;
+    document.title = t("app.title.running", { clock, phase: phaseLabel() });
   }
 }
 
@@ -934,7 +967,7 @@ function render(announce = false) {
   const clock = formatTime(remainingMs);
   if (els.timeDisplay) els.timeDisplay.textContent = clock;
   if (els.phaseLabel) {
-    els.phaseLabel.textContent = PHASES[phase].label;
+    els.phaseLabel.textContent = phaseLabel();
     els.phaseLabel.dataset.phase = phase;
   }
   if (els.timerWrap) {
@@ -942,8 +975,8 @@ function render(announce = false) {
     els.timerWrap.classList.toggle("is-expanded", ambientExpanded || !running);
   }
   updateDocumentTitle();
-  if (els.btnToggle) els.btnToggle.textContent = "Iniciar foco";
-  if (els.btnPause) els.btnPause.textContent = running ? "Pausar" : "Continuar";
+  if (els.btnToggle) els.btnToggle.textContent = t("stage.startFocus");
+  if (els.btnPause) els.btnPause.textContent = running ? t("stage.pause") : t("stage.resume");
   updateRing();
   updateSessionMeta();
   updateStatsView();
@@ -953,7 +986,7 @@ function render(announce = false) {
   const minute = Math.floor(Math.max(0, remainingMs) / 60000);
   if (announce || minute !== lastAnnouncedMinute) {
     lastAnnouncedMinute = minute;
-    if (els.timeAnnounce) els.timeAnnounce.textContent = `${PHASES[phase].label}: ${clock}`;
+    if (els.timeAnnounce) els.timeAnnounce.textContent = `${phaseLabel()}: ${clock}`;
   }
 }
 
@@ -1435,9 +1468,10 @@ function acknowledgeAlarm() {
 }
 
 function startEndAlert(finishedPhase) {
+  const doneTitle = t("notify.phaseDone", { phase: phaseLabel(finishedPhase) });
   if (!settings.sound && !(settings.vibrateEnabled && settings.vibratePattern !== "off")) {
     if (settings.notifications) {
-      notifyPhase(`${PHASES[finishedPhase].label} concluído`, `Próximo: ${PHASES[phase].label}`, {
+      notifyPhase(doneTitle, `${t("stage.startFocus")}: ${phaseLabel()}`, {
         enabled: true,
       });
     }
@@ -1452,11 +1486,11 @@ function startEndAlert(finishedPhase) {
       loopUntilAck: settings.loopUntilAck,
       vibrate: settings.vibrateEnabled ? settings.vibratePattern : "off",
     });
-    showAlarmBanner(PHASES[finishedPhase].label);
+    showAlarmBanner(phaseLabel(finishedPhase));
   } else if (settings.vibrateEnabled) {
     vibrate(settings.vibratePattern);
   }
-  notifyPhase(`${PHASES[finishedPhase].label} concluído`, "Abra a aba e toque em Parar alarme se o som continuar.", {
+  notifyPhase(doneTitle, t("alarm.copy"), {
     enabled: settings.notifications,
   });
 }
@@ -1503,7 +1537,7 @@ async function completePhase() {
   remainingMs = 0;
   render(true);
   const finishedPhase = phase;
-  const finished = PHASES[phase].label;
+  const finished = phaseLabel(finishedPhase);
   const plan = getEffectivePlan();
   await logPhase("concluida");
   if (finishedPhase === "focus") {
@@ -1516,7 +1550,7 @@ async function completePhase() {
     renderStudyStage();
     startEndAlert(finishedPhase);
     if (settings.notifications) {
-      notifyPhase(`${finished} concluído`, "Bloco sem pausa finalizado.", { enabled: true });
+      notifyPhase(t("notify.phaseDone", { phase: finished }), t("stage.afterLong"), { enabled: true });
     }
     if (els.agendaPanel && !els.agendaPanel.hidden) renderAgenda().catch(() => {});
     return;
@@ -1525,7 +1559,7 @@ async function completePhase() {
   enterPhase(upcoming, { auto: true });
   startEndAlert(finishedPhase);
   if (settings.notifications) {
-    notifyPhase(`${finished} concluído`, `Próximo: ${PHASES[upcoming].label}`, { enabled: true });
+    notifyPhase(t("notify.phaseDone", { phase: finished }), phaseLabel(upcoming), { enabled: true });
   }
   if (els.agendaPanel && !els.agendaPanel.hidden) renderAgenda().catch(() => {});
 }
@@ -1588,7 +1622,7 @@ function anyPanelOpen() {
 function showLanding() {
   els.landing.hidden = false;
   els.appShell.hidden = true;
-  document.title = "Pomodoro — Foque com calma";
+  document.title = t("app.title");
   setLandingHash();
 }
 
@@ -1891,7 +1925,7 @@ async function exportDocsPdf() {
     title: "Documentos — Pomodoro",
     theme: theme === "dark" ? "dark" : "light",
   });
-  if (!win) showToast("Permita pop-ups para exportar PDF.", { tone: "warn" });
+  if (!win) showToast(t("toast.allowPopups"), { tone: "warn" });
 }
 
 async function exportOdt() {
@@ -1902,7 +1936,7 @@ async function exportOdt() {
       ...documentsCache.map((d) => ({ title: d.title, body: d.body })),
     ];
     if (!docs.length) {
-      showToast("Nada para exportar em ODT.", { tone: "warn" });
+      showToast(t("toast.nothingExport"), { tone: "warn" });
       return;
     }
     const blob = await buildOdtBlob(docs);
@@ -2713,7 +2747,7 @@ async function exportNotesAsPdf(notes, title) {
   await ensureKatexReady();
   const list = notes || [];
   if (!list.length) {
-    showToast("Nenhuma nota para exportar.", { tone: "warn" });
+    showToast(t("toast.noNotes"), { tone: "warn" });
     return;
   }
   const html = notesToPrintHtml(list, {
@@ -2724,7 +2758,7 @@ async function exportNotesAsPdf(notes, title) {
   });
   const win = openPrintHtml(html);
   if (!win) {
-    showToast("Permita pop-ups para exportar PDF.", { tone: "warn" });
+    showToast(t("toast.allowPopups"), { tone: "warn" });
   }
 }
 
@@ -2964,7 +2998,7 @@ async function saveDocument(event) {
   hideDocumentEditor();
   renderDocumentsList();
   scheduleSync();
-  showToast("Documento salvo.", { tone: "success" });
+  showToast(t("toast.docSaved"), { tone: "success" });
 }
 
 async function deleteCurrentDocument() {
@@ -4353,6 +4387,9 @@ els.settingAccentSecondary?.addEventListener("input", () => {
     secondary: els.settingAccentSecondary.value,
   });
 });
+els.settingLocale?.addEventListener("change", () => {
+  applyLocale(els.settingLocale.value || "pt-BR");
+});
 document.getElementById("btn-mobile-history")?.addEventListener("click", () => {
   closeAccountMenu();
   openHistory();
@@ -4994,6 +5031,7 @@ document.addEventListener("visibilitychange", () => {
 
 ensureLegacyStatsCaptured();
 applyTheme();
+applyDomI18n(document);
 els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
 resetPhaseTiming();
 registerServiceWorker();
@@ -5142,6 +5180,10 @@ window.__pomodoroTest = {
   putDocument,
   startDocumentEditor,
   renderDocumentsList,
+  t,
+  getLocale,
+  applyLocale,
+  assertLocaleParity,
   getActiveTimerId: () => activeTimerId,
   getTimersCache: () => timersCache,
   selectActiveTimer,
