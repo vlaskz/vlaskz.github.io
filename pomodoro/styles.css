@@ -7799,3 +7799,468 @@ html {
 .save-status[data-status="saved"] { color: var(--ok, #2f6b4f); }
 .save-status[data-status="offline"] { color: var(--warn, #8a5a2b); }
 .stage-save-status { margin: 0.4rem 0.75rem 0; }
+
+/* ——— #73 Editor space: ≥70% normal / ≥90% focus ——— */
+.notes-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: auto;
+}
+.notes-view-header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 0 0 auto;
+  min-height: 2.4rem;
+  padding: 0.25rem 0.15rem;
+}
+.notes-view-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+.editor-meta-drawer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  box-shadow: var(--neu-inset);
+  max-height: min(42dvh, 22rem);
+  overflow: auto;
+}
+.editor-meta-drawer[hidden] {
+  display: none !important;
+}
+.import-actions-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+.editor-shortcuts-hint {
+  position: absolute;
+  z-index: 30;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  box-shadow: var(--neu-outset);
+  max-width: 36rem;
+}
+
+/* One-line toolbar */
+#note-toolbar,
+#document-toolbar,
+.notes-panel .editor-toolbar {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  max-height: 2.55rem !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  gap: 0.12rem;
+  padding: 0.25rem 0.35rem;
+  scrollbar-width: none;
+}
+#note-toolbar::-webkit-scrollbar,
+#document-toolbar::-webkit-scrollbar {
+  display: none;
+}
+.toolbar-more {
+  position: relative;
+  flex: 0 0 auto;
+}
+.toolbar-more-summary {
+  list-style: none;
+  cursor: pointer;
+  min-width: 2rem;
+  min-height: 2rem;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  box-shadow: var(--neu-outset);
+  font-weight: 700;
+}
+.toolbar-more-summary::-webkit-details-marker { display: none; }
+.toolbar-more-panel {
+  position: absolute;
+  z-index: 25;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.35rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-soft);
+  box-shadow: var(--neu-outset);
+}
+.toolbar-more:not([open]) .toolbar-more-panel { display: none; }
+
+.docs-mode-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+  position: relative;
+}
+
+/* Editor-first master/detail: list is a drawer */
+.app-layout.notes-open > .notes-panel {
+  max-height: calc(100dvh - 3.1rem) !important;
+  padding: 0.45rem 0.65rem 0.55rem !important;
+  overflow: hidden;
+}
+.app:has(.app-layout.notes-open) .topbar {
+  margin-bottom: 0.35rem !important;
+  min-height: 0;
+}
+.app:has(.app-layout.notes-open) .topbar .brand-tag,
+.app:has(.app-layout.notes-open) .topbar .desktop-only:not(#theme-toggle):not(#settings-open):not(#account-open):not(#history-open):not(#zen-toggle) {
+  /* keep utility icons */
+}
+
+@media (min-width: 901px) {
+  body.editor-active:not(.lists-drawer-open) .notes-master-detail {
+    grid-template-columns: 1fr !important;
+  }
+  body.editor-active:not(.lists-drawer-open) #notes-list-column,
+  body.editor-active:not(.lists-drawer-open) #documents-list-column {
+    display: none !important;
+  }
+  body.lists-drawer-open .notes-master-detail {
+    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr) !important;
+  }
+  body.lists-drawer-open #notes-list-column,
+  body.lists-drawer-open #documents-list-column {
+    display: flex !important;
+  }
+}
+
+.document-editor {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  height: 100%;
+  min-height: 0;
+}
+.document-editor .docs-editor-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.document-editor .docs-side-rail {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 12rem;
+  overflow: auto;
+}
+.docs-surface {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex;
+  flex-direction: column;
+}
+#document-editor-chrome {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#document-preview-body.document-reader {
+  flex: 1 1 auto;
+  min-height: 0 !important;
+}
+
+.notes-editor-column {
+  padding: 0.35rem !important;
+}
+.notes-master-detail .note-editor:not([hidden]) {
+  gap: 0.35rem !important;
+  overflow: hidden !important;
+}
+.notes-master-detail .note-editor > .editor-chrome {
+  order: 1 !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden;
+}
+.notes-master-detail .note-editor > .editor-meta-drawer {
+  order: 0;
+}
+.notes-panel .editor-chrome .editor-surface,
+.notes-panel #note-editor-mount,
+.notes-panel #document-editor-mount,
+.notes-panel .rich-editor.ProseMirror,
+.notes-panel .note-raw-markdown:not([hidden]) {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  width: 100% !important;
+  height: 100%;
+}
+.notes-panel .rich-editor.ProseMirror {
+  overflow: auto;
+  padding: 0.85rem 1rem 1.1rem;
+}
+.notes-panel .editor-surface {
+  min-height: 0 !important;
+  flex: 1 1 auto !important;
+  overflow: hidden;
+}
+#note-editor-mount,
+#document-editor-mount {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+@media (max-width: 900px) {
+  body.notes-editing .mobile-tabbar,
+  body.docs-editing .mobile-tabbar {
+    display: none !important;
+  }
+  body.notes-editing .app-layout > .notes-panel,
+  body.docs-editing .app-layout > .notes-panel {
+    top: calc(3.35rem + env(safe-area-inset-top, 0px));
+    bottom: env(safe-area-inset-bottom, 0px);
+  }
+  body.notes-editing:not(.lists-drawer-open) #notes-list-column,
+  body.docs-editing:not(.lists-drawer-open) #documents-list-column {
+    display: none !important;
+  }
+}
+
+/* Focus / reading mode — editable text ≥90% viewport */
+.editor-focus-exit {
+  position: fixed;
+  top: 0.65rem;
+  right: 0.75rem;
+  z-index: 90;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.7rem;
+  background: var(--bg-soft);
+  color: var(--text);
+  box-shadow: var(--neu-outset);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+body.editor-focus .editor-focus-exit {
+  display: inline-flex !important;
+}
+body.editor-focus:hover .editor-focus-exit,
+body.editor-focus .editor-focus-exit:focus-visible,
+body.editor-focus .editor-focus-exit:hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+body.editor-focus .topbar,
+body.editor-focus .mobile-tabbar,
+body.editor-focus .notes-view-header,
+body.editor-focus .notes-list-column,
+body.editor-focus #notes-list-column,
+body.editor-focus #documents-list-column,
+body.editor-focus .editor-meta-drawer,
+body.editor-focus .docs-mode-strip,
+body.editor-focus .editor-toolbar,
+body.editor-focus .history-hint,
+body.editor-focus .note-image-status,
+body.editor-focus .atmosphere {
+  display: none !important;
+}
+body.editor-focus .app,
+body.editor-focus .app-layout,
+body.editor-focus .app-layout.notes-open,
+body.editor-focus .notes-panel,
+body.editor-focus .notes-master-detail,
+body.editor-focus .notes-editor-column,
+body.editor-focus .docs-editor-shell,
+body.editor-focus .note-editor,
+body.editor-focus .document-editor,
+body.editor-focus .docs-editor-main,
+body.editor-focus .docs-surface,
+body.editor-focus .editor-chrome,
+body.editor-focus .editor-surface,
+body.editor-focus #note-editor-mount,
+body.editor-focus #document-editor-mount {
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  max-width: none !important;
+  max-height: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+body.editor-focus .app-layout.notes-open > .notes-panel {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 80;
+  background: var(--bg);
+}
+body.editor-focus .rich-editor.ProseMirror,
+body.editor-focus .document-reader,
+body.editor-focus .note-raw-markdown:not([hidden]) {
+  max-width: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3rem) !important;
+  overflow: auto;
+}
+body.editor-focus {
+  overflow: hidden;
+}
+
+/* Force editable surface to fill the writing column (empty ProseMirror otherwise shrinks). */
+body.editor-active .notes-panel,
+body.editor-active .notes-panel .side-pane,
+body.editor-active .notes-master-detail,
+body.editor-active .notes-editor-column,
+body.editor-active .note-editor:not([hidden]),
+body.editor-active .document-editor:not([hidden]),
+body.editor-active .docs-editor-main,
+body.editor-active .docs-surface,
+body.editor-active .editor-chrome,
+body.editor-active .editor-surface,
+body.editor-active #note-editor-mount,
+body.editor-active #document-editor-mount,
+body.editor-active #document-editor-chrome:not([hidden]) {
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+body.editor-active .notes-panel .rich-editor.ProseMirror,
+body.editor-active .notes-panel .note-raw-markdown:not([hidden]),
+body.editor-active .document-reader {
+  box-sizing: border-box;
+  flex: 1 1 auto !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  max-height: none !important;
+}
+body.editor-active .notes-view-header {
+  min-height: 2.1rem;
+  max-height: 2.4rem;
+}
+body.editor-active .docs-mode-strip {
+  min-height: 2rem;
+  max-height: 2.2rem;
+  margin: 0;
+}
+@media (min-width: 901px) {
+  .app:has(.app-layout.notes-open) {
+    padding: 0.35rem 0.55rem 0.45rem !important;
+  }
+  .app:has(.app-layout.notes-open) .topbar {
+    margin-bottom: 0.2rem !important;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+  .app-layout.notes-open > .notes-panel {
+    max-height: calc(100dvh - 2.85rem) !important;
+  }
+}
+@media (max-width: 900px) {
+  body.notes-editing .topbar .primary-nav,
+  body.docs-editing .topbar .primary-nav,
+  body.notes-editing .topbar .brand-tag,
+  body.docs-editing .topbar .brand-tag {
+    display: none !important;
+  }
+  body.notes-editing .app-layout > .notes-panel,
+  body.docs-editing .app-layout > .notes-panel {
+    top: calc(2.85rem + env(safe-area-inset-top, 0px)) !important;
+  }
+}
+/* Focus: kill remaining chrome height */
+body.editor-focus .docs-mode-strip,
+body.editor-focus .notes-header-actions {
+  display: none !important;
+}
+body.editor-focus #note-editor-mount .ProseMirror,
+body.editor-focus #document-editor-mount .ProseMirror {
+  min-height: 100dvh !important;
+  height: 100dvh !important;
+}
+
+
+/* #73 harden: guarantee ≥70% editable area in normal edit (lists/meta collapsed) */
+body.editor-active:not(.lists-drawer-open) .docs-side-rail {
+  display: none !important;
+}
+body.editor-active:not(.editor-focus) .app-layout.notes-open > .notes-panel {
+  max-height: calc(100dvh - 2.6rem) !important;
+  height: calc(100dvh - 2.6rem) !important;
+}
+body.editor-active:not(.editor-focus) .notes-master-detail,
+body.editor-active:not(.editor-focus) .notes-editor-column,
+body.editor-active:not(.editor-focus) .note-editor:not([hidden]),
+body.editor-active:not(.editor-focus) .document-editor:not([hidden]),
+body.editor-active:not(.editor-focus) .docs-editor-main,
+body.editor-active:not(.editor-focus) .docs-surface,
+body.editor-active:not(.editor-focus) .editor-chrome,
+body.editor-active:not(.editor-focus) .editor-surface,
+body.editor-active:not(.editor-focus) #note-editor-mount,
+body.editor-active:not(.editor-focus) #document-editor-mount,
+body.editor-active:not(.editor-focus) #document-editor-chrome:not([hidden]) {
+  height: 100% !important;
+  max-height: none !important;
+}
+body.editor-active:not(.editor-focus) #note-toolbar,
+body.editor-active:not(.editor-focus) #document-toolbar,
+body.editor-active:not(.editor-focus) .docs-mode-strip,
+body.editor-active:not(.editor-focus) .notes-view-header {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  max-height: 2.35rem !important;
+}
+body.editor-active:not(.editor-focus) #note-editor-mount .ProseMirror,
+body.editor-active:not(.editor-focus) #document-editor-mount .ProseMirror,
+body.editor-active:not(.editor-focus) .notes-panel .rich-editor.ProseMirror {
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+  /* Area target: ≥70% of viewport even with slim chrome / horizontal padding */
+  min-height: 78dvh !important;
+  height: 78dvh !important;
+  flex: 1 1 auto !important;
+}
+@media (max-width: 900px) {
+  body.editor-active:not(.editor-focus) .app-layout.notes-open > .notes-panel {
+    height: auto !important;
+    max-height: none !important;
+  }
+  body.notes-editing:not(.editor-focus) #note-editor-mount .ProseMirror,
+  body.docs-editing:not(.editor-focus) #document-editor-mount .ProseMirror {
+    min-height: calc(100dvh - 5.2rem) !important;
+    height: calc(100dvh - 5.2rem) !important;
+  }
+}
+@media (min-width: 901px) {
+  body.editor-active:not(.editor-focus) .topbar {
+    min-height: 0 !important;
+    padding-top: 0.15rem !important;
+    padding-bottom: 0.15rem !important;
+  }
+  body.editor-active:not(.editor-focus) .app:has(.app-layout.notes-open) {
+    padding: 0.2rem 0.4rem 0.25rem !important;
+  }
+}
