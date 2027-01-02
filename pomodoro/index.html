@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="description" content="Pomodoro — foque com ciclos clássicos, histórico, notas e sincronização entre aparelhos. Funciona offline e pode ser instalado." />
-  <meta name="theme-color" content="#1a1f24" />
+  <meta name="theme-color" content="#13162b" />
   <meta property="og:title" content="Pomodoro — Foque com calma" />
   <meta property="og:description" content="Timer Pomodoro com histórico, notas e sync. Offline e instalável." />
   <meta property="og:type" content="website" />
@@ -361,27 +361,33 @@
       <div id="auth-main-view">
         <div class="provider-stack" id="provider-stack">
           <button type="button" class="provider-btn provider-google" id="oauth-google" data-provider="google">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-              <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.4c-.3 1.5-1.1 2.8-2.4 3.7v3h3.9c2.3-2.1 3.6-5.2 3.6-8.8z"/>
-              <path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1C3.4 21.3 7.4 24 12 24z"/>
-              <path fill="#FBBC05" d="M5.4 14.4c-.2-.7-.4-1.4-.4-2.4s.1-1.7.4-2.4V6.5H1.4C.5 8.2 0 10 0 12s.5 3.8 1.4 5.5l4-3.1z"/>
-              <path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.7 1.4 6.5l4 3.1C6.3 6.8 8.9 4.8 12 4.8z"/>
-            </svg>
-            <span class="provider-label">Continuar com Google</span>
+            <span class="provider-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" focusable="false">
+                <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.4c-.3 1.5-1.1 2.8-2.4 3.7v3h3.9c2.3-2.1 3.6-5.2 3.6-8.8z"/>
+                <path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1C3.4 21.3 7.4 24 12 24z"/>
+                <path fill="#FBBC05" d="M5.4 14.4c-.2-.7-.4-1.4-.4-2.4s.1-1.7.4-2.4V6.5H1.4C.5 8.2 0 10 0 12s.5 3.8 1.4 5.5l4-3.1z"/>
+                <path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.7 1.4 6.5l4 3.1C6.3 6.8 8.9 4.8 12 4.8z"/>
+              </svg>
+            </span>
+            <span class="provider-label">Continuar com o Google</span>
             <span class="provider-soon" hidden>Em breve</span>
           </button>
           <button type="button" class="provider-btn provider-apple" id="oauth-apple" data-provider="apple">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
-              <path d="M16.4 1.4c0 1.1-.4 2.1-1.2 2.9-.9.9-2 1.4-3.1 1.3-.1-1.1.5-2.2 1.2-2.9.9-.9 2.2-1.4 3.1-1.3zM20.7 17.3c-.5 1.2-.8 1.7-1.5 2.8-.9 1.4-2.2 3.2-3.8 3.2-1.4 0-1.8-.9-3.7-.9s-2.4.9-3.8.9c-1.6 0-2.8-1.6-3.8-3-2.1-3.1-2.3-6.7-1-8.6 1-1.4 2.5-2.2 3.9-2.2 1.5 0 2.5 1 3.7 1 1.1 0 2-.9 3.8-.9 1.3 0 2.6.7 3.5 1.9-3.1 1.7-2.6 6.2.7 6.8z"/>
-            </svg>
-            <span class="provider-label">Continuar com Apple</span>
+            <span class="provider-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" focusable="false" fill="currentColor">
+                <path d="M16.365 1.43c0 1.14-.413 2.09-1.138 2.87-.808.88-1.89 1.41-3.002 1.35-.14-1.15.426-2.29 1.13-3.02.837-.92 2.15-1.47 3.01-1.2zM20.87 17.25c-.54 1.24-.95 1.82-1.59 2.95-.96 1.45-2.31 3.26-3.98 3.26-1.5 0-1.88-.97-3.91-.97-2.03 0-2.47.94-3.95.94-1.68 0-3.01-1.65-4.02-3.05-2.21-3.22-2.4-7-1.07-9.01 1.04-1.47 2.67-2.33 4.18-2.33 1.55 0 2.52 1.02 3.8 1.02 1.24 0 1.99-.97 3.83-.97 1.37 0 2.81.75 3.71 2.05-3.27 1.77-2.73 6.38.8 7.06z"/>
+              </svg>
+            </span>
+            <span class="provider-label">Continuar com a Apple</span>
             <span class="provider-soon" hidden>Em breve</span>
           </button>
           <button type="button" class="provider-btn provider-github" id="oauth-github" data-provider="github">
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="currentColor">
-              <path d="M12 0C5.4 0 0 5.4 0 12c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2A11.4 11.4 0 0 1 12 5.8c1 0 2 .1 3 .4 2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 24 12c0-6.6-5.4-12-12-12z"/>
-            </svg>
-            <span class="provider-label">Continuar com GitHub</span>
+            <span class="provider-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" focusable="false" fill="currentColor">
+                <path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.015-2.06-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .11-.78.42-1.3.77-1.6-2.67-.3-5.47-1.34-5.47-5.95 0-1.32.47-2.39 1.24-3.24-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 3-.4c1.02.01 2.04.14 3 .4 2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.17.77.85 1.23 1.92 1.23 3.24 0 4.62-2.8 5.64-5.48 5.92.43.37.81 1.1.81 2.22 0 1.61-.015 2.9-.015 3.3 0 .32.22.71.83.59A12 12 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+              </svg>
+            </span>
+            <span class="provider-label">Continuar com o GitHub</span>
             <span class="provider-soon" hidden>Em breve</span>
           </button>
         </div>
