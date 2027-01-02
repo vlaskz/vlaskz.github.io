@@ -6377,6 +6377,18 @@ html {
 .notes-view-header .notes-close-desktop-hide {
   display: none !important;
 }
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.field-stack > .neu-menu,
+.setting-inline > .neu-menu {
+  width: 100%;
+  min-width: 0;
+}
+
 .neu-menu {
   position: relative;
   min-width: 0;

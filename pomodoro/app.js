@@ -342,16 +342,24 @@ const els = {
   settingAccentPrimary: document.getElementById("setting-accent-primary"),
   settingAccentSecondary: document.getElementById("setting-accent-secondary"),
   settingLocale: document.getElementById("setting-locale"),
+  settingLocaleBtn: document.getElementById("setting-locale-btn"),
+  settingLocaleMenu: document.getElementById("setting-locale-menu"),
   themePresets: document.getElementById("theme-presets"),
   themeContrast: document.getElementById("theme-contrast"),
   settingVolume: document.getElementById("setting-volume"),
   settingFocusSound: document.getElementById("setting-focus-sound"),
+  settingFocusSoundBtn: document.getElementById("setting-focus-sound-btn"),
+  settingFocusSoundMenu: document.getElementById("setting-focus-sound-menu"),
   settingBreakSound: document.getElementById("setting-break-sound"),
+  settingBreakSoundBtn: document.getElementById("setting-break-sound-btn"),
+  settingBreakSoundMenu: document.getElementById("setting-break-sound-menu"),
   settingSoundRepeats: document.getElementById("setting-sound-repeats"),
   settingLoopAlarm: document.getElementById("setting-loop-alarm"),
   settingAmbient: document.getElementById("setting-ambient"),
   settingVibrate: document.getElementById("setting-vibrate"),
   settingVibratePattern: document.getElementById("setting-vibrate-pattern"),
+  settingVibratePatternBtn: document.getElementById("setting-vibrate-pattern-btn"),
+  settingVibratePatternMenu: document.getElementById("setting-vibrate-pattern-menu"),
   previewFocusSound: document.getElementById("preview-focus-sound"),
   previewBreakSound: document.getElementById("preview-break-sound"),
   zenToggle: document.getElementById("zen-toggle"),
@@ -435,6 +443,8 @@ const els = {
   documentEditor: document.getElementById("document-editor"),
   documentTitle: document.getElementById("document-title"),
   documentTimer: document.getElementById("document-timer"),
+  documentTimerBtn: document.getElementById("document-timer-btn"),
+  documentTimerMenu: document.getElementById("document-timer-menu"),
   documentBody: document.getElementById("document-body"),
   documentPreviewBody: document.getElementById("document-preview-body"),
   documentBacklinks: document.getElementById("document-backlinks"),
@@ -451,6 +461,8 @@ const els = {
   timerSubject: document.getElementById("timer-subject"),
   timerColorSwatches: document.getElementById("timer-color-swatches"),
   timerIcon: document.getElementById("timer-icon"),
+  timerIconBtn: document.getElementById("timer-icon-btn"),
+  timerIconMenu: document.getElementById("timer-icon-menu"),
   timerFocus: document.getElementById("timer-focus"),
   timerShort: document.getElementById("timer-short"),
   timerLong: document.getElementById("timer-long"),
@@ -474,7 +486,11 @@ const els = {
   noteRawMarkdown: document.getElementById("note-raw-markdown"),
   noteEditorHint: document.getElementById("note-editor-hint"),
   noteSession: document.getElementById("note-session"),
+  noteSessionBtn: document.getElementById("note-session-btn"),
+  noteSessionMenu: document.getElementById("note-session-menu"),
   noteTimer: document.getElementById("note-timer"),
+  noteTimerBtn: document.getElementById("note-timer-btn"),
+  noteTimerMenu: document.getElementById("note-timer-menu"),
   notePinned: document.getElementById("note-pinned"),
   noteLinksList: document.getElementById("note-links-list"),
   noteLinkTitle: document.getElementById("note-link-title"),
@@ -505,6 +521,8 @@ const els = {
   scheduleForm: document.getElementById("schedule-form"),
   scheduleId: document.getElementById("schedule-id"),
   scheduleTimer: document.getElementById("schedule-timer"),
+  scheduleTimerBtn: document.getElementById("schedule-timer-btn"),
+  scheduleTimerMenu: document.getElementById("schedule-timer-menu"),
   scheduleSubject: document.getElementById("schedule-subject"),
   scheduleGoal: document.getElementById("schedule-goal"),
   scheduleStart: document.getElementById("schedule-start"),
@@ -512,6 +530,8 @@ const els = {
   scheduleTime: document.getElementById("schedule-time"),
   scheduleDuration: document.getElementById("schedule-duration"),
   scheduleNote: document.getElementById("schedule-note"),
+  scheduleNoteBtn: document.getElementById("schedule-note-btn"),
+  scheduleNoteMenu: document.getElementById("schedule-note-menu"),
   scheduleLinksList: document.getElementById("schedule-links-list"),
   scheduleLinkTitle: document.getElementById("schedule-link-title"),
   scheduleLinkUrl: document.getElementById("schedule-link-url"),
@@ -785,14 +805,68 @@ function renderThemePresets() {
   }).join("");
 }
 
+
+function syncNeuMenu(input, btn, menu, items, selected) {
+  if (!input || !btn || !menu) return;
+  const value = selected == null ? input.value || "" : String(selected);
+  input.value = value;
+  const match = items.find((it) => it.value === value) || items[0] || { value: "", label: "—" };
+  btn.textContent = match.label;
+  btn.setAttribute("aria-expanded", "false");
+  menu.innerHTML = items
+    .map(
+      (it) =>
+        `<li role="option"><button type="button" data-menu-value="${escapeHtml(it.value)}" aria-selected="${it.value === value ? "true" : "false"}">${escapeHtml(it.label)}</button></li>`
+    )
+    .join("");
+  menu.hidden = true;
+}
+
+function wireNeuMenu(wrapSelector, { input, btn, menu, onChange, refill } = {}) {
+  btn?.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (!menu) return;
+    const open = menu.hidden;
+    if (open && typeof refill === "function") refill();
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+  });
+  menu?.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-menu-value]") : null;
+    if (!target) return;
+    const value = target.getAttribute("data-menu-value") || "";
+    if (input) input.value = value;
+    if (btn) {
+      btn.textContent = target.textContent || "";
+      btn.setAttribute("aria-expanded", "false");
+    }
+    if (menu) {
+      menu.hidden = true;
+      menu.querySelectorAll("[aria-selected]").forEach((el) => {
+        el.setAttribute("aria-selected", String(el === target));
+      });
+    }
+    onChange?.(value);
+  });
+  document.addEventListener("click", (event) => {
+    if (!menu || menu.hidden) return;
+    const t = event.target;
+    if (t instanceof Element && t.closest(wrapSelector)) return;
+    menu.hidden = true;
+    btn?.setAttribute("aria-expanded", "false");
+  });
+}
+
 function fillAppearanceForm() {
   if (els.settingAccentPrimary) els.settingAccentPrimary.value = themeColors.primary;
   if (els.settingAccentSecondary) els.settingAccentSecondary.value = themeColors.secondary;
-  if (els.settingLocale) {
-    els.settingLocale.innerHTML = listLocales()
-      .map((l) => `<option value="${l.id}"${l.id === getLocale() ? " selected" : ""}>${escapeHtml(l.label)}</option>`)
-      .join("");
-  }
+  syncNeuMenu(
+    els.settingLocale,
+    els.settingLocaleBtn,
+    els.settingLocaleMenu,
+    listLocales().map((l) => ({ value: l.id, label: l.label })),
+    getLocale()
+  );
   renderThemePresets();
   updateThemeContrastHint();
 }
@@ -1608,17 +1682,16 @@ async function skip() {
 }
 
 function populateSoundSelects() {
-  const makeOptions = (selected) =>
-    SOUND_OPTIONS.map(
-      (opt) => `<option value="${opt.id}" ${opt.id === selected ? "selected" : ""}>${opt.label}</option>`
-    ).join("");
-  if (els.settingFocusSound) els.settingFocusSound.innerHTML = makeOptions(settings.focusSound);
-  if (els.settingBreakSound) els.settingBreakSound.innerHTML = makeOptions(settings.breakSound);
-  if (els.settingVibratePattern) {
-    els.settingVibratePattern.innerHTML = VIBRATE_OPTIONS.map(
-      (opt) => `<option value="${opt.id}" ${opt.id === settings.vibratePattern ? "selected" : ""}>${opt.label}</option>`
-    ).join("");
-  }
+  const soundItems = SOUND_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }));
+  syncNeuMenu(els.settingFocusSound, els.settingFocusSoundBtn, els.settingFocusSoundMenu, soundItems, settings.focusSound);
+  syncNeuMenu(els.settingBreakSound, els.settingBreakSoundBtn, els.settingBreakSoundMenu, soundItems, settings.breakSound);
+  syncNeuMenu(
+    els.settingVibratePattern,
+    els.settingVibratePatternBtn,
+    els.settingVibratePatternMenu,
+    VIBRATE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label })),
+    settings.vibratePattern
+  );
 }
 
 function fillSettingsForm() {
@@ -2640,29 +2713,29 @@ function hideNoteEditor() {
 }
 
 function fillNoteSessionOptions(selectedId = "") {
-  const options = [`<option value="">${escapeHtml(t("notes.noneOption"))}</option>`];
-  for (const s of sessionsCache.slice(0, 80)) {
-    const label = `${typeLabel(s.type)} · ${formatClock(s.start)} · ${s.label || statusLabel(s.status)}`;
-    options.push(
-      `<option value="${s.id}" ${s.id === selectedId ? "selected" : ""}>${escapeHtml(label)}</option>`
-    );
+  const items = [{ value: "", label: t("notes.noneOption") }];
+  for (const session of sessionsCache.slice(0, 80)) {
+    items.push({
+      value: session.id,
+      label: `${typeLabel(session.type)} · ${formatClock(session.start)} · ${session.label || statusLabel(session.status)}`,
+    });
   }
   if (lastLoggedSessionId && !sessionsCache.some((s) => s.id === lastLoggedSessionId)) {
-    options.push(`<option value="${lastLoggedSessionId}">${escapeHtml(t("notes.currentSession"))}</option>`);
+    items.push({ value: lastLoggedSessionId, label: t("notes.currentSession") });
   }
-  els.noteSession.innerHTML = options.join("");
+  syncNeuMenu(els.noteSession, els.noteSessionBtn, els.noteSessionMenu, items, selectedId || "");
 }
 
 function fillNoteTimerOptions(selectedId = "") {
   if (!els.noteTimer) return;
-  const options = [`<option value="">${escapeHtml(t("notes.activeOption"))}</option>`];
-  for (const t of timersCache) {
-    const label = t.subject ? `${t.name} · ${t.subject}` : t.name;
-    options.push(
-      `<option value="${t.id}" ${t.id === selectedId ? "selected" : ""}>${escapeHtml(label)}</option>`
-    );
+  const items = [{ value: "", label: t("notes.activeOption") }];
+  for (const timer of timersCache) {
+    items.push({
+      value: timer.id,
+      label: timer.subject ? `${timer.name} · ${timer.subject}` : timer.name,
+    });
   }
-  els.noteTimer.innerHTML = options.join("");
+  syncNeuMenu(els.noteTimer, els.noteTimerBtn, els.noteTimerMenu, items, selectedId || "");
 }
 
 function renderNoteLinksEditor() {
@@ -2691,14 +2764,9 @@ async function startNoteEditor(note = {}) {
   setNotesEditing(true);
   els.noteTitle.value = note.title || "";
   els.notePinned.checked = Boolean(note.pinned);
-  fillNoteSessionOptions(note.sessionId || lastLoggedSessionId || "");
-  if (note.sessionId) els.noteSession.value = note.sessionId;
-  else if (!note.id && lastLoggedSessionId) els.noteSession.value = lastLoggedSessionId;
-  fillNoteTimerOptions(note.timerId || activeTimerId || "");
-  if (els.noteTimer) {
-    if (note.timerId) els.noteTimer.value = note.timerId;
-    else if (!note.id && activeTimerId) els.noteTimer.value = "";
-  }
+  const sessionSelected = note.sessionId || (!note.id ? lastLoggedSessionId || "" : "") || "";
+  fillNoteSessionOptions(sessionSelected);
+  fillNoteTimerOptions(note.timerId || "");
   els.noteDelete.hidden = !note.id;
   renderNoteLinksEditor();
   els.noteRawMarkdown.hidden = true;
@@ -2908,14 +2976,14 @@ function hideDocumentEditor() {
 
 function fillDocumentTimerOptions(selectedId = "") {
   if (!els.documentTimer) return;
-  const options = [`<option value="">Nenhuma</option>`];
-  for (const t of timersCache.filter((x) => !x.archived && !x.deletedAt)) {
-    const label = t.subject ? `${t.name} · ${t.subject}` : t.name;
-    options.push(
-      `<option value="${t.id}" ${t.id === selectedId ? "selected" : ""}>${escapeHtml(label)}</option>`
-    );
+  const items = [{ value: "", label: "Nenhuma" }];
+  for (const timer of timersCache.filter((x) => !x.archived && !x.deletedAt)) {
+    items.push({
+      value: timer.id,
+      label: timer.subject ? `${timer.name} · ${timer.subject}` : timer.name,
+    });
   }
-  els.documentTimer.innerHTML = options.join("");
+  syncNeuMenu(els.documentTimer, els.documentTimerBtn, els.documentTimerMenu, items, selectedId || "");
 }
 
 function docsFilterLabelFor(value) {
@@ -3036,7 +3104,6 @@ function startDocumentEditor(doc = {}) {
   if (els.documentTitle) els.documentTitle.value = doc.title || "";
   if (els.documentBody) els.documentBody.value = doc.body || "";
   fillDocumentTimerOptions(doc.timerId || "");
-  if (els.documentTimer) els.documentTimer.value = doc.timerId || "";
   if (els.documentDelete) els.documentDelete.hidden = !doc.id;
   renderDocumentAnnotations();
   renderDocumentBacklinks(doc.id ? doc : null);
@@ -3259,12 +3326,13 @@ function ensureTimerEditorChrome() {
     ).join("");
     els.timerColorSwatches.dataset.ready = "1";
   }
-  if (els.timerIcon && !els.timerIcon.dataset.ready) {
-    els.timerIcon.innerHTML = TIMER_ICONS.map(
-      (icon) => `<option value="${icon}">${TIMER_ICON_LABELS[icon] || icon}</option>`
-    ).join("");
-    els.timerIcon.dataset.ready = "1";
-  }
+  syncNeuMenu(
+    els.timerIcon,
+    els.timerIconBtn,
+    els.timerIconMenu,
+    TIMER_ICONS.map((icon) => ({ value: icon, label: TIMER_ICON_LABELS[icon] || icon })),
+    els.timerIcon?.value || "circle"
+  );
 }
 
 function syncTimerSwatchSelection() {
@@ -3292,7 +3360,15 @@ function startTimerEditor(timer = null) {
   els.timerEditor.hidden = false;
   els.timerName.value = base.name || "";
   els.timerSubject.value = base.subject || "";
-  els.timerIcon.value = base.icon || "circle";
+  const iconValue = base.icon || "circle";
+  if (els.timerIcon) els.timerIcon.value = iconValue;
+  syncNeuMenu(
+    els.timerIcon,
+    els.timerIconBtn,
+    els.timerIconMenu,
+    TIMER_ICONS.map((icon) => ({ value: icon, label: TIMER_ICON_LABELS[icon] || icon })),
+    iconValue
+  );
   els.timerFocus.value = String(Math.max(1, Math.round((base.focusSeconds || 1500) / 60)));
   els.timerShort.value = String(Math.max(1, Math.round((base.shortBreakSeconds || 300) / 60)));
   els.timerLong.value = String(Math.max(1, Math.round((base.longBreakSeconds || 900) / 60)));
@@ -3922,20 +3998,26 @@ function renderScheduleLinks() {
 }
 
 function fillScheduleSelects(selectedTimerId = "", selectedNoteId = "") {
-  if (els.scheduleTimer) {
-    els.scheduleTimer.innerHTML =
-      `<option value="">Sem preset</option>` +
-      timersCache
-        .map((t) => `<option value="${escapeHtml(t.id)}"${t.id === selectedTimerId ? " selected" : ""}>${escapeHtml(t.name || t.subject || "Matéria")}</option>`)
-        .join("");
-  }
-  if (els.scheduleNote) {
-    els.scheduleNote.innerHTML =
-      `<option value="">Nenhuma</option>` +
-      notesCache
-        .map((note) => `<option value="${escapeHtml(note.id)}"${note.id === selectedNoteId ? " selected" : ""}>${escapeHtml(note.title || "Sem título")}</option>`)
-        .join("");
-  }
+  syncNeuMenu(
+    els.scheduleTimer,
+    els.scheduleTimerBtn,
+    els.scheduleTimerMenu,
+    [{ value: "", label: "Sem preset" }, ...timersCache.map((timer) => ({
+      value: timer.id,
+      label: timer.name || timer.subject || "Matéria",
+    }))],
+    selectedTimerId || ""
+  );
+  syncNeuMenu(
+    els.scheduleNote,
+    els.scheduleNoteBtn,
+    els.scheduleNoteMenu,
+    [{ value: "", label: "Nenhuma" }, ...notesCache.map((note) => ({
+      value: note.id,
+      label: note.title || "Sem título",
+    }))],
+    selectedNoteId || ""
+  );
 }
 
 function closeScheduleModal() {
@@ -4518,8 +4600,73 @@ els.settingAccentSecondary?.addEventListener("input", () => {
     secondary: els.settingAccentSecondary.value,
   });
 });
-els.settingLocale?.addEventListener("change", () => {
-  applyLocale(els.settingLocale.value || "pt-BR");
+wireNeuMenu("#setting-locale-wrap", {
+  input: els.settingLocale,
+  btn: els.settingLocaleBtn,
+  menu: els.settingLocaleMenu,
+  refill: () => fillAppearanceForm(),
+  onChange: (value) => applyLocale(value || "pt-BR"),
+});
+wireNeuMenu("#setting-focus-sound-wrap", {
+  input: els.settingFocusSound,
+  btn: els.settingFocusSoundBtn,
+  menu: els.settingFocusSoundMenu,
+  refill: () => populateSoundSelects(),
+});
+wireNeuMenu("#setting-break-sound-wrap", {
+  input: els.settingBreakSound,
+  btn: els.settingBreakSoundBtn,
+  menu: els.settingBreakSoundMenu,
+  refill: () => populateSoundSelects(),
+});
+wireNeuMenu("#setting-vibrate-pattern-wrap", {
+  input: els.settingVibratePattern,
+  btn: els.settingVibratePatternBtn,
+  menu: els.settingVibratePatternMenu,
+  refill: () => populateSoundSelects(),
+});
+wireNeuMenu("#note-session-wrap", {
+  input: els.noteSession,
+  btn: els.noteSessionBtn,
+  menu: els.noteSessionMenu,
+  refill: () => fillNoteSessionOptions(els.noteSession?.value || ""),
+});
+wireNeuMenu("#note-timer-wrap", {
+  input: els.noteTimer,
+  btn: els.noteTimerBtn,
+  menu: els.noteTimerMenu,
+  refill: () => fillNoteTimerOptions(els.noteTimer?.value || ""),
+});
+wireNeuMenu("#document-timer-wrap", {
+  input: els.documentTimer,
+  btn: els.documentTimerBtn,
+  menu: els.documentTimerMenu,
+  refill: () => fillDocumentTimerOptions(els.documentTimer?.value || ""),
+});
+wireNeuMenu("#schedule-timer-wrap", {
+  input: els.scheduleTimer,
+  btn: els.scheduleTimerBtn,
+  menu: els.scheduleTimerMenu,
+  refill: () => fillScheduleSelects(els.scheduleTimer?.value || "", els.scheduleNote?.value || ""),
+});
+wireNeuMenu("#schedule-note-wrap", {
+  input: els.scheduleNote,
+  btn: els.scheduleNoteBtn,
+  menu: els.scheduleNoteMenu,
+  refill: () => fillScheduleSelects(els.scheduleTimer?.value || "", els.scheduleNote?.value || ""),
+});
+wireNeuMenu("#timer-icon-wrap", {
+  input: els.timerIcon,
+  btn: els.timerIconBtn,
+  menu: els.timerIconMenu,
+  refill: () =>
+    syncNeuMenu(
+      els.timerIcon,
+      els.timerIconBtn,
+      els.timerIconMenu,
+      TIMER_ICONS.map((icon) => ({ value: icon, label: TIMER_ICON_LABELS[icon] || icon })),
+      els.timerIcon?.value || "circle"
+    ),
 });
 document.getElementById("btn-mobile-history")?.addEventListener("click", () => {
   closeAccountMenu();
