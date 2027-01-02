@@ -2445,7 +2445,7 @@ body.notes-drawer-open {
 }
 
 .landing-mascot {
-  width: min(100%, 360px);
+  width: min(100%, 300px);
   height: auto;
   aspect-ratio: 1;
   border-radius: 1.6rem;
@@ -7477,4 +7477,43 @@ html {
     overflow: visible;
     white-space: normal;
   }
+}
+
+
+/* sos landing compact */
+.landing {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0.85rem 1.1rem 1rem;
+}
+.landing-top {
+  margin-bottom: 0.85rem;
+  padding: 0.55rem 0.85rem;
+}
+.landing-hero {
+  gap: 1.25rem;
+  margin-bottom: 1.15rem;
+}
+.landing-copy h1,
+.landing-copy h2 {
+  font-size: clamp(1.55rem, 3.2vw, 2.35rem);
+}
+.landing-lead {
+  margin: 0 0 0.9rem;
+  font-size: 0.98rem;
+}
+.landing-benefits {
+  gap: 0.7rem;
+  margin-bottom: 0.85rem;
+}
+.landing-benefits article {
+  padding: 0.7rem 0.85rem;
+}
+.landing-footer {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+}
+@media (min-width: 900px) and (max-height: 760px) {
+  .landing-mascot { width: min(100%, 250px); }
+  .landing-benefits { display: none; }
 }
