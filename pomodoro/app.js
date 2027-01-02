@@ -669,6 +669,10 @@ const els = {
   landingLogin: document.getElementById("landing-login"),
   landingAccount: document.getElementById("landing-account"),
   landingPrivacy: document.getElementById("landing-privacy"),
+  landingStartFinal: document.getElementById("landing-start-final"),
+  landingTheme: document.getElementById("landing-theme"),
+  landingLocales: document.querySelectorAll("[data-landing-locale]"),
+  landingShots: document.querySelectorAll("[data-shot]"),
   btnAccountSettings: document.getElementById("btn-account-settings"),
   privacyModal: document.getElementById("privacy-modal"),
   privacyClose: document.getElementById("privacy-close"),
@@ -951,6 +955,21 @@ function applyTheme() {
   if (meta) meta.setAttribute("content", "#1F1D4F");
   applyAccentVars(themeColors, theme === "dark" ? "dark" : "light");
   updateThemeContrastHint();
+  renderLandingShots();
+}
+
+/** Screenshots exist per theme and locale; only load them while the landing is on screen. */
+function renderLandingShots() {
+  if (!els.landing || els.landing.hidden) return;
+  const variant = `${theme === "dark" ? "dark" : "light"}-${getLocale()}`;
+  els.landingShots.forEach((el) => {
+    const src = `assets/landing/${el.dataset.shot}-${variant}.webp`;
+    const attr = el.tagName === "SOURCE" ? "srcset" : "src";
+    if (el.getAttribute(attr) !== src) el.setAttribute(attr, src);
+  });
+  els.landingLocales.forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.landingLocale === getLocale()));
+  });
 }
 
 function localizedPlanLabel(plan) {
@@ -2289,8 +2308,11 @@ function anyPanelOpen() {
 }
 
 function showLanding() {
+  const entering = els.landing.hidden;
   els.landing.hidden = false;
   els.appShell.hidden = true;
+  renderLandingShots();
+  if (entering) window.scrollTo({ top: 0, behavior: "instant" });
   document.title = t("app.title");
   setLandingHash();
 }
@@ -2307,6 +2329,8 @@ function isAuthCallbackHash() {
 
 function showApp({ mark = false } = {}) {
   if (mark) markVisited();
+  // The app shell locks page scroll, so a scrolled landing must be reset first.
+  if (!els.landing.hidden) window.scrollTo({ top: 0, behavior: "instant" });
   els.landing.hidden = true;
   els.appShell.hidden = false;
   // Never clobber OAuth / magic-link / recovery tokens in the hash.
@@ -5621,6 +5645,8 @@ function onKeydown(event) {
   }
 
   if (isTypingTarget(event.target)) return;
+  // Timer shortcuts belong to the app; on the landing, Space scrolls the page.
+  if (!els.landing.hidden) return;
   // Letter shortcuts are unmodified only. Ctrl/Cmd/Alt combos belong to the browser
   // (Ctrl+R, Ctrl+Shift+R, Ctrl+F, Ctrl+L, Ctrl+T, and the same with Meta).
   if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -6521,6 +6547,11 @@ els.stageNoteOpenPanel?.addEventListener("click", () => {
   void openNotes({ preferActiveTimer: true });
 });
 els.landingStart?.addEventListener("click", () => showApp({ mark: true }));
+els.landingStartFinal?.addEventListener("click", () => showApp({ mark: true }));
+els.landingTheme?.addEventListener("click", () => els.themeToggle?.click());
+els.landingLocales.forEach((btn) => {
+  btn.addEventListener("click", () => applyLocale(btn.dataset.landingLocale));
+});
 els.landingEnter?.addEventListener("click", () => {
   showApp({ mark: true });
   openAuthModal({ view: "main", mode: "signin" });
