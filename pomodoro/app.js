@@ -6,6 +6,7 @@ import {
   clearSessions,
   createDefaultTimerRecord,
   createId,
+  dedupeTimersByName,
   deleteNote,
   deleteScheduled,
   deleteSession,
@@ -14,7 +15,9 @@ import {
   getAllScheduled,
   getAllTimers,
   getTimer,
+  normalizeTimerNameKey,
   nowIso,
+  partitionDuplicateTimers,
   pickDueScheduled,
   pickNextScheduled,
   putNote,
@@ -379,6 +382,8 @@ const els = {
   scheduleSubject: document.getElementById("schedule-subject"),
   scheduleGoal: document.getElementById("schedule-goal"),
   scheduleStart: document.getElementById("schedule-start"),
+  scheduleDate: document.getElementById("schedule-date"),
+  scheduleTime: document.getElementById("schedule-time"),
   scheduleDuration: document.getElementById("schedule-duration"),
   scheduleNote: document.getElementById("schedule-note"),
   scheduleLinksList: document.getElementById("schedule-links-list"),
@@ -622,6 +627,11 @@ function updateRing() {
   }
   if (els.ambientBarFill) {
     els.ambientBarFill.style.width = `${Math.max(0, Math.min(100, remaining * 100))}%`;
+  }
+  const wrap = els.timerWrap || document.getElementById("timer-wrap");
+  if (wrap) {
+    wrap.dataset.phase = phase;
+    wrap.classList.toggle("is-ending", Boolean(running && remainingMs > 0 && remainingMs <= 60000));
   }
   document.documentElement.style.setProperty("--phase-remaining", String(Math.max(0, Math.min(1, remaining))));
 }
@@ -1007,6 +1017,40 @@ function resetPhaseTiming() {
 async function refreshCaches() {
   sessionsCache = await getAllSessions();
   notesCache = await getAllNotes();
+  const beforeTimers = await getAllTimers({ includeArchived: true, includeDeleted: true });
+  const { kept, duplicates } = partitionDuplicateTimers(beforeTimers.filter((t) => !t.deletedAt && !t.archived));
+  if (duplicates.length) {
+    const winnerByKey = new Map(kept.filter((t) => !t.deletedAt && !t.archived).map((t) => [normalizeTimerNameKey(t.name || t.subject), t.id]));
+    const remap = new Map();
+    for (const dup of duplicates) {
+      const key = normalizeTimerNameKey(dup.name || dup.subject);
+      const winner = winnerByKey.get(key);
+      if (winner) remap.set(dup.id, winner);
+    }
+    timersCache = await dedupeTimersByName(beforeTimers.filter((t) => !t.archived));
+    if (remap.size) {
+      const scheduled = await getAllScheduled({ includeDeleted: true });
+      const touched = [];
+      for (const row of scheduled) {
+        if (row.timerId && remap.has(row.timerId)) {
+          touched.push({ ...row, timerId: remap.get(row.timerId), updatedAt: nowIso() });
+        }
+      }
+      if (touched.length) {
+        await Promise.all(touched.map((row) => putScheduled(row)));
+      }
+      if (activeTimerId && remap.has(activeTimerId)) {
+        activeTimerId = remap.get(activeTimerId);
+        try {
+          localStorage.setItem(ACTIVE_TIMER_ID_KEY, activeTimerId);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  } else {
+    timersCache = kept.filter((t) => !t.deletedAt && !t.archived);
+  }
   timersCache = await getAllTimers({ includeArchived: false });
   scheduledCache = await getAllScheduled();
   if (!timersCache.length) {
@@ -2395,15 +2439,19 @@ async function saveTimer(event) {
   const name = els.timerName.value.trim();
   if (!name) return;
   const now = nowIso();
-  const existing = timerDraft.id ? timersCache.find((t) => t.id === timerDraft.id) || (await getTimer(timerDraft.id)) : null;
+  const key = normalizeTimerNameKey(name);
+  let existing = timerDraft.id ? timersCache.find((t) => t.id === timerDraft.id) || (await getTimer(timerDraft.id)) : null;
+  if (!existing) {
+    existing = timersCache.find((t) => normalizeTimerNameKey(t.name || t.subject) === key) || null;
+  }
   const sortOrder = existing ? existing.sortOrder : timersCache.length;
   const record = {
     ...(existing || createDefaultTimerRecord({ id: createId() })),
     id: existing?.id || createId(),
     name,
     subject: els.timerSubject.value.trim() || null,
-    color: timerDraft.color || TIMER_COLORS[0],
-    icon: els.timerIcon.value || "circle",
+    color: timerDraft.color || existing?.color || TIMER_COLORS[0],
+    icon: els.timerIcon.value || existing?.icon || "circle",
     focusSeconds: clampInt(els.timerFocus.value, 1, 180, settings.focus) * 60,
     shortBreakSeconds: clampInt(els.timerShort.value, 1, 60, settings.shortBreak) * 60,
     longBreakSeconds: clampInt(els.timerLong.value, 1, 90, settings.longBreak) * 60,
@@ -2885,6 +2933,51 @@ function toDatetimeLocalValue(date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function formatDatePtBr(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
+function formatTimePtBr(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function parseScheduleDateTime(dateStr, timeStr) {
+  const dateMatch = String(dateStr || "")
+    .trim()
+    .match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const timeMatch = String(timeStr || "")
+    .trim()
+    .match(/^(\d{1,2}):(\d{2})$/);
+  if (!dateMatch || !timeMatch) return null;
+  const day = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const year = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  const stamp = new Date(year, month - 1, day, hour, minute, 0, 0);
+  if (Number.isNaN(stamp.getTime())) return null;
+  if (stamp.getFullYear() !== year || stamp.getMonth() !== month - 1 || stamp.getDate() !== day) return null;
+  return stamp;
+}
+
+function maskDatePtBrInput(value) {
+  const digits = String(value || "").replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+function maskTimePtBrInput(value) {
+  const digits = String(value || "").replace(/\D/g, "").slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+}
+
 function renderScheduleLinks() {
   if (!els.scheduleLinksList) return;
   const links = scheduleDraft.links || [];
@@ -2930,7 +3023,7 @@ function openScheduleModal({ id = null, startsAt, endsAt, timerId = null } = {})
     : endsAt instanceof Date
       ? endsAt
       : new Date(start.getTime() + defaultFocusMinutes() * 60000);
-  const duration = Math.max(5, Math.round((end - start) / 60000));
+  const duration = Math.max(5, Math.round((end.getTime() - start.getTime()) / 60000));
   scheduleDraft = { id: existing?.id || null, links: existing?.links ? [...existing.links] : [] };
   if (els.scheduleTitle) els.scheduleTitle.textContent = existing ? "Editar bloco de estudo" : "Novo bloco de estudo";
   if (els.scheduleId) els.scheduleId.value = existing?.id || "";
@@ -2938,6 +3031,8 @@ function openScheduleModal({ id = null, startsAt, endsAt, timerId = null } = {})
   if (els.scheduleSubject) els.scheduleSubject.value = existing?.subject || getActiveTimer()?.subject || getActiveTimer()?.name || "";
   if (els.scheduleGoal) els.scheduleGoal.value = existing?.title || "";
   if (els.scheduleStart) els.scheduleStart.value = toDatetimeLocalValue(start);
+  if (els.scheduleDate) els.scheduleDate.value = formatDatePtBr(start);
+  if (els.scheduleTime) els.scheduleTime.value = formatTimePtBr(start);
   if (els.scheduleDuration) els.scheduleDuration.value = String(duration);
   if (els.scheduleDelete) els.scheduleDelete.hidden = !existing;
   if (els.scheduleError) {
@@ -2956,17 +3051,20 @@ function openScheduleModal({ id = null, startsAt, endsAt, timerId = null } = {})
 
 async function saveScheduleForm(event) {
   event.preventDefault();
-  const start = new Date(els.scheduleStart.value);
+  const start =
+    parseScheduleDateTime(els.scheduleDate?.value, els.scheduleTime?.value) ||
+    (els.scheduleStart?.value ? new Date(els.scheduleStart.value) : null);
   const duration = Math.max(5, Number.parseInt(els.scheduleDuration.value, 10) || defaultFocusMinutes());
-  const end = new Date(start.getTime() + duration * 60000);
   const title = String(els.scheduleGoal.value || "").trim();
-  if (!title || Number.isNaN(start.getTime())) {
+  if (!title || !start || Number.isNaN(start.getTime())) {
     if (els.scheduleError) {
       els.scheduleError.hidden = false;
-      els.scheduleError.textContent = "Informe o objetivo e um horário válido.";
+      els.scheduleError.textContent = "Informe o objetivo e data/hora válidos (dd/mm/aaaa e HH:mm).";
     }
     return;
   }
+  const end = new Date(start.getTime() + duration * 60000);
+  if (els.scheduleStart) els.scheduleStart.value = toDatetimeLocalValue(start);
   const timerId = els.scheduleTimer.value || null;
   const timer = timerId ? timersCache.find((row) => row.id === timerId) : null;
   await putScheduled({
@@ -3045,10 +3143,12 @@ function onAgendaBoardPointerMove(event) {
     col.getBoundingClientRect(),
     agendaHourRange
   );
-  const end = pointer > start ? new Date(pointer.getTime() + 15 * 60000) : new Date(start.getTime() + 15 * 60000);
   const actualStart = pointer < start ? pointer : start;
+  const actualEnd = pointer < start ? start : pointer;
+  // Keep at least one 5-minute slot when the drag is tiny.
+  const minEnd = new Date(actualStart.getTime() + 5 * 60000);
   agendaCreateDrag.start = actualStart;
-  agendaCreateDrag.end = pointer < start ? start : end;
+  agendaCreateDrag.end = actualEnd > minEnd ? actualEnd : minEnd;
   agendaCreateDrag.moved = true;
   updateAgendaCreatePreview(col, agendaCreateDrag.start, agendaCreateDrag.end);
 }
@@ -3797,6 +3897,12 @@ els.scheduleClose?.addEventListener("click", () => closeScheduleModal());
 els.scheduleCancel?.addEventListener("click", () => closeScheduleModal());
 els.scheduleForm?.addEventListener("submit", (event) => saveScheduleForm(event));
 els.scheduleDelete?.addEventListener("click", () => deleteScheduleFromForm());
+els.scheduleDate?.addEventListener("input", () => {
+  els.scheduleDate.value = maskDatePtBrInput(els.scheduleDate.value);
+});
+els.scheduleTime?.addEventListener("input", () => {
+  els.scheduleTime.value = maskTimePtBrInput(els.scheduleTime.value);
+});
 els.scheduleLinkAdd?.addEventListener("click", () => {
   const title = String(els.scheduleLinkTitle?.value || "").trim();
   const url = String(els.scheduleLinkUrl?.value || "").trim();
@@ -4005,11 +4111,22 @@ window.__pomodoroTest = {
   selectActiveTimer,
   openAgenda,
   closeAgenda,
+  openScheduleModal,
+  closeScheduleModal,
   renderAgenda,
   renderStudyStage,
   setSideTab,
   putScheduled,
   getAllScheduled,
+  putTimer,
+  createDefaultTimerRecord,
+  refreshCaches,
+  normalizeTimerNameKey,
+  partitionDuplicateTimers,
+  dedupeTimersByName,
+  parseScheduleDateTime,
+  formatDatePtBr,
+  formatTimePtBr,
   createId,
   nowIso,
   uiConfirm,

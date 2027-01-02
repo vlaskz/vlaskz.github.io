@@ -162,6 +162,41 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   await page.keyboard.press("Space");
 }
 
+// Timer name dedupe: duplicate "Cálculo" collapses to one rail entry
+{
+  const before = await page.evaluate(async () => {
+    const t = window.__pomodoroTest;
+    const stamp = t.nowIso();
+    await t.putTimer({
+      ...t.createDefaultTimerRecord({ id: t.createId() }),
+      name: "Cálculo",
+      subject: "Cálculo",
+      createdAt: stamp,
+      updatedAt: stamp,
+    });
+    await t.putTimer({
+      ...t.createDefaultTimerRecord({ id: t.createId() }),
+      name: "Calculo",
+      subject: "Calculo",
+      createdAt: stamp,
+      updatedAt: stamp,
+    });
+    await t.putTimer({
+      ...t.createDefaultTimerRecord({ id: t.createId() }),
+      name: "Cálculo",
+      subject: "Cálculo",
+      createdAt: stamp,
+      updatedAt: stamp,
+    });
+    await t.refreshCaches();
+    const names = t.getTimersCache().map((row) => row.name);
+    return names;
+  });
+  const calc = before.filter((n) => /c[aá]lculo/i.test(n));
+  if (calc.length !== 1) fail(`expected 1 Cálculo after dedupe, got ${calc.length}: ${before.join(",")}`);
+  console.log("dedupe ok", before.join("|"));
+}
+
 // SW version
 const swVersion = await page.evaluate(async () => {
   if (!("serviceWorker" in navigator)) return null;
