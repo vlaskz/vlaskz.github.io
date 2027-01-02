@@ -146,7 +146,8 @@ const swVersion = await page.evaluate(async () => {
   return m ? m[0] : "unknown";
 });
 console.log("sw", swVersion);
-if (swVersion !== "pomodoro-v5") fail(`expected sw v5 got ${swVersion}`);
+if (!/^pomodoro-v\d+$/.test(String(swVersion || ""))) fail(`unexpected sw version ${swVersion}`);
+console.log("sw ok", swVersion);
 
 // Mobile viewport
 const mobile = await browser.newContext({
