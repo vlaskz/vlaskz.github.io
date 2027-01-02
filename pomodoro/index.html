@@ -112,7 +112,7 @@
         </div>
       </div>
       <div class="landing-visual">
-        <img class="landing-mascot" src="icons/brand-crow-512.png" width="512" height="512" alt="Mascote SOS: corvo musculoso de óculos" decoding="async" />
+        <img class="landing-mascot" src="icons/brand-crow-512.png" width="512" height="512" alt="Mascote SOS: corvo musculoso de óculos" data-i18n-alt="landing.mascotAlt" decoding="async" />
       </div>
     </section>
 
@@ -145,9 +145,9 @@
       </div>
       <nav class="primary-nav neu-inset-panel" id="primary-nav" data-i18n-aria-label="nav.primary" aria-label="Navegação principal">
         <button type="button" class="nav-seg is-active" id="nav-foco" data-nav="foco" aria-current="page" data-i18n="nav.foco">Foco</button>
-        <button type="button" class="nav-seg" id="agenda-open" data-nav="agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)" data-i18n="nav.agenda">Agenda</button>
-        <button type="button" class="nav-seg" id="notes-open" data-nav="notas" aria-controls="notes-panel" aria-expanded="false" title="Notas (N)" data-i18n="nav.notas">Notas</button>
-        <button type="button" class="nav-seg" id="docs-open" data-nav="documentos" aria-controls="notes-panel" aria-expanded="false" title="Documentos (D)" data-i18n="nav.documentos">Documentos</button>
+        <button type="button" class="nav-seg" id="agenda-open" data-nav="agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)" data-i18n="nav.agenda" data-i18n-title="nav.agendaTitle">Agenda</button>
+        <button type="button" class="nav-seg" id="notes-open" data-nav="notas" aria-controls="notes-panel" aria-expanded="false" title="Notas (N)" data-i18n="nav.notas" data-i18n-title="nav.notesTitle">Notas</button>
+        <button type="button" class="nav-seg" id="docs-open" data-nav="documentos" aria-controls="notes-panel" aria-expanded="false" title="Documentos (D)" data-i18n="nav.documentos" data-i18n-title="nav.docsTitle">Documentos</button>
       </nav>
       <div class="top-actions">
         <button type="button" class="icon-btn desktop-only" id="history-open" data-i18n-aria-label="history.open" aria-label="Histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
@@ -156,13 +156,13 @@
             <path d="M12 7v5l3 2" />
           </svg>
         </button>
-        <button type="button" class="icon-btn desktop-only" id="zen-toggle" data-i18n-aria-label="zen.toggle" aria-label="Modo zen" aria-pressed="false" title="Modo zen (Z)">
+        <button type="button" class="icon-btn desktop-only" id="zen-toggle" data-i18n-aria-label="zen.toggle" data-i18n-title="zen.toggleTitle" aria-label="Modo zen" aria-pressed="false" title="Modo zen (Z)">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3" />
             <path d="M4 12h4M16 12h4M12 4v4M12 16v4" />
           </svg>
         </button>
-        <button type="button" class="icon-btn desktop-only" id="theme-toggle" aria-label="Tema claro ou escuro" title="Tema claro / escuro">
+        <button type="button" class="icon-btn desktop-only" id="theme-toggle" data-i18n-aria-label="theme.toggleAria" data-i18n-title="topbar.theme" aria-label="Tema claro ou escuro" title="Tema claro / escuro">
           <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="4" />
             <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
@@ -178,17 +178,17 @@
           </svg>
         </button>
         <div class="account-slot">
-          <button type="button" class="icon-btn auth-when-out" id="account-open" aria-label="Entrar" aria-haspopup="dialog" aria-controls="auth-modal" aria-expanded="false" title="Entrar">
+          <button type="button" class="icon-btn auth-when-out" id="account-open" data-i18n-aria-label="auth.login" data-i18n-title="auth.login" aria-label="Entrar" aria-haspopup="dialog" aria-controls="auth-modal" aria-expanded="false" title="Entrar">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="8" r="3.5" />
               <path d="M5 19c1.8-3.2 4.2-4.8 7-4.8s5.2 1.6 7 4.8" />
             </svg>
           </button>
-          <button type="button" class="account-chip auth-when-in" id="account-menu-btn" hidden aria-label="Menu da conta" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" title="Conta">
+          <button type="button" class="account-chip auth-when-in" id="account-menu-btn" hidden data-i18n-aria-label="account.menu" data-i18n-title="account.default" aria-label="Menu da conta" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" title="Conta">
             <span class="account-chip-avatar" id="account-chip-avatar" aria-hidden="true">?</span>
             <img class="account-chip-img" id="account-chip-img" alt="" width="28" height="28" hidden referrerpolicy="no-referrer" />
             <span class="account-chip-meta">
-              <span class="account-chip-name" id="account-chip-name">Conta</span>
+              <span class="account-chip-name" id="account-chip-name" data-i18n="account.default">Conta</span>
               <span class="account-chip-sync" id="account-chip-sync" data-i18n="sync.offline">offline</span>
             </span>
           </button>
@@ -199,36 +199,36 @@
                 <img class="account-chip-img" id="account-menu-img" alt="" width="40" height="40" hidden referrerpolicy="no-referrer" />
               </div>
               <div>
-                <strong id="account-menu-name">Usuário</strong>
+                <strong id="account-menu-name" data-i18n="account.user">Usuário</strong>
                 <p id="account-menu-email" class="account-email"></p>
               </div>
             </div>
-            <p class="account-menu-sync" id="account-menu-sync" role="status">Offline</p>
-            <button type="button" class="account-menu-item" id="btn-sync-now" role="menuitem">Sincronizar agora</button>
-            <button type="button" class="account-menu-item" id="btn-upload-local" role="menuitem">Enviar histórico local</button>
-            <button type="button" class="account-menu-item mobile-only" id="btn-mobile-theme" role="menuitem">Alternar tema</button>
-            <button type="button" class="account-menu-item" id="btn-account-settings" role="menuitem">Configurações</button>
-            <button type="button" class="account-menu-item mobile-only" id="btn-mobile-history" role="menuitem">Histórico</button>
-            <button type="button" class="account-menu-item" id="btn-open-landing" role="menuitem">Ver página inicial</button>
-            <button type="button" class="account-menu-item" id="btn-open-privacy" role="menuitem">Privacidade</button>
-            <button type="button" class="account-menu-item danger" id="btn-sign-out" role="menuitem">Sair</button>
+            <p class="account-menu-sync" id="account-menu-sync" role="status" data-i18n="account.offline">Offline</p>
+            <button type="button" class="account-menu-item" id="btn-sync-now" role="menuitem" data-i18n="account.syncNow">Sincronizar agora</button>
+            <button type="button" class="account-menu-item" id="btn-upload-local" role="menuitem" data-i18n="account.uploadLocal">Enviar histórico local</button>
+            <button type="button" class="account-menu-item mobile-only" id="btn-mobile-theme" role="menuitem" data-i18n="account.toggleTheme">Alternar tema</button>
+            <button type="button" class="account-menu-item" id="btn-account-settings" role="menuitem" data-i18n="settings.title">Configurações</button>
+            <button type="button" class="account-menu-item mobile-only" id="btn-mobile-history" role="menuitem" data-i18n="history.title">Histórico</button>
+            <button type="button" class="account-menu-item" id="btn-open-landing" role="menuitem" data-i18n="account.viewLanding">Ver página inicial</button>
+            <button type="button" class="account-menu-item" id="btn-open-privacy" role="menuitem" data-i18n="landing.privacy">Privacidade</button>
+            <button type="button" class="account-menu-item danger" id="btn-sign-out" role="menuitem" data-i18n="account.signOut">Sair</button>
           </div>
         </div>
       </div>
     </header>
 
     <div class="app-layout" id="app-layout">
-      <aside class="subjects-rail neu-surface zen-hide" id="subjects-rail" aria-label="Matérias" hidden>
+      <aside class="subjects-rail neu-surface zen-hide" id="subjects-rail" data-i18n-aria-label="subjects.title" aria-label="Matérias" hidden>
         <div class="rail-head">
           <h2 data-i18n="subjects.title">Matérias</h2>
-          <button type="button" class="btn btn-primary btn-compact btn-icon" id="timer-new-rail" title="Nova matéria" data-i18n-aria-label="subjects.new" aria-label="Nova"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg></button>
+          <button type="button" class="btn btn-primary btn-compact btn-icon" id="timer-new-rail" title="Nova matéria" data-i18n-title="subjects.newTitle" data-i18n-aria-label="subjects.new" aria-label="Nova"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg></button>
         </div>
         <input type="search" id="subjects-filter" class="neu-input" data-i18n-placeholder="subjects.search" placeholder="Buscar matéria…" data-i18n-aria-label="subjects.search" aria-label="Buscar matéria" />
         <div id="subjects-list" class="subjects-list" aria-live="polite"></div>
         <div class="pager" id="subjects-pager" hidden>
-          <button type="button" class="icon-btn" id="subjects-page-prev" aria-label="Anterior" title="Anterior"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+          <button type="button" class="icon-btn" id="subjects-page-prev" data-i18n-aria-label="pager.prev" data-i18n-title="pager.prev" aria-label="Anterior" title="Anterior"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
           <span id="subjects-page-label">1</span>
-          <button type="button" class="icon-btn" id="subjects-page-next" aria-label="Próxima" title="Próxima"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+          <button type="button" class="icon-btn" id="subjects-page-next" data-i18n-aria-label="pager.next" data-i18n-title="pager.next" aria-label="Próxima" title="Próxima"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         </div>
       </aside>
 
@@ -236,13 +236,13 @@
         <div class="stage-idle" id="stage-idle">
           <section class="neu-card stage-card stage-next" id="stage-next" hidden>
             <div class="stage-next-head">
-              <p class="stage-kicker" id="stage-next-kicker">Próxima sessão</p>
+              <p class="stage-kicker" id="stage-next-kicker" data-i18n="stage.nextSession">Próxima sessão</p>
               <p class="stage-when" id="stage-next-when"></p>
             </div>
             <h2 class="stage-subject" id="stage-next-subject">—</h2>
             <p class="stage-goal" id="stage-next-goal"></p>
             <div class="stage-note-preview neu-inset-panel" id="stage-next-note" hidden>
-              <strong id="stage-next-note-title">Nota</strong>
+              <strong id="stage-next-note-title" data-i18n="stage.noteFallback">Nota</strong>
               <div class="stage-note-scroll">
                 <div class="stage-note-body" id="stage-next-note-body"></div>
                 <div class="stage-note-fade" aria-hidden="true"></div>
@@ -250,7 +250,7 @@
             </div>
             <div class="stage-links" id="stage-next-links"></div>
             <div class="stage-actions">
-              <button type="button" class="btn btn-primary" id="stage-next-start">Iniciar esta sessão</button>
+              <button type="button" class="btn btn-primary" id="stage-next-start" data-i18n="stage.startThisSession">Iniciar esta sessão</button>
             </div>
           </section>
 
@@ -258,46 +258,46 @@
             <p class="stage-kicker" data-i18n="stage.avulso">Avulso</p>
             <h2 class="stage-subject" data-i18n="stage.startNow">Começar agora</h2>
             <div class="task-field" id="task-field">
-              <label for="task-label">Objetivo da sessão</label>
-              <input type="text" id="task-label" class="neu-input" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar limites" />
+              <label for="task-label" data-i18n="stage.sessionGoal">Objetivo da sessão</label>
+              <input type="text" id="task-label" class="neu-input" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar limites" data-i18n-placeholder="stage.taskPlaceholder" />
             </div>
             <p class="active-timer-chip" id="active-timer-chip" hidden></p>
 
-            <div class="session-plan" id="session-plan" aria-label="Duração desta sessão">
+            <div class="session-plan" id="session-plan" data-i18n-aria-label="stage.planAria" aria-label="Duração desta sessão">
               <div class="session-plan-head">
-                <p class="session-plan-label">Duração desta sessão</p>
+                <p class="session-plan-label" data-i18n="stage.planLabel">Duração desta sessão</p>
                 <p class="session-plan-summary" id="session-plan-summary">25/5</p>
               </div>
-              <div class="session-plan-presets" id="session-plan-presets" role="group" aria-label="Presets de duração"></div>
+              <div class="session-plan-presets" id="session-plan-presets" role="group" data-i18n-aria-label="stage.planPresets" aria-label="Presets de duração"></div>
               <div class="session-plan-recent" id="session-plan-recent" hidden></div>
-              <button type="button" class="btn btn-ghost btn-compact" id="session-plan-custom-toggle" aria-expanded="false">
+              <button type="button" class="btn btn-ghost btn-compact" id="session-plan-custom-toggle" aria-expanded="false" data-i18n="session.customize">
                 Personalizar
               </button>
               <div class="session-plan-custom neu-inset-panel" id="session-plan-custom" hidden>
                 <div class="session-plan-fields">
                   <label class="session-plan-field">
-                    <span>Foco (min)</span>
+                    <span data-i18n="stage.planFocus">Foco (min)</span>
                     <input type="number" class="neu-input" id="session-plan-focus" min="1" max="240" inputmode="numeric" />
                   </label>
                   <label class="session-plan-field">
-                    <span>Pausa (min)</span>
+                    <span data-i18n="stage.planBreak">Pausa (min)</span>
                     <input type="number" class="neu-input" id="session-plan-break" min="0" max="90" inputmode="numeric" />
                   </label>
                   <label class="session-plan-field">
-                    <span>Ciclos até longa</span>
+                    <span data-i18n="stage.planCycles">Ciclos até longa</span>
                     <input type="number" class="neu-input" id="session-plan-cycles" min="1" max="12" inputmode="numeric" />
                   </label>
                 </div>
                 <label class="session-plan-nobreak">
                   <input type="checkbox" id="session-plan-nobreak" />
-                  <span>Sem pausa (um bloco contínuo)</span>
+                  <span data-i18n="stage.planNoBreak">Sem pausa (um bloco contínuo)</span>
                 </label>
-                <button type="button" class="btn btn-secondary btn-compact" id="session-plan-apply">Usar estes tempos</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="session-plan-apply" data-i18n="stage.planApply">Usar estes tempos</button>
               </div>
             </div>
 
             <div class="stage-actions">
-              <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)" data-i18n="stage.startFocus">Iniciar foco</button>
+              <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)" data-i18n="stage.startFocus" data-i18n-title="stage.startPauseTitle">Iniciar foco</button>
               <button type="button" class="btn btn-secondary" id="btn-pick-subject" data-i18n="stage.pickSubject">Escolher matéria</button>
             </div>
           </section>
@@ -305,18 +305,18 @@
 
         <div class="stage-running neu-card" id="stage-running" hidden>
           <div class="stage-run-hero">
-            <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
-            <h2 class="stage-subject" id="stage-run-subject">Estudo</h2>
+            <p class="phase-label" id="phase-label" aria-live="polite" data-i18n="phase.focus">Foco</p>
+            <h2 class="stage-subject" id="stage-run-subject" data-i18n="stage.studyDefault">Estudo</h2>
             <p class="stage-goal" id="stage-run-goal"></p>
           </div>
 
-          <section class="stage-note neu-inset-panel" id="stage-run-note" aria-label="Nota da sessão">
+          <section class="stage-note neu-inset-panel" id="stage-run-note" data-i18n-aria-label="stage.note" aria-label="Nota da sessão">
             <div class="stage-note-head">
               <h3 id="stage-run-note-title" data-i18n="stage.note">Nota da sessão</h3>
-              <div class="stage-note-actions" role="toolbar" aria-label="Ações da nota">
+              <div class="stage-note-actions" role="toolbar" data-i18n-aria-label="stage.noteActions" aria-label="Ações da nota">
                 <button type="button" class="icon-btn icon-btn-compact" id="stage-note-edit" title="Editar" data-i18n-aria-label="stage.edit" aria-label="Editar"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-edit"/></svg></button>
                 <details class="stage-note-more">
-                  <summary class="icon-btn icon-btn-compact" title="Mais ações" aria-label="Mais ações">
+                  <summary class="icon-btn icon-btn-compact" title="Mais ações" aria-label="Mais ações" data-i18n-aria-label="common.moreActions" data-i18n-title="common.moreActions">
                     <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-more"/></svg>
                   </summary>
                   <div class="stage-note-more-menu" role="menu">
@@ -328,16 +328,16 @@
             </div>
             <div class="stage-note-scroll">
               <div class="stage-note-body markdown-body" id="stage-run-note-body"></div>
-              <textarea id="stage-run-note-editor" class="neu-input stage-note-editor writing-surface" hidden rows="18" aria-label="Editar nota"></textarea>
+              <textarea id="stage-run-note-editor" class="neu-input stage-note-editor writing-surface" hidden rows="18" aria-label="Editar nota" data-i18n-aria-label="stage.editNote"></textarea>
               <button type="button" class="stage-note-empty-invite" id="stage-run-note-empty" hidden data-i18n="stage.noteEmptyInvite">Escreva o que importa nesta sessão…</button>
               <div class="stage-note-fade" aria-hidden="true"></div>
             </div>
           </section>
 
-          <div class="stage-splitter" id="stage-splitter" role="separator" aria-orientation="vertical" aria-label="Redimensionar nota" tabindex="0" hidden></div>
+          <div class="stage-splitter" id="stage-splitter" role="separator" aria-orientation="vertical" aria-label="Redimensionar nota" data-i18n-aria-label="stage.resizeNote" tabindex="0" hidden></div>
 
           <div class="stage-run-footer">
-            <aside class="stage-run-aside" id="stage-run-aside" aria-label="Contexto da sessão">
+            <aside class="stage-run-aside" id="stage-run-aside" data-i18n-aria-label="stage.sessionAside" aria-label="Contexto da sessão">
               <p class="stage-run-aside-kicker" data-i18n="stage.sessionContext">Sessão</p>
               <strong class="stage-run-aside-subject" id="stage-run-aside-subject">Estudo</strong>
               <p class="stage-run-aside-goal" id="stage-run-aside-goal"></p>
@@ -348,10 +348,10 @@
                 <strong id="stage-run-next-title"></strong>
                 <span class="entry-meta" id="stage-run-next-when"></span>
               </div>
-              <button type="button" class="btn btn-ghost btn-compact stage-run-subjects" id="stage-run-subjects" title="Abrir Matérias" data-i18n="subjects.title">Matérias</button>
+              <button type="button" class="btn btn-ghost btn-compact stage-run-subjects" id="stage-run-subjects" title="Abrir Matérias" data-i18n="subjects.title" data-i18n-title="stage.openSubjects">Matérias</button>
             </aside>
             <div class="stage-run-timer-block">
-              <div class="ambient-track neu-inset-panel" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Progresso da fase">
+              <div class="ambient-track neu-inset-panel" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Progresso da fase" data-i18n-title="stage.phaseProgress">
                 <div class="ambient-track-fill" id="ambient-bar-fill"></div>
                 <span class="time time-ambient" id="time-display">25:00</span>
                 <span class="sr-only" id="time-announce" aria-live="polite"></span>
@@ -360,12 +360,12 @@
                   <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
                 </svg>
               </div>
-              <div class="controls controls-compact" id="timer-controls" role="group" aria-label="Controles do timer">
-                <button type="button" class="btn btn-secondary btn-round" id="btn-reset" title="Reiniciar (R)" data-i18n-aria-label="stage.reset" aria-label="Reiniciar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-reset"/></svg></button>
-                <button type="button" class="btn btn-primary btn-pill" id="btn-pause" title="Pausar (Espaço)" data-i18n-aria-label="stage.pause" aria-label="Pausar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pause"/></svg><span class="btn-label" data-i18n="stage.pause">Pausar</span></button>
-                <button type="button" class="btn btn-secondary btn-round" id="btn-skip" title="Pular (S)" data-i18n-aria-label="stage.skip" aria-label="Pular"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-skip"/></svg></button>
+              <div class="controls controls-compact" id="timer-controls" role="group" data-i18n-aria-label="stage.timerControls" aria-label="Controles do timer">
+                <button type="button" class="btn btn-secondary btn-round" id="btn-reset" title="Reiniciar (R)" data-i18n-aria-label="stage.reset" data-i18n-title="stage.resetTitle" aria-label="Reiniciar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-reset"/></svg></button>
+                <button type="button" class="btn btn-primary btn-pill" id="btn-pause" title="Pausar (Espaço)" data-i18n-aria-label="stage.pause" data-i18n-title="stage.pauseTitle" aria-label="Pausar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pause"/></svg><span class="btn-label" data-i18n="stage.pause">Pausar</span></button>
+                <button type="button" class="btn btn-secondary btn-round" id="btn-skip" title="Pular (S)" data-i18n-aria-label="stage.skip" data-i18n-title="stage.skipTitle" aria-label="Pular"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-skip"/></svg></button>
               </div>
-              <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
+              <p class="session-meta" id="session-meta" data-i18n="stage.sessionOf">Sessão 1 de 4</p>
             </div>
           </div>
         </div>
@@ -377,10 +377,10 @@
 
       <aside class="notes-panel side-panel fit-fallback" id="notes-panel" role="complementary" aria-labelledby="side-panel-title" hidden>
         <div class="settings-header notes-view-header">
-          <button type="button" class="icon-btn notes-back-btn" id="notes-editor-back" hidden aria-label="Voltar à lista">
+          <button type="button" class="icon-btn notes-back-btn" id="notes-editor-back" hidden aria-label="Voltar à lista" data-i18n-aria-label="notes.backToList">
             <svg class="icon-inline" width="20" height="20" aria-hidden="true"><use href="#i-back"/></svg>
           </button>
-          <button type="button" class="icon-btn notes-back-btn" id="documents-editor-back" hidden aria-label="Voltar à lista de documentos">
+          <button type="button" class="icon-btn notes-back-btn" id="documents-editor-back" hidden aria-label="Voltar à lista de documentos" data-i18n-aria-label="docs.backToList">
             <svg class="icon-inline" width="20" height="20" aria-hidden="true"><use href="#i-back"/></svg>
           </button>
           <h2 id="side-panel-title" data-i18n="notes.title">Notas</h2>
@@ -389,7 +389,7 @@
           </button>
         </div>
 
-        <div class="side-tabs" role="tablist" aria-label="Notas, documentos e matérias" hidden>
+        <div class="side-tabs" role="tablist" aria-label="Notas, documentos e matérias" data-i18n-aria-label="side.tabs" hidden>
           <button type="button" class="side-tab" id="tab-timers" role="tab" aria-selected="false" aria-controls="timers-pane" data-i18n="side.timers">Matérias</button>
           <button type="button" class="side-tab is-active" id="tab-notes" role="tab" aria-selected="true" aria-controls="notes-pane" data-i18n="side.notes">Notas</button>
           <button type="button" class="side-tab" id="tab-documents" role="tab" aria-selected="false" aria-controls="documents-pane" data-i18n="side.documents">Documentos</button>
@@ -397,30 +397,30 @@
 
         <div class="side-pane" id="timers-pane" role="tabpanel" aria-labelledby="tab-timers" hidden>
           <div class="notes-toolbar timers-toolbar">
-            <p class="side-pane-lead">Biblioteca de matérias (presets).</p>
-            <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new">Nova matéria</button>
+            <p class="side-pane-lead" data-i18n="subjects.library">Biblioteca de matérias (presets).</p>
+            <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new" data-i18n="subjects.newTitle">Nova matéria</button>
           </div>
           <form id="timer-editor" class="note-editor timer-editor" hidden>
-            <label>Nome<input type="text" id="timer-name" maxlength="80" required placeholder="Ex.: Matemática" /></label>
-            <label>Disciplina / assunto<input type="text" id="timer-subject" maxlength="80" placeholder="Ex.: Cálculo" /></label>
-            <div class="timer-swatches" id="timer-color-swatches" role="group" aria-label="Cor"></div>
-            <label>Ícone
+            <label data-i18n="subjects.name">Nome<input type="text" id="timer-name" maxlength="80" required placeholder="Ex.: Matemática" data-i18n-placeholder="subjects.namePlaceholder" /></label>
+            <label data-i18n="subjects.discipline">Disciplina / assunto<input type="text" id="timer-subject" maxlength="80" placeholder="Ex.: Cálculo" data-i18n-placeholder="subjects.disciplinePlaceholder" /></label>
+            <div class="timer-swatches" id="timer-color-swatches" role="group" aria-label="Cor" data-i18n-aria-label="subjects.color"></div>
+            <label data-i18n="subjects.icon">Ícone
               <div class="neu-menu" id="timer-icon-wrap">
-                <button type="button" class="neu-menu-trigger" id="timer-icon-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="timer-icon-menu">Ícone</button>
+                <button type="button" class="neu-menu-trigger" id="timer-icon-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="timer-icon-menu" data-i18n="subjects.icon">Ícone</button>
                 <ul class="neu-menu-list" id="timer-icon-menu" role="listbox" hidden></ul>
                 <input type="hidden" id="timer-icon" value="" />
               </div>
             </label>
             <div class="timer-duration-grid">
-              <label>Foco (min)<input type="number" id="timer-focus" min="1" max="180" step="1" required /></label>
-              <label>Pausa curta<input type="number" id="timer-short" min="1" max="60" step="1" required /></label>
-              <label>Pausa longa<input type="number" id="timer-long" min="1" max="90" step="1" required /></label>
-              <label>Até pausa longa<input type="number" id="timer-every" min="1" max="12" step="1" required /></label>
+              <label data-i18n="subjects.focusMin">Foco (min)<input type="number" id="timer-focus" min="1" max="180" step="1" required /></label>
+              <label data-i18n="settings.short">Pausa curta<input type="number" id="timer-short" min="1" max="60" step="1" required /></label>
+              <label data-i18n="settings.long">Pausa longa<input type="number" id="timer-long" min="1" max="90" step="1" required /></label>
+              <label data-i18n="subjects.untilLong">Até pausa longa<input type="number" id="timer-every" min="1" max="12" step="1" required /></label>
             </div>
             <div class="import-actions">
-              <button type="submit" class="btn btn-primary">Salvar timer</button>
-              <button type="button" class="btn btn-secondary" id="timer-cancel">Cancelar</button>
-              <button type="button" class="btn btn-danger" id="timer-archive" hidden>Arquivar</button>
+              <button type="submit" class="btn btn-primary" data-i18n="subjects.saveTimer">Salvar timer</button>
+              <button type="button" class="btn btn-secondary" id="timer-cancel" data-i18n="common.cancel">Cancelar</button>
+              <button type="button" class="btn btn-danger" id="timer-archive" hidden data-i18n="subjects.archive">Arquivar</button>
             </div>
           </form>
           <div id="timers-list" class="timers-list" aria-live="polite"></div>
@@ -431,13 +431,13 @@
             <div class="notes-toolbar notes-toolbar-grid">
             <input type="search" id="notes-search" data-i18n-placeholder="notes.search" placeholder="Buscar notas…" data-i18n-aria-label="notes.search" aria-label="Buscar notas" />
             <div class="notes-filter-label neu-menu" id="notes-timer-filter-wrap">
-              <span class="sr-only">Filtrar por matéria</span>
-              <button type="button" class="neu-menu-trigger" id="notes-timer-filter-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="notes-timer-filter-menu">Todas as matérias</button>
+              <span class="sr-only" data-i18n="notes.filterBySubject">Filtrar por matéria</span>
+              <button type="button" class="neu-menu-trigger" id="notes-timer-filter-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="notes-timer-filter-menu" data-i18n="notes.filter.all">Todas as matérias</button>
               <ul class="neu-menu-list" id="notes-timer-filter-menu" role="listbox" hidden></ul>
               <input type="hidden" id="notes-timer-filter" value="" />
             </div>
             <div class="notes-toolbar-actions">
-              <button type="button" class="icon-btn" id="notes-export-pdf" title="Exportar PDF" aria-label="Exportar PDF"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pdf"/></svg></button>
+              <button type="button" class="icon-btn" id="notes-export-pdf" title="Exportar PDF" aria-label="Exportar PDF" data-i18n-aria-label="notes.exportPdf" data-i18n-title="notes.exportPdf"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pdf"/></svg></button>
               <button type="button" class="btn btn-primary btn-compact btn-icon" id="note-new" title="Nova nota" data-i18n-aria-label="notes.new" aria-label="Nova nota"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg></button>
             </div>
           </div>
@@ -445,89 +445,89 @@
           </div>
           <div class="notes-editor-column" id="notes-editor-column">
             <form id="note-editor" class="note-editor" hidden>
-            <label class="note-title-field">Título<input type="text" id="note-title" maxlength="160" required /></label>
+            <label class="note-title-field" data-i18n="common.title">Título<input type="text" id="note-title" maxlength="160" required /></label>
             <div class="editor-meta-row">
-              <label class="field-stack meta-field">Sessão
+              <label class="field-stack meta-field" data-i18n="notes.session">Sessão
                 <div class="neu-menu" id="note-session-wrap">
-                  <button type="button" class="neu-menu-trigger" id="note-session-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-session-menu">Nenhuma</button>
+                  <button type="button" class="neu-menu-trigger" id="note-session-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-session-menu" data-i18n="notes.noneOption">Nenhuma</button>
                   <ul class="neu-menu-list" id="note-session-menu" role="listbox" hidden></ul>
                   <input type="hidden" id="note-session" value="" />
                 </div>
               </label>
-              <label class="field-stack meta-field">Matéria
+              <label class="field-stack meta-field" data-i18n="common.subject">Matéria
                 <div class="neu-menu" id="note-timer-wrap">
-                  <button type="button" class="neu-menu-trigger" id="note-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-timer-menu">Ativo</button>
+                  <button type="button" class="neu-menu-trigger" id="note-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-timer-menu" data-i18n="notes.activeOption">Ativo</button>
                   <ul class="neu-menu-list" id="note-timer-menu" role="listbox" hidden></ul>
                   <input type="hidden" id="note-timer" value="" />
                 </div>
               </label>
-              <label class="switch meta-pin" title="Fixar nota">
+              <label class="switch meta-pin" title="Fixar nota" data-i18n-title="notes.pinTitle">
                 <input type="checkbox" id="note-pinned" />
                 <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-                <span class="switch-label">Fixar</span>
+                <span class="switch-label" data-i18n="notes.pin">Fixar</span>
               </label>
             </div>
 
             <div class="editor-chrome">
-              <div class="editor-toolbar" id="note-toolbar" role="toolbar" aria-label="Formatação">
-                <div class="toolbar-group" role="group" aria-label="Texto">
-                  <button type="button" data-command="heading1" class="toolbar-text-btn" title="Título (H1)" aria-label="Título (H1)"><span class="toolbar-text">H1</span></button>
-                  <button type="button" data-command="heading2" class="toolbar-text-btn" title="Subtítulo (H2)" aria-label="Subtítulo (H2)"><span class="toolbar-text">H2</span></button>
-                  <button type="button" data-command="bold" title="Negrito (Ctrl+B)" aria-label="Negrito (Ctrl+B)"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-bold"/></svg></button>
-                  <button type="button" data-command="italic" title="Itálico (Ctrl+I)" aria-label="Itálico (Ctrl+I)"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-italic"/></svg></button>
-                  <button type="button" data-command="strike" title="Riscado" aria-label="Riscado"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-strike"/></svg></button>
-                  <button type="button" data-command="code" title="Código inline" aria-label="Código inline"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-code"/></svg></button>
+              <div class="editor-toolbar" id="note-toolbar" role="toolbar" aria-label="Formatação" data-i18n-aria-label="notes.formatting">
+                <div class="toolbar-group" role="group" aria-label="Texto" data-i18n-aria-label="notes.toolbarText">
+                  <button type="button" data-command="heading1" class="toolbar-text-btn" title="Título (H1)" aria-label="Título (H1)" data-i18n-aria-label="notes.h1" data-i18n-title="notes.h1"><span class="toolbar-text">H1</span></button>
+                  <button type="button" data-command="heading2" class="toolbar-text-btn" title="Subtítulo (H2)" aria-label="Subtítulo (H2)" data-i18n-aria-label="notes.h2" data-i18n-title="notes.h2"><span class="toolbar-text">H2</span></button>
+                  <button type="button" data-command="bold" title="Negrito (Ctrl+B)" aria-label="Negrito (Ctrl+B)" data-i18n-aria-label="notes.bold" data-i18n-title="notes.bold"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-bold"/></svg></button>
+                  <button type="button" data-command="italic" title="Itálico (Ctrl+I)" aria-label="Itálico (Ctrl+I)" data-i18n-aria-label="notes.italic" data-i18n-title="notes.italic"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-italic"/></svg></button>
+                  <button type="button" data-command="strike" title="Riscado" aria-label="Riscado" data-i18n-aria-label="notes.strike" data-i18n-title="notes.strike"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-strike"/></svg></button>
+                  <button type="button" data-command="code" title="Código inline" aria-label="Código inline" data-i18n-aria-label="notes.inlineCode" data-i18n-title="notes.inlineCode"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-code"/></svg></button>
                 </div>
                 <span class="toolbar-divider" aria-hidden="true"></span>
-                <div class="toolbar-group" role="group" aria-label="Listas">
-                  <button type="button" data-command="bulletList" title="Lista" aria-label="Lista"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-list"/></svg></button>
-                  <button type="button" data-command="orderedList" title="Lista numerada" aria-label="Lista numerada"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-list-ordered"/></svg></button>
-                  <button type="button" data-command="taskList" title="Checklist" aria-label="Checklist"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-task"/></svg></button>
+                <div class="toolbar-group" role="group" aria-label="Listas" data-i18n-aria-label="notes.toolbarLists">
+                  <button type="button" data-command="bulletList" title="Lista" aria-label="Lista" data-i18n-aria-label="notes.list" data-i18n-title="notes.list"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-list"/></svg></button>
+                  <button type="button" data-command="orderedList" title="Lista numerada" aria-label="Lista numerada" data-i18n-aria-label="notes.orderedList" data-i18n-title="notes.orderedList"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-list-ordered"/></svg></button>
+                  <button type="button" data-command="taskList" title="Checklist" aria-label="Checklist" data-i18n-aria-label="notes.checklist" data-i18n-title="notes.checklist"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-task"/></svg></button>
                 </div>
                 <span class="toolbar-divider" aria-hidden="true"></span>
-                <div class="toolbar-group" role="group" aria-label="Inserir">
-                  <button type="button" data-command="blockquote" title="Citação" aria-label="Citação"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-quote"/></svg></button>
-                  <button type="button" data-command="codeBlock" title="Bloco de código" aria-label="Bloco de código"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-codeblock"/></svg></button>
-                  <button type="button" data-command="link" title="Link" aria-label="Link"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-link"/></svg></button>
-                  <button type="button" data-command="image" title="Inserir imagem" aria-label="Inserir imagem" data-i18n-aria-label="images.insert"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-image"/></svg></button>
-                  <button type="button" data-command="moveUp" title="Mover bloco para cima (Alt+↑)" aria-label="Mover bloco para cima (Alt+↑)"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-move-up"/></svg></button>
-                  <button type="button" data-command="moveDown" title="Mover bloco para baixo (Alt+↓)" aria-label="Mover bloco para baixo (Alt+↓)"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-move-down"/></svg></button>
-                  <button type="button" id="note-raw-toggle" aria-pressed="false" title="Alternar Markdown" aria-label="Alternar Markdown"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-markdown"/></svg></button>
+                <div class="toolbar-group" role="group" aria-label="Inserir" data-i18n-aria-label="notes.toolbarInsert">
+                  <button type="button" data-command="blockquote" title="Citação" aria-label="Citação" data-i18n-aria-label="notes.quote" data-i18n-title="notes.quote"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-quote"/></svg></button>
+                  <button type="button" data-command="codeBlock" title="Bloco de código" aria-label="Bloco de código" data-i18n-aria-label="notes.codeBlock" data-i18n-title="notes.codeBlock"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-codeblock"/></svg></button>
+                  <button type="button" data-command="link" title="Link" aria-label="Link" data-i18n-aria-label="notes.link" data-i18n-title="notes.link"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-link"/></svg></button>
+                  <button type="button" data-command="image" title="Inserir imagem" aria-label="Inserir imagem" data-i18n-aria-label="images.insert" data-i18n-title="images.insert"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-image"/></svg></button>
+                  <button type="button" data-command="moveUp" title="Mover bloco para cima (Alt+↑)" aria-label="Mover bloco para cima (Alt+↑)" data-i18n-aria-label="notes.moveUp" data-i18n-title="notes.moveUp"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-move-up"/></svg></button>
+                  <button type="button" data-command="moveDown" title="Mover bloco para baixo (Alt+↓)" aria-label="Mover bloco para baixo (Alt+↓)" data-i18n-aria-label="notes.moveDown" data-i18n-title="notes.moveDown"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-move-down"/></svg></button>
+                  <button type="button" id="note-raw-toggle" aria-pressed="false" title="Alternar Markdown" aria-label="Alternar Markdown" data-i18n-aria-label="notes.toggleMarkdown" data-i18n-title="notes.toggleMarkdown"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-markdown"/></svg></button>
                 </div>
                 <span class="toolbar-divider" aria-hidden="true"></span>
                 <div class="toolbar-group" role="group" aria-label="Math">
-                  <button type="button" data-command="mathInline" title="LaTeX inline" aria-label="LaTeX inline"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math"/></svg></button>
-                  <button type="button" data-command="mathBlock" title="LaTeX bloco" aria-label="LaTeX bloco"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math-block"/></svg></button>
+                  <button type="button" data-command="mathInline" title="LaTeX inline" aria-label="LaTeX inline" data-i18n-aria-label="notes.latexInline" data-i18n-title="notes.latexInline"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math"/></svg></button>
+                  <button type="button" data-command="mathBlock" title="LaTeX bloco" aria-label="LaTeX bloco" data-i18n-aria-label="notes.latexBlock" data-i18n-title="notes.latexBlock"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-math-block"/></svg></button>
                 </div>
               </div>
               <div class="editor-surface" id="note-editor-surface">
                 <div id="note-editor-mount"></div>
-                <textarea id="note-raw-markdown" class="note-raw-markdown" rows="14" hidden aria-label="Markdown bruto"></textarea>
+                <textarea id="note-raw-markdown" class="note-raw-markdown" rows="14" hidden aria-label="Markdown bruto" data-i18n-aria-label="notes.rawMarkdown"></textarea>
               </div>
               <p class="note-image-status" id="note-image-status" hidden role="status"></p>
-              <p class="history-hint" id="note-editor-hint">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
+              <p class="history-hint" id="note-editor-hint" data-i18n-html="notes.hintHtml">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
             </div>
 
             <fieldset class="note-links-fieldset">
-              <legend>Links explícitos</legend>
+              <legend data-i18n="notes.explicitLinks">Links explícitos</legend>
               <div id="note-links-list"></div>
               <div class="note-link-add">
-                <input type="text" id="note-link-title" placeholder="Título" maxlength="120" />
+                <input type="text" id="note-link-title" placeholder="Título" maxlength="120" data-i18n-placeholder="common.title" />
                 <input type="url" id="note-link-url" placeholder="https://…" />
-                <button type="button" class="btn btn-secondary btn-compact" id="note-link-add">Adicionar</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="note-link-add" data-i18n="common.add">Adicionar</button>
               </div>
               <p class="import-error" id="note-link-error" role="alert" hidden></p>
             </fieldset>
 
             <div class="import-actions">
-              <button type="submit" class="btn btn-primary">Salvar nota</button>
-              <button type="button" class="btn btn-secondary btn-icon" id="note-export-pdf" title="Exportar esta nota em PDF" aria-label="Exportar esta nota em PDF"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pdf"/></svg></button>
-              <button type="button" class="btn btn-secondary" id="note-cancel">Cancelar</button>
-              <button type="button" class="btn btn-danger" id="note-delete" hidden>Excluir</button>
+              <button type="submit" class="btn btn-primary" data-i18n="notes.save">Salvar nota</button>
+              <button type="button" class="btn btn-secondary btn-icon" id="note-export-pdf" title="Exportar esta nota em PDF" aria-label="Exportar esta nota em PDF" data-i18n-aria-label="notes.exportThisPdf" data-i18n-title="notes.exportThisPdf"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pdf"/></svg></button>
+              <button type="button" class="btn btn-secondary" id="note-cancel" data-i18n="common.cancel">Cancelar</button>
+              <button type="button" class="btn btn-danger" id="note-delete" hidden data-i18n="common.delete">Excluir</button>
             </div>
           </form>
             <div class="notes-editor-empty" id="notes-editor-empty">
-              <p class="history-hint">Selecione uma nota ou crie uma nova.</p>
+              <p class="history-hint" data-i18n="notes.selectOrCreate">Selecione uma nota ou crie uma nova.</p>
             </div>
           </div>
         </div>
@@ -537,19 +537,19 @@
             <div class="docs-list-toolbar">
               <input type="search" id="documents-search" class="docs-search-full neu-input" data-i18n-placeholder="docs.search" placeholder="Buscar documentos…" data-i18n-aria-label="docs.search" aria-label="Buscar documentos" />
               <div class="notes-filter-label neu-menu" id="documents-timer-filter-wrap">
-                <span class="sr-only">Filtrar documentos por matéria</span>
-                <button type="button" class="neu-menu-trigger" id="documents-timer-filter-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="documents-timer-filter-menu">Todas as matérias</button>
+                <span class="sr-only" data-i18n="docs.filterBySubject">Filtrar documentos por matéria</span>
+                <button type="button" class="neu-menu-trigger" id="documents-timer-filter-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="documents-timer-filter-menu" data-i18n="docs.filter.all">Todas as matérias</button>
                 <ul class="neu-menu-list" id="documents-timer-filter-menu" role="listbox" hidden></ul>
                 <input type="hidden" id="documents-timer-filter" value="" />
               </div>
               <div class="notes-toolbar-actions docs-action-row">
-                <label class="icon-btn" for="document-upload" title="Subir .md" aria-label="Subir .md">
+                <label class="icon-btn" for="document-upload" title="Subir .md" aria-label="Subir .md" data-i18n-aria-label="docs.uploadMd" data-i18n-title="docs.uploadMd">
                   <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-upload"/></svg>
                   <input type="file" id="document-upload" accept=".md,text/markdown,text/plain" hidden />
                 </label>
-                <button type="button" class="icon-btn" id="documents-import-zip" title="Importar vault Obsidian (.zip)" aria-label="Importar vault Obsidian (.zip)"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-zip"/></svg></button>
-                <button type="button" class="icon-btn" id="documents-export-zip" title="Exportar vault Obsidian (.zip)" aria-label="Exportar vault Obsidian (.zip)"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-download"/></svg></button>
-                <button type="button" class="btn btn-primary btn-compact btn-icon" id="document-new" title="Novo documento" data-i18n-aria-label="docs.new" aria-label="Novo"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                <button type="button" class="icon-btn" id="documents-import-zip" title="Importar vault Obsidian (.zip)" aria-label="Importar vault Obsidian (.zip)" data-i18n-aria-label="docs.importZip" data-i18n-title="docs.importZip"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-zip"/></svg></button>
+                <button type="button" class="icon-btn" id="documents-export-zip" title="Exportar vault Obsidian (.zip)" aria-label="Exportar vault Obsidian (.zip)" data-i18n-aria-label="docs.exportZip" data-i18n-title="docs.exportZip"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-download"/></svg></button>
+                <button type="button" class="btn btn-primary btn-compact btn-icon" id="document-new" title="Novo documento" data-i18n-title="docs.newTitle" data-i18n-aria-label="docs.new" aria-label="Novo"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-plus"/></svg></button>
               </div>
             </div>
             <div id="documents-list" class="notes-list documents-list" aria-live="polite"></div>
@@ -559,63 +559,63 @@
             <form id="document-editor" class="note-editor document-editor" hidden>
               <div class="docs-editor-main">
                 <div class="docs-editor-top">
-                  <label class="note-title-field">Título<input type="text" id="document-title" class="neu-input" maxlength="200" required /></label>
+                  <label class="note-title-field" data-i18n="common.title">Título<input type="text" id="document-title" class="neu-input" maxlength="200" required /></label>
                   <div class="docs-meta-bar">
-                    <label class="field-stack meta-field">Matéria
+                    <label class="field-stack meta-field" data-i18n="common.subject">Matéria
                       <div class="neu-menu" id="document-timer-wrap">
-                        <button type="button" class="neu-menu-trigger" id="document-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="document-timer-menu">Nenhuma</button>
+                        <button type="button" class="neu-menu-trigger" id="document-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="document-timer-menu" data-i18n="notes.noneOption">Nenhuma</button>
                         <ul class="neu-menu-list" id="document-timer-menu" role="listbox" hidden></ul>
                         <input type="hidden" id="document-timer" value="" />
                       </div>
                     </label>
                     <div class="docs-mode-cluster">
-                      <div class="docs-mode-toggle" role="group" aria-label="Modo do documento">
-                        <button type="button" class="btn btn-ghost btn-compact is-active" id="document-mode-read" aria-pressed="true">Ler</button>
-                        <button type="button" class="btn btn-ghost btn-compact" id="document-mode-edit" aria-pressed="false">Editar</button>
+                      <div class="docs-mode-toggle" role="group" aria-label="Modo do documento" data-i18n-aria-label="docs.mode">
+                        <button type="button" class="btn btn-ghost btn-compact is-active" id="document-mode-read" aria-pressed="true" data-i18n="docs.read">Ler</button>
+                        <button type="button" class="btn btn-ghost btn-compact" id="document-mode-edit" aria-pressed="false" data-i18n="notes.edit">Editar</button>
                       </div>
-                      <button type="button" class="icon-btn" id="document-help" title="Ajuda de wikilinks" aria-label="Ajuda de wikilinks" aria-expanded="false" aria-controls="document-help-popover">
+                      <button type="button" class="icon-btn" id="document-help" title="Ajuda de wikilinks" aria-label="Ajuda de wikilinks" data-i18n-aria-label="docs.wikiHelp" data-i18n-title="docs.wikiHelp" aria-expanded="false" aria-controls="document-help-popover">
                         <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-help"/></svg>
                       </button>
-                      <div class="docs-help-popover" id="document-help-popover" hidden role="dialog" aria-label="Sintaxe de wikilinks">
-                        <p>Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>.</p>
-                        <p>Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
+                      <div class="docs-help-popover" id="document-help-popover" hidden role="dialog" aria-label="Sintaxe de wikilinks" data-i18n-aria-label="docs.wikiSyntax">
+                        <p data-i18n-html="docs.wikiHelpHtml">Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>.</p>
+                        <p data-i18n-html="docs.wikiHelpTypeHtml">Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
                       </div>
                     </div>
                   </div>
                 </div>
                 <div class="docs-surface">
                   <div class="markdown-body document-reader" id="document-preview-body"></div>
-                  <textarea id="document-body" class="neu-input document-body" rows="14" hidden aria-label="Conteúdo do documento"></textarea>
-                  <div id="wiki-suggest" class="wiki-suggest" hidden role="listbox" aria-label="Sugestões de link"></div>
+                  <textarea id="document-body" class="neu-input document-body" rows="14" hidden aria-label="Conteúdo do documento" data-i18n-aria-label="docs.bodyAria"></textarea>
+                  <div id="wiki-suggest" class="wiki-suggest" hidden role="listbox" aria-label="Sugestões de link" data-i18n-aria-label="docs.wikiSuggest"></div>
                 </div>
                 <p class="note-image-status" id="document-image-status" hidden role="status"></p>
                 <div class="import-actions">
-                  <button type="submit" class="btn btn-primary">Salvar documento</button>
-                  <button type="button" class="btn btn-secondary btn-icon" id="document-copy-block" title="Criar âncora do trecho selecionado" aria-label="Criar âncora do trecho selecionado"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-anchor"/></svg></button>
-                  <button type="button" class="btn btn-secondary" id="document-cancel">Cancelar</button>
-                  <button type="button" class="btn btn-danger" id="document-delete" hidden>Excluir</button>
+                  <button type="submit" class="btn btn-primary" data-i18n="docs.save">Salvar documento</button>
+                  <button type="button" class="btn btn-secondary btn-icon" id="document-copy-block" title="Criar âncora do trecho selecionado" aria-label="Criar âncora do trecho selecionado" data-i18n-aria-label="docs.anchor" data-i18n-title="docs.anchor"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-anchor"/></svg></button>
+                  <button type="button" class="btn btn-secondary" id="document-cancel" data-i18n="common.cancel">Cancelar</button>
+                  <button type="button" class="btn btn-danger" id="document-delete" hidden data-i18n="common.delete">Excluir</button>
                 </div>
               </div>
               <aside class="docs-side-rail" id="document-side-rail">
                 <details class="docs-rail-section" id="document-backlinks" open>
-                  <summary>Citado em</summary>
+                  <summary data-i18n="docs.citedIn">Citado em</summary>
                   <ul id="document-backlinks-list"></ul>
                 </details>
                 <details class="docs-rail-section" open>
-                  <summary>Anotações</summary>
+                  <summary data-i18n="docs.annotations">Anotações</summary>
                   <div id="document-annotations"></div>
                 </details>
               </aside>
             </form>
             <div class="notes-editor-empty" id="documents-editor-empty">
-              <p class="history-hint">Selecione um documento ou crie um novo.</p>
+              <p class="history-hint" data-i18n="docs.selectOrCreate">Selecione um documento ou crie um novo.</p>
             </div>
           </div>
         </div>
       </aside>
     </div>
 
-    <nav class="mobile-tabbar zen-hide" id="mobile-tabbar" aria-label="Navegação principal">
+    <nav class="mobile-tabbar zen-hide" id="mobile-tabbar" aria-label="Navegação principal" data-i18n-aria-label="nav.primary">
       <button type="button" class="tabbar-btn is-active" id="tabbar-foco" data-view="foco" aria-current="page">
         <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-foco"/></svg></span>
         <span data-i18n="nav.foco">Foco</span>
@@ -638,7 +638,7 @@
       </button>
     </nav>
 
-    <button type="button" class="zen-exit" id="zen-exit" hidden>Sair do zen <kbd>Esc</kbd></button>
+    <button type="button" class="zen-exit" id="zen-exit" hidden data-i18n-html="zen.exitHtml">Sair do zen <kbd>Esc</kbd></button>
     <div class="alarm-banner" id="alarm-banner" hidden role="alertdialog" aria-labelledby="alarm-title">
       <div>
         <strong id="alarm-title" data-i18n="alarm.title">Fase concluída</strong>
@@ -653,7 +653,7 @@
   <aside class="settings fit-fallback" id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="settings-header">
       <h2 id="settings-title" data-i18n="settings.title">Configurações</h2>
-      <button type="button" class="icon-btn" id="settings-close" aria-label="Fechar configurações">
+      <button type="button" class="icon-btn" id="settings-close" aria-label="Fechar configurações" data-i18n-aria-label="settings.close">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
@@ -677,14 +677,14 @@
           <label class="field-stack">
             <span data-i18n="settings.language">Idioma</span>
             <div class="neu-menu" id="setting-locale-wrap">
-              <button type="button" class="neu-menu-trigger" id="setting-locale-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-locale-menu" aria-label="Idioma">Português (Brasil)</button>
+              <button type="button" class="neu-menu-trigger" id="setting-locale-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-locale-menu" aria-label="Idioma" data-i18n-aria-label="settings.language">Português (Brasil)</button>
               <ul class="neu-menu-list" id="setting-locale-menu" role="listbox" hidden></ul>
               <input type="hidden" id="setting-locale" name="locale" value="pt-BR" />
             </div>
           </label>
           <p class="history-hint" data-i18n="settings.language.help">Detectado do navegador; você pode trocar aqui.</p>
           <p class="history-hint" data-i18n="settings.theme.help">Cores do tema (claro/escuro). Contraste AA é verificado automaticamente no botão primário.</p>
-          <div class="theme-presets" id="theme-presets" role="group" aria-label="Paletas prontas"></div>
+          <div class="theme-presets" id="theme-presets" role="group" aria-label="Paletas prontas" data-i18n-aria-label="settings.palettes"></div>
           <div class="theme-color-fields">
             <label><span data-i18n="settings.primary">Primária</span>
               <input type="color" id="setting-accent-primary" name="accentPrimary" />
@@ -693,7 +693,7 @@
               <input type="color" id="setting-accent-secondary" name="accentSecondary" />
             </label>
           </div>
-          <p class="theme-contrast" id="theme-contrast" aria-live="polite">Contraste AA: —</p>
+          <p class="theme-contrast" id="theme-contrast" aria-live="polite" data-i18n="settings.contrastIdle">Contraste AA: —</p>
         </fieldset>
         <fieldset class="settings-section" data-settings-panel="behavior" hidden>
           <legend data-i18n="settings.behavior.legend">Comportamento</legend>
@@ -705,39 +705,39 @@
         </fieldset>
         <fieldset class="settings-section" data-settings-panel="alerts" hidden>
           <legend data-i18n="settings.alerts.legend">Alertas ao terminar a fase</legend>
-          <label class="check"><input type="checkbox" id="setting-sound" name="sound" />Som ao terminar</label>
-          <label>Volume
+          <label class="check"><input type="checkbox" id="setting-sound" name="sound" /><span data-i18n="settings.sound">Som ao terminar</span></label>
+          <label data-i18n="settings.volume">Volume
             <input type="range" id="setting-volume" name="soundVolume" min="0" max="100" step="1" />
           </label>
-          <label class="field-stack">Som do fim do foco
+          <label class="field-stack" data-i18n="settings.focusSound">Som do fim do foco
             <span class="setting-inline">
               <div class="neu-menu" id="setting-focus-sound-wrap">
-                <button type="button" class="neu-menu-trigger" id="setting-focus-sound-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-focus-sound-menu">Som</button>
+                <button type="button" class="neu-menu-trigger" id="setting-focus-sound-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-focus-sound-menu" data-i18n="settings.soundFallback">Som</button>
                 <ul class="neu-menu-list" id="setting-focus-sound-menu" role="listbox" hidden></ul>
                 <input type="hidden" id="setting-focus-sound" name="focusSound" value="" />
               </div>
-              <button type="button" class="btn btn-secondary btn-compact" id="preview-focus-sound">Ouvir</button>
+              <button type="button" class="btn btn-secondary btn-compact" id="preview-focus-sound" data-i18n="settings.preview">Ouvir</button>
             </span>
           </label>
-          <label class="field-stack">Som do fim da pausa
+          <label class="field-stack" data-i18n="settings.breakSound">Som do fim da pausa
             <span class="setting-inline">
               <div class="neu-menu" id="setting-break-sound-wrap">
-                <button type="button" class="neu-menu-trigger" id="setting-break-sound-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-break-sound-menu">Som</button>
+                <button type="button" class="neu-menu-trigger" id="setting-break-sound-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-break-sound-menu" data-i18n="settings.soundFallback">Som</button>
                 <ul class="neu-menu-list" id="setting-break-sound-menu" role="listbox" hidden></ul>
                 <input type="hidden" id="setting-break-sound" name="breakSound" value="" />
               </div>
-              <button type="button" class="btn btn-secondary btn-compact" id="preview-break-sound">Ouvir</button>
+              <button type="button" class="btn btn-secondary btn-compact" id="preview-break-sound" data-i18n="settings.preview">Ouvir</button>
             </span>
           </label>
-          <label>Repetições do som
+          <label data-i18n="settings.repeats">Repetições do som
             <input type="number" id="setting-sound-repeats" name="soundRepeats" min="1" max="20" step="1" />
           </label>
-          <label class="check"><input type="checkbox" id="setting-loop-alarm" name="loopUntilAck" />Repetir até eu tocar em “Parar alarme”</label>
-          <label class="check"><input type="checkbox" id="setting-ambient" name="ambientTick" />Tique ambiente suave (opcional, desligado por padrão)</label>
-          <label class="check"><input type="checkbox" id="setting-vibrate" name="vibrateEnabled" />Vibração no celular</label>
-          <label class="field-stack">Padrão de vibração
+          <label class="check"><input type="checkbox" id="setting-loop-alarm" name="loopUntilAck" /><span data-i18n="settings.loopAlarm">Repetir até eu tocar em “Parar alarme”</span></label>
+          <label class="check"><input type="checkbox" id="setting-ambient" name="ambientTick" /><span data-i18n="settings.ambient">Tique ambiente suave (opcional, desligado por padrão)</span></label>
+          <label class="check"><input type="checkbox" id="setting-vibrate" name="vibrateEnabled" /><span data-i18n="settings.vibrate">Vibração no celular</span></label>
+          <label class="field-stack" data-i18n="settings.vibratePattern">Padrão de vibração
             <div class="neu-menu" id="setting-vibrate-pattern-wrap">
-              <button type="button" class="neu-menu-trigger" id="setting-vibrate-pattern-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-vibrate-pattern-menu">Suave</button>
+              <button type="button" class="neu-menu-trigger" id="setting-vibrate-pattern-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-vibrate-pattern-menu" data-i18n="vibrate.soft">Suave</button>
               <ul class="neu-menu-list" id="setting-vibrate-pattern-menu" role="listbox" hidden></ul>
               <input type="hidden" id="setting-vibrate-pattern" name="vibratePattern" value="soft" />
             </div>
@@ -750,14 +750,14 @@
 
   <div class="auth-modal" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
     <div class="auth-sheet fit-fallback" id="auth-sheet">
-      <button type="button" class="icon-btn auth-close" id="auth-close" aria-label="Fechar">
+      <button type="button" class="icon-btn auth-close" id="auth-close" aria-label="Fechar" data-i18n-aria-label="auth.close">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
 
       <div class="auth-brand">
         <img class="brand-logo auth-logo" src="icons/brand-crow.png" width="56" height="56" alt="" decoding="async" />
         <h2 id="auth-title" data-i18n="auth.welcome">Bem-vindo ao SOS</h2>
-        <p class="auth-lead" id="auth-lead">Entre para sincronizar sessões e notas entre dispositivos. Sem conta, tudo continua funcionando só neste aparelho.</p>
+        <p class="auth-lead" id="auth-lead" data-i18n="auth.leadGuest">Entre para sincronizar sessões e notas entre dispositivos. Sem conta, tudo continua funcionando só neste aparelho.</p>
       </div>
 
       <div id="auth-main-view">
@@ -771,8 +771,8 @@
                 <path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.7 1.4 6.5l4 3.1C6.3 6.8 8.9 4.8 12 4.8z"/>
               </svg>
             </span>
-            <span class="provider-label">Continuar com o Google</span>
-            <span class="provider-soon" hidden>Em breve</span>
+            <span class="provider-label" data-i18n="auth.google">Continuar com o Google</span>
+            <span class="provider-soon" hidden data-i18n="common.comingSoon">Em breve</span>
           </button>
           <button type="button" class="provider-btn provider-apple" id="oauth-apple" data-provider="apple">
             <span class="provider-logo" aria-hidden="true">
@@ -780,8 +780,8 @@
                 <path d="M16.365 1.43c0 1.14-.413 2.09-1.138 2.87-.808.88-1.89 1.41-3.002 1.35-.14-1.15.426-2.29 1.13-3.02.837-.92 2.15-1.47 3.01-1.2zM20.87 17.25c-.54 1.24-.95 1.82-1.59 2.95-.96 1.45-2.31 3.26-3.98 3.26-1.5 0-1.88-.97-3.91-.97-2.03 0-2.47.94-3.95.94-1.68 0-3.01-1.65-4.02-3.05-2.21-3.22-2.4-7-1.07-9.01 1.04-1.47 2.67-2.33 4.18-2.33 1.55 0 2.52 1.02 3.8 1.02 1.24 0 1.99-.97 3.83-.97 1.37 0 2.81.75 3.71 2.05-3.27 1.77-2.73 6.38.8 7.06z"/>
               </svg>
             </span>
-            <span class="provider-label">Continuar com a Apple</span>
-            <span class="provider-soon" hidden>Em breve</span>
+            <span class="provider-label" data-i18n="auth.apple">Continuar com a Apple</span>
+            <span class="provider-soon" hidden data-i18n="common.comingSoon">Em breve</span>
           </button>
           <button type="button" class="provider-btn provider-github" id="oauth-github" data-provider="github">
             <span class="provider-logo" aria-hidden="true">
@@ -789,77 +789,77 @@
                 <path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.29-.01-1.05-.015-2.06-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5 1 .11-.78.42-1.3.77-1.6-2.67-.3-5.47-1.34-5.47-5.95 0-1.32.47-2.39 1.24-3.24-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 3-.4c1.02.01 2.04.14 3 .4 2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.17.77.85 1.23 1.92 1.23 3.24 0 4.62-2.8 5.64-5.48 5.92.43.37.81 1.1.81 2.22 0 1.61-.015 2.9-.015 3.3 0 .32.22.71.83.59A12 12 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
               </svg>
             </span>
-            <span class="provider-label">Continuar com o GitHub</span>
-            <span class="provider-soon" hidden>Em breve</span>
+            <span class="provider-label" data-i18n="auth.github">Continuar com o GitHub</span>
+            <span class="provider-soon" hidden data-i18n="common.comingSoon">Em breve</span>
           </button>
         </div>
 
-        <div class="auth-divider" role="separator"><span>ou</span></div>
+        <div class="auth-divider" role="separator"><span data-i18n="auth.or">ou</span></div>
 
-        <div class="auth-tabs" role="tablist" aria-label="Modo de autenticação">
-          <button type="button" class="auth-tab is-active" id="auth-tab-signin" role="tab" aria-selected="true">Entrar</button>
-          <button type="button" class="auth-tab" id="auth-tab-signup" role="tab" aria-selected="false">Criar conta</button>
+        <div class="auth-tabs" role="tablist" aria-label="Modo de autenticação" data-i18n-aria-label="auth.mode">
+          <button type="button" class="auth-tab is-active" id="auth-tab-signin" role="tab" aria-selected="true" data-i18n="auth.login">Entrar</button>
+          <button type="button" class="auth-tab" id="auth-tab-signup" role="tab" aria-selected="false" data-i18n="auth.submitSignup">Criar conta</button>
         </div>
 
         <form id="auth-password-form" class="auth-form">
-          <label>
+          <label data-i18n="auth.email">
             E-mail
-            <input type="email" id="auth-email" required autocomplete="email" placeholder="voce@empresa.com" />
+            <input type="email" id="auth-email" required autocomplete="email" placeholder="voce@empresa.com" data-i18n-placeholder="auth.emailPlaceholder" />
           </label>
-          <label>
+          <label data-i18n="auth.password">
             Senha
             <span class="password-field">
               <input type="password" id="auth-password" required autocomplete="current-password" minlength="6" placeholder="••••••••" />
-              <button type="button" class="password-toggle" id="auth-password-toggle" aria-label="Mostrar senha">Mostrar</button>
+              <button type="button" class="password-toggle" id="auth-password-toggle" aria-label="Mostrar senha" data-i18n="auth.show" data-i18n-aria-label="auth.showPassword">Mostrar</button>
             </span>
           </label>
           <div class="auth-form-meta">
-            <button type="button" class="text-btn" id="auth-forgot">Esqueci minha senha</button>
+            <button type="button" class="text-btn" id="auth-forgot" data-i18n="auth.forgot">Esqueci minha senha</button>
           </div>
-          <button type="submit" class="btn btn-primary btn-block" id="auth-submit">Entrar</button>
+          <button type="submit" class="btn btn-primary btn-block" id="auth-submit" data-i18n="auth.submitLogin">Entrar</button>
         </form>
 
-        <button type="button" class="text-btn auth-magic-link" id="auth-magic-toggle">Receber link mágico por e-mail</button>
+        <button type="button" class="text-btn auth-magic-link" id="auth-magic-toggle" data-i18n="auth.magicToggle">Receber link mágico por e-mail</button>
         <p class="auth-status" id="auth-status" role="status" aria-live="polite" hidden></p>
       </div>
 
       <div id="auth-magic-view" hidden>
-        <p class="auth-lead">Enviaremos um link seguro para o seu e-mail. Sem senha.</p>
+        <p class="auth-lead" data-i18n="auth.magicLead">Enviaremos um link seguro para o seu e-mail. Sem senha.</p>
         <form id="auth-magic-form" class="auth-form">
-          <label>
+          <label data-i18n="auth.email">
             E-mail
-            <input type="email" id="auth-magic-email" required autocomplete="email" placeholder="voce@empresa.com" />
+            <input type="email" id="auth-magic-email" required autocomplete="email" placeholder="voce@empresa.com" data-i18n-placeholder="auth.emailPlaceholder" />
           </label>
-          <button type="submit" class="btn btn-primary btn-block">Enviar link mágico</button>
-          <button type="button" class="text-btn" id="auth-magic-back">Voltar</button>
+          <button type="submit" class="btn btn-primary btn-block" data-i18n="auth.magicSend">Enviar link mágico</button>
+          <button type="button" class="text-btn" id="auth-magic-back" data-i18n="common.back">Voltar</button>
         </form>
         <p class="auth-status" id="auth-magic-status" role="status" aria-live="polite" hidden></p>
       </div>
 
       <div id="auth-forgot-view" hidden>
-        <p class="auth-lead">Informe seu e-mail e enviaremos um link para redefinir a senha.</p>
+        <p class="auth-lead" data-i18n="auth.forgotLead">Informe seu e-mail e enviaremos um link para redefinir a senha.</p>
         <form id="auth-forgot-form" class="auth-form">
-          <label>
+          <label data-i18n="auth.email">
             E-mail
-            <input type="email" id="auth-forgot-email" required autocomplete="email" placeholder="voce@empresa.com" />
+            <input type="email" id="auth-forgot-email" required autocomplete="email" placeholder="voce@empresa.com" data-i18n-placeholder="auth.emailPlaceholder" />
           </label>
-          <button type="submit" class="btn btn-primary btn-block">Enviar link de recuperação</button>
-          <button type="button" class="text-btn" id="auth-forgot-back">Voltar</button>
+          <button type="submit" class="btn btn-primary btn-block" data-i18n="auth.forgotSend">Enviar link de recuperação</button>
+          <button type="button" class="text-btn" id="auth-forgot-back" data-i18n="common.back">Voltar</button>
         </form>
         <p class="auth-status" id="auth-forgot-status" role="status" aria-live="polite" hidden></p>
       </div>
 
       <div id="auth-recovery-view" hidden>
-        <p class="auth-lead">Defina uma nova senha para a sua conta.</p>
+        <p class="auth-lead" data-i18n="auth.recoveryLead">Defina uma nova senha para a sua conta.</p>
         <form id="auth-recovery-form" class="auth-form">
-          <label>
+          <label data-i18n="auth.newPassword">
             Nova senha
             <span class="password-field">
               <input type="password" id="auth-new-password" required minlength="6" autocomplete="new-password" placeholder="••••••••" />
-              <button type="button" class="password-toggle" id="auth-new-password-toggle" aria-label="Mostrar senha">Mostrar</button>
+              <button type="button" class="password-toggle" id="auth-new-password-toggle" aria-label="Mostrar senha" data-i18n="auth.show" data-i18n-aria-label="auth.showPassword">Mostrar</button>
             </span>
           </label>
-          <button type="submit" class="btn btn-primary btn-block">Salvar nova senha</button>
+          <button type="submit" class="btn btn-primary btn-block" data-i18n="auth.savePassword">Salvar nova senha</button>
         </form>
         <p class="auth-status" id="auth-recovery-status" role="status" aria-live="polite" hidden></p>
       </div>
@@ -871,33 +871,33 @@
   <aside class="history-panel" id="history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title" hidden>
     <div class="settings-header">
       <h2 id="history-title" data-i18n="history.title">Histórico</h2>
-      <button type="button" class="icon-btn" id="history-close" aria-label="Fechar histórico">
+      <button type="button" class="icon-btn" id="history-close" aria-label="Fechar histórico" data-i18n-aria-label="history.close">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
 
-    <section class="history-summary" aria-label="Totais">
-      <div><span class="summary-label">Hoje</span><strong id="history-today-total">0 focos · 0 min</strong></div>
-      <div><span class="summary-label">Esta semana</span><strong id="history-week-total">0 focos · 0 min</strong></div>
+    <section class="history-summary" aria-label="Totais" data-i18n-aria-label="history.totals">
+      <div><span class="summary-label" data-i18n="history.todayLabel">Hoje</span><strong id="history-today-total">0 focos · 0 min</strong></div>
+      <div><span class="summary-label" data-i18n="history.weekLabel">Esta semana</span><strong id="history-week-total">0 focos · 0 min</strong></div>
     </section>
 
-    <div class="history-toolbar" role="group" aria-label="Exportar e importar">
-      <button type="button" class="btn btn-secondary btn-compact" id="export-json">Exportar JSON</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-csv">CSV sessões</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-csv">CSV notas</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-agenda-csv">CSV agenda</button>
+    <div class="history-toolbar" role="group" aria-label="Exportar e importar" data-i18n-aria-label="history.exportImport">
+      <button type="button" class="btn btn-secondary btn-compact" id="export-json" data-i18n="history.exportJson">Exportar JSON</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-csv" data-i18n="history.csvSessions">CSV sessões</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-csv" data-i18n="history.csvNotes">CSV notas</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-agenda-csv" data-i18n="history.csvAgenda">CSV agenda</button>
       <button type="button" class="btn btn-secondary btn-compact" id="export-xlsx">XLSX</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-pdf">PDF notas</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-docs-pdf">PDF documentos</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="export-odt">ODT texto</button>
-      <button type="button" class="btn btn-secondary btn-compact" id="import-open">Importar</button>
-      <button type="button" class="btn btn-danger btn-compact" id="history-clear">Limpar tudo</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-notes-pdf" data-i18n="history.pdfNotes">PDF notas</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-docs-pdf" data-i18n="history.pdfDocs">PDF documentos</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="export-odt" data-i18n="history.odt">ODT texto</button>
+      <button type="button" class="btn btn-secondary btn-compact" id="import-open" data-i18n="history.import">Importar</button>
+      <button type="button" class="btn btn-danger btn-compact" id="history-clear" data-i18n="history.clear">Limpar tudo</button>
     </div>
     <label class="check export-settings-toggle">
       <input type="checkbox" id="export-include-settings" />
-      Incluir configurações no JSON
+      <span data-i18n="history.includeSettings">Incluir configurações no JSON</span>
     </label>
-    <p class="history-hint">CSV (; / UTF-8). XLSX com abas Sessões/Matérias/Agenda/Notas/Documentos. ODT e PDF para texto (notas + documentos). Tudo no navegador.</p>
+    <p class="history-hint" data-i18n="history.exportHint">CSV (; / UTF-8). XLSX com abas Sessões/Matérias/Agenda/Notas/Documentos. ODT e PDF para texto (notas + documentos). Tudo no navegador.</p>
     <div id="history-list" class="history-list" aria-live="polite"></div>
   </aside>
 
@@ -907,54 +907,54 @@
       <h2 id="agenda-title" data-i18n="agenda.title">Agenda</h2>
     </div>
     <div class="agenda-toolbar">
-      <div class="agenda-nav" role="group" aria-label="Navegação">
-        <button type="button" class="icon-btn" id="agenda-prev" aria-label="Anterior" title="Anterior"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
+      <div class="agenda-nav" role="group" aria-label="Navegação" data-i18n-aria-label="agenda.nav">
+        <button type="button" class="icon-btn" id="agenda-prev" aria-label="Anterior" title="Anterior" data-i18n-aria-label="common.prev" data-i18n-title="common.prev"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
         <button type="button" class="btn btn-secondary btn-compact" id="agenda-today" data-i18n="agenda.today">Hoje</button>
-        <button type="button" class="icon-btn" id="agenda-next" aria-label="Próximo" title="Próximo"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button type="button" class="icon-btn" id="agenda-next" aria-label="Próximo" title="Próximo" data-i18n-aria-label="common.next" data-i18n-title="common.next"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
       </div>
       <p class="agenda-heading" id="agenda-heading">Esta semana</p>
-      <div class="agenda-views" role="tablist" aria-label="Visualização">
+      <div class="agenda-views" role="tablist" aria-label="Visualização" data-i18n-aria-label="agenda.views">
         <button type="button" class="side-tab" id="agenda-view-day" data-view="day" role="tab" data-i18n="agenda.day">Dia</button>
         <button type="button" class="side-tab is-active" id="agenda-view-week" data-view="week" role="tab" aria-selected="true" data-i18n="agenda.week">Semana</button>
         <button type="button" class="side-tab" id="agenda-view-month" data-view="month" role="tab" data-i18n="agenda.month">Mês</button>
       </div>
-      <button type="button" class="btn btn-secondary btn-compact agenda-hours-btn" id="agenda-range-toggle" aria-pressed="false" title="Intervalo de horas do dia">
+      <button type="button" class="btn btn-secondary btn-compact agenda-hours-btn" id="agenda-range-toggle" aria-pressed="false" title="Intervalo de horas do dia" data-i18n-title="agenda.hoursTitle">
         <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-hours"/></svg>
-        <span id="agenda-range-label">Horas: 06–23</span>
+        <span id="agenda-range-label" data-i18n="agenda.hoursWork">Horas: 06–23</span>
       </button>
     </div>
-    <p class="agenda-create-hint">Clique ou arraste um horário vazio para agendar um bloco de estudo.</p>
+    <p class="agenda-create-hint" data-i18n="agenda.createHint">Clique ou arraste um horário vazio para agendar um bloco de estudo.</p>
     <div class="agenda-gcal-bar glass-surface">
-      <label class="switch" title="Mostrar eventos do Google Agenda">
+      <label class="switch" title="Mostrar eventos do Google Agenda" data-i18n-title="agenda.gcalShowTitle">
         <input type="checkbox" id="gcal-toggle" />
         <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-        <span class="switch-label">Mostrar Google Agenda</span>
+        <span class="switch-label" data-i18n="agenda.gcalShow">Mostrar Google Agenda</span>
       </label>
       <div class="agenda-gcal-actions">
-        <button type="button" class="btn btn-secondary btn-compact" id="gcal-connect" hidden>Conectar Google Agenda</button>
-        <button type="button" class="btn btn-secondary btn-compact" id="gcal-reconnect" hidden>Reconectar Google Agenda</button>
-        <button type="button" class="btn btn-ghost btn-compact" id="gcal-disconnect" hidden>Desconectar</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="gcal-connect" hidden data-i18n="agenda.gcalConnect">Conectar Google Agenda</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="gcal-reconnect" hidden data-i18n="agenda.gcalReconnect">Reconectar Google Agenda</button>
+        <button type="button" class="btn btn-ghost btn-compact" id="gcal-disconnect" hidden data-i18n="agenda.gcalDisconnect">Desconectar</button>
       </div>
       <div class="agenda-gcal-account" id="gcal-account" hidden>
-        <span class="agenda-gcal-account-label">Conta</span>
+        <span class="agenda-gcal-account-label" data-i18n="account.default">Conta</span>
         <strong id="gcal-account-email"></strong>
       </div>
       <div class="agenda-cal-picker" id="gcal-picker-wrap" hidden>
-        <span class="agenda-cal-picker-label">Calendários</span>
-        <div class="agenda-cal-chips" id="gcal-calendars" role="group" aria-label="Calendários do Google"></div>
+        <span class="agenda-cal-picker-label" data-i18n="agenda.calendars">Calendários</span>
+        <div class="agenda-cal-chips" id="gcal-calendars" role="group" aria-label="Calendários do Google" data-i18n-aria-label="agenda.calendarsAria"></div>
       </div>
       <p class="agenda-gcal-status" id="gcal-status" role="status"></p>
     </div>
     <div class="agenda-layout">
       <div class="agenda-board" id="agenda-board" aria-live="polite"></div>
       <aside class="agenda-summary glass-surface" aria-labelledby="agenda-summary-title">
-        <h3 id="agenda-summary-title">Resumo do período</h3>
+        <h3 id="agenda-summary-title" data-i18n="agenda.summary">Resumo do período</h3>
         <p class="agenda-summary-total" id="agenda-summary-total">0 min</p>
         <div class="agenda-donut-wrap" id="agenda-donut-wrap">
           <svg class="agenda-donut" id="agenda-donut" viewBox="0 0 42 42" aria-hidden="true"></svg>
           <div class="agenda-empty-state" id="agenda-empty">
-            <p>Nenhum foco concluído neste período.</p>
-            <p class="history-hint">Conclua sessões de foco para ver o tempo por disciplina.</p>
+            <p data-i18n="agenda.empty">Nenhum foco concluído neste período.</p>
+            <p class="history-hint" data-i18n="agenda.emptyHint">Conclua sessões de foco para ver o tempo por disciplina.</p>
           </div>
         </div>
         <ul class="agenda-subject-list" id="agenda-subject-list"></ul>
@@ -962,8 +962,8 @@
     </div>
     <div class="agenda-detail glass-surface" id="agenda-detail" hidden>
       <div class="settings-header">
-        <h3 id="agenda-detail-title">Detalhe</h3>
-        <button type="button" class="icon-btn" id="agenda-detail-close" aria-label="Fechar detalhe">
+        <h3 id="agenda-detail-title" data-i18n="agenda.detail">Detalhe</h3>
+        <button type="button" class="icon-btn" id="agenda-detail-close" aria-label="Fechar detalhe" data-i18n-aria-label="agenda.detailClose">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
@@ -974,8 +974,8 @@
   <div class="modal" id="schedule-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-title" hidden>
     <div class="modal-card schedule-card neu-surface">
       <div class="settings-header">
-        <h2 id="schedule-title">Novo bloco de estudo</h2>
-        <button type="button" class="icon-btn" id="schedule-close" aria-label="Fechar bloco">
+        <h2 id="schedule-title" data-i18n="schedule.new">Novo bloco de estudo</h2>
+        <button type="button" class="icon-btn" id="schedule-close" aria-label="Fechar bloco" data-i18n-aria-label="schedule.close">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
@@ -984,22 +984,22 @@
         <input type="hidden" id="schedule-start" />
         <div class="schedule-grid-2">
           <div class="schedule-col">
-            <label class="field-stack">Matéria / timer
+            <label class="field-stack" data-i18n="schedule.timer">Matéria / timer
               <div class="neu-menu" id="schedule-timer-wrap">
-                <button type="button" class="neu-menu-trigger" id="schedule-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="schedule-timer-menu">Sem preset</button>
+                <button type="button" class="neu-menu-trigger" id="schedule-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="schedule-timer-menu" data-i18n="schedule.noPreset">Sem preset</button>
                 <ul class="neu-menu-list" id="schedule-timer-menu" role="listbox" hidden></ul>
                 <input type="hidden" id="schedule-timer" value="" />
               </div>
             </label>
-            <label>Assunto
-              <input type="text" id="schedule-subject" class="neu-input" maxlength="80" placeholder="Ex.: Cálculo" autocomplete="off" />
+            <label data-i18n="schedule.topic">Assunto
+              <input type="text" id="schedule-subject" class="neu-input" maxlength="80" placeholder="Ex.: Cálculo" data-i18n-placeholder="subjects.disciplinePlaceholder" autocomplete="off" />
             </label>
-            <label>Objetivo
-              <input type="text" id="schedule-goal" class="neu-input" maxlength="160" required placeholder="Ex.: Revisar derivadas" autocomplete="off" />
+            <label data-i18n="schedule.goal">Objetivo
+              <input type="text" id="schedule-goal" class="neu-input" maxlength="160" required placeholder="Ex.: Revisar derivadas" data-i18n-placeholder="schedule.goalPlaceholder" autocomplete="off" />
             </label>
-            <label class="field-stack">Nota vinculada
+            <label class="field-stack" data-i18n="schedule.linkedNote">Nota vinculada
               <div class="neu-menu" id="schedule-note-wrap">
-                <button type="button" class="neu-menu-trigger" id="schedule-note-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="schedule-note-menu">Nenhuma</button>
+                <button type="button" class="neu-menu-trigger" id="schedule-note-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="schedule-note-menu" data-i18n="notes.noneOption">Nenhuma</button>
                 <ul class="neu-menu-list" id="schedule-note-menu" role="listbox" hidden></ul>
                 <input type="hidden" id="schedule-note" value="" />
               </div>
@@ -1007,23 +1007,23 @@
           </div>
           <div class="schedule-col">
             <div class="schedule-time-grid">
-              <label>Data
-                <input type="text" id="schedule-date" class="neu-input" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" required autocomplete="off" />
+              <label data-i18n="schedule.date">Data
+                <input type="text" id="schedule-date" class="neu-input" inputmode="numeric" placeholder="dd/mm/aaaa" data-i18n-placeholder="schedule.datePlaceholder" maxlength="10" required autocomplete="off" />
               </label>
-              <label>Hora
+              <label data-i18n="schedule.time">Hora
                 <input type="text" id="schedule-time" class="neu-input" inputmode="numeric" placeholder="HH:mm" maxlength="5" required autocomplete="off" />
               </label>
             </div>
-            <label>Duração (min)
+            <label data-i18n="schedule.duration">Duração (min)
               <input type="number" id="schedule-duration" class="neu-input" min="5" max="480" step="5" required />
             </label>
             <div class="schedule-links-block">
-              <h3 class="schedule-links-title">Links / materiais</h3>
+              <h3 class="schedule-links-title" data-i18n="schedule.links">Links / materiais</h3>
               <div id="schedule-links-list"></div>
               <div class="note-link-add">
-                <input type="text" id="schedule-link-title" class="neu-input" placeholder="Título" maxlength="120" />
+                <input type="text" id="schedule-link-title" class="neu-input" placeholder="Título" maxlength="120" data-i18n-placeholder="common.title" />
                 <input type="url" id="schedule-link-url" class="neu-input" placeholder="https://…" />
-                <button type="button" class="btn btn-secondary btn-compact" id="schedule-link-add">Adicionar</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="schedule-link-add" data-i18n="common.add">Adicionar</button>
               </div>
               <p class="import-error" id="schedule-link-error" role="alert" hidden></p>
             </div>
@@ -1031,9 +1031,9 @@
         </div>
         <p class="import-error" id="schedule-error" role="alert" hidden></p>
         <div class="import-actions schedule-actions">
-          <button type="submit" class="btn btn-primary">Salvar bloco</button>
-          <button type="button" class="btn btn-secondary" id="schedule-cancel">Cancelar</button>
-          <button type="button" class="btn btn-danger" id="schedule-delete" hidden>Excluir</button>
+          <button type="submit" class="btn btn-primary" data-i18n="schedule.save">Salvar bloco</button>
+          <button type="button" class="btn btn-secondary" id="schedule-cancel" data-i18n="common.cancel">Cancelar</button>
+          <button type="button" class="btn btn-danger" id="schedule-delete" hidden data-i18n="common.delete">Excluir</button>
         </div>
       </form>
     </div>
@@ -1042,23 +1042,23 @@
   <div class="modal" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
     <div class="modal-card">
       <div class="settings-header">
-        <h2 id="import-title">Importar</h2>
-        <button type="button" class="icon-btn" id="import-close" aria-label="Fechar importação">
+        <h2 id="import-title" data-i18n="history.import">Importar</h2>
+        <button type="button" class="icon-btn" id="import-close" aria-label="Fechar importação" data-i18n-aria-label="import.close">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
-      <p class="modal-copy">JSON (sessões + notas + timers) ou CSV exportado por este app. Schemas v1–v3 são compatíveis.</p>
+      <p class="modal-copy" data-i18n="import.copy">JSON (sessões + notas + timers) ou CSV exportado por este app. Schemas v1–v3 são compatíveis.</p>
       <label class="file-field">
-        <span class="file-field-label">Escolher arquivo</span>
+        <span class="file-field-label" data-i18n="import.chooseFile">Escolher arquivo</span>
         <input type="file" id="import-file" accept=".json,.csv,application/json,text/csv,text/plain" />
       </label>
       <p class="import-error" id="import-error" role="alert" hidden></p>
       <div class="import-preview" id="import-preview" hidden>
         <p id="import-preview-text"></p>
-        <label class="check"><input type="checkbox" id="import-apply-settings" />Aplicar configurações do arquivo (se houver)</label>
+        <label class="check"><input type="checkbox" id="import-apply-settings" /><span data-i18n="import.applySettings">Aplicar configurações do arquivo (se houver)</span></label>
         <div class="import-actions">
-          <button type="button" class="btn btn-secondary" id="import-merge">Mesclar (sem duplicar id)</button>
-          <button type="button" class="btn btn-primary" id="import-replace">Substituir tudo</button>
+          <button type="button" class="btn btn-secondary" id="import-merge" data-i18n="import.merge">Mesclar (sem duplicar id)</button>
+          <button type="button" class="btn btn-primary" id="import-replace" data-i18n="import.replace">Substituir tudo</button>
         </div>
       </div>
     </div>
@@ -1067,18 +1067,18 @@
   <div class="modal" id="privacy-modal" role="dialog" aria-modal="true" aria-labelledby="privacy-title" hidden>
     <div class="modal-card">
       <div class="settings-header">
-        <h2 id="privacy-title">Privacidade</h2>
-        <button type="button" class="icon-btn" id="privacy-close" aria-label="Fechar privacidade">
+        <h2 id="privacy-title" data-i18n="privacy.title">Privacidade</h2>
+        <button type="button" class="icon-btn" id="privacy-close" aria-label="Fechar privacidade" data-i18n-aria-label="privacy.close">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </div>
       <div class="privacy-copy">
-        <p><strong>No aparelho (sempre):</strong> timer, configurações, histórico de sessões e notas ficam no IndexedDB/localStorage deste navegador. Também usamos um cookie de primeira parte (<code>pomodoro_visited</code>) e um espelho em localStorage só para lembrar se você já visitou e pular a página inicial.</p>
-        <p><strong>Com conta (opcional):</strong> ao entrar, sessões, notas e configurações podem sincronizar com o projeto Supabase do dono do site. Cada usuário só vê os próprios dados (RLS). Provedores de login (Google/Apple/GitHub/e-mail) processam autenticação conforme as políticas deles e do Supabase.</p>
-        <p><strong>Sem anúncios:</strong> não vendemos dados. Você pode exportar ou apagar o histórico local a qualquer momento.</p>
+        <p data-i18n-html="privacy.localHtml"><strong>No aparelho (sempre):</strong> timer, configurações, histórico de sessões e notas ficam no IndexedDB/localStorage deste navegador. Também usamos um cookie de primeira parte (<code>pomodoro_visited</code>) e um espelho em localStorage só para lembrar se você já visitou e pular a página inicial.</p>
+        <p data-i18n-html="privacy.accountHtml"><strong>Com conta (opcional):</strong> ao entrar, sessões, notas e configurações podem sincronizar com o projeto Supabase do dono do site. Cada usuário só vê os próprios dados (RLS). Provedores de login (Google/Apple/GitHub/e-mail) processam autenticação conforme as políticas deles e do Supabase.</p>
+        <p data-i18n-html="privacy.adsHtml"><strong>Sem anúncios:</strong> não vendemos dados. Você pode exportar ou apagar o histórico local a qualquer momento.</p>
       </div>
       <div class="settings-actions">
-        <button type="button" class="btn btn-primary" id="privacy-done">Entendi</button>
+        <button type="button" class="btn btn-primary" id="privacy-done" data-i18n="common.gotIt">Entendi</button>
       </div>
     </div>
   </div>

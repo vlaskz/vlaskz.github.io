@@ -7,6 +7,7 @@ import {
   extractTargetExcerpt,
   resolveWikiTarget,
 } from "./wiki-resolve.js";
+import { t } from "./i18n.js";
 
 /**
  * @param {string} source
@@ -26,7 +27,7 @@ export function renderMarkdownWithWiki(source, opts = {}) {
     const label = escapeHtml(link.alias || link.title || link.block || "link");
     let html;
     if (!target) {
-      html = `<span class="wiki-link wiki-link-unresolved" title="Alvo não encontrado">${label}</span>`;
+      html = `<span class="wiki-link wiki-link-unresolved" title="${escapeHtml(t("wiki.unresolved"))}">${label}</span>`;
     } else {
       const kind = target.kind || "note";
       const sectionAttr = link.section ? ` data-wiki-section="${escapeHtml(link.section)}"` : "";

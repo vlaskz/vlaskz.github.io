@@ -12,6 +12,7 @@ import {
   putSession,
   putTimer,
 } from "./db.js";
+import { t } from "./i18n.js";
 
 const STORAGE_SYNC = "pomodoro.sync.v1";
 const STORAGE_UPLOAD_OFFERED = "pomodoro.sync.uploadOffered.v1";
@@ -250,7 +251,7 @@ function isMissingDocumentsTable(error) {
 async function requireAuthedClient() {
   const session = await getSession();
   if (!session) {
-    const err = new Error("Faça login para sincronizar.");
+    const err = new Error(t("sync.needLogin"));
     err.code = "SIGNED_OUT";
     throw err;
   }

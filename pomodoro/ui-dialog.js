@@ -1,5 +1,7 @@
 /** Styled confirm / prompt / alert dialogs for the SOS design system. */
 
+import { t } from "./i18n.js";
+
 let host = null;
 let activeResolve = null;
 
@@ -15,12 +17,12 @@ function ensureHost() {
       <h2 class="ui-dialog-title" id="ui-dialog-title"></h2>
       <p class="ui-dialog-body" id="ui-dialog-body"></p>
       <label class="ui-dialog-field" id="ui-dialog-field" hidden>
-        <span class="ui-dialog-field-label" id="ui-dialog-field-label">Valor</span>
+        <span class="ui-dialog-field-label" id="ui-dialog-field-label">${t("common.value")}</span>
         <input type="text" id="ui-dialog-input" class="ui-dialog-input" />
       </label>
       <p class="ui-dialog-error" id="ui-dialog-error" role="alert" hidden></p>
       <div class="ui-dialog-actions">
-        <button type="button" class="btn btn-secondary" id="ui-dialog-cancel">Cancelar</button>
+        <button type="button" class="btn btn-secondary" id="ui-dialog-cancel">${t("common.cancel")}</button>
         <button type="button" class="btn btn-primary" id="ui-dialog-ok">OK</button>
       </div>
     </div>
@@ -74,7 +76,7 @@ export function uiAlert(opts) {
   return openDialog({
     ...o,
     mode: "alert",
-    okLabel: o.okLabel || "Entendi",
+    okLabel: o.okLabel || t("common.gotIt"),
     cancelLabel: null,
   });
 }
@@ -94,8 +96,8 @@ export function uiConfirm(opts) {
   return openDialog({
     ...o,
     mode: "confirm",
-    okLabel: o.okLabel || "Confirmar",
-    cancelLabel: o.cancelLabel || "Cancelar",
+    okLabel: o.okLabel || t("common.confirm"),
+    cancelLabel: o.cancelLabel || t("common.cancel"),
   }).then((value) => value === true);
 }
 
@@ -118,7 +120,7 @@ export function uiPrompt(opts) {
     ...o,
     mode: "prompt",
     okLabel: o.okLabel || "OK",
-    cancelLabel: o.cancelLabel || "Cancelar",
+    cancelLabel: o.cancelLabel || t("common.cancel"),
   });
 }
 
@@ -150,11 +152,11 @@ function openDialog(opts) {
 
     if (opts.mode === "prompt") {
       field.hidden = false;
-      el.querySelector("#ui-dialog-field-label").textContent = opts.label || "Valor";
+      el.querySelector("#ui-dialog-field-label").textContent = opts.label || t("common.value");
       input.value = opts.defaultValue || "";
       input.placeholder = opts.placeholder || "";
       cancel.hidden = false;
-      cancel.textContent = opts.cancelLabel || "Cancelar";
+      cancel.textContent = opts.cancelLabel || t("common.cancel");
       ok.onclick = () => {
         const value = input.value;
         if (typeof opts.validate === "function") {
@@ -175,7 +177,7 @@ function openDialog(opts) {
     } else if (opts.mode === "confirm") {
       field.hidden = true;
       cancel.hidden = false;
-      cancel.textContent = opts.cancelLabel || "Cancelar";
+      cancel.textContent = opts.cancelLabel || t("common.cancel");
       ok.onclick = () => finish(true, true);
       queueMicrotask(() => ok.focus());
     } else {

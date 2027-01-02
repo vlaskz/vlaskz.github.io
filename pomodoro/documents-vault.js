@@ -1,5 +1,7 @@
 /** Obsidian-compatible zip import/export for documents (+ optional notes). */
 
+import { t } from "./i18n.js";
+
 const JSZIP_URL = "https://esm.sh/jszip@3.10.1";
 
 /** @type {Promise<any> | null} */
@@ -107,7 +109,7 @@ export async function importObsidianZip(file) {
     const heading = /^#\s+(.+)$/m.exec(body);
     docs.push({
       id: meta.id || undefined,
-      title: titleFromName || heading?.[1] || "Documento",
+      title: titleFromName || heading?.[1] || t("docs.untitled"),
       body: body.trimStart(),
       filename: name,
       timerId: meta.timerId || null,
@@ -127,7 +129,7 @@ export async function readMarkdownFile(file) {
   const heading = /^#\s+(.+)$/m.exec(body);
   return {
     id: meta.id || undefined,
-    title: titleFromName || heading?.[1] || "Documento",
+    title: titleFromName || heading?.[1] || t("docs.untitled"),
     body: body.trimStart(),
     filename: file.name,
     timerId: meta.timerId || null,

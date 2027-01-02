@@ -1,5 +1,7 @@
 /** IndexedDB persistence for Pomodoro sessions, notes, timers, and documents (local-first). */
 
+import { t } from "./i18n.js";
+
 const DB_NAME = "pomodoro-db";
 const DB_VERSION = 6;
 const SESSIONS = "sessions";
@@ -140,7 +142,7 @@ function openDb() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onerror = () => reject(req.error || new Error("Falha ao abrir o banco local."));
+    req.onerror = () => reject(req.error || new Error(t("db.openFail")));
     req.onupgradeneeded = (event) => {
       const db = req.result;
       const tx = req.transaction;
@@ -217,8 +219,8 @@ function openDb() {
 function txDone(tx) {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error("Erro na transação do banco local."));
-    tx.onabort = () => reject(tx.error || new Error("Transação cancelada."));
+    tx.onerror = () => reject(tx.error || new Error(t("db.txFail")));
+    tx.onabort = () => reject(tx.error || new Error(t("db.txAbort")));
   });
 }
 
@@ -1180,7 +1182,7 @@ export async function getNoteImage(id) {
     const tx = db.transaction(NOTE_IMAGES, "readonly");
     const req = tx.objectStore(NOTE_IMAGES).get(id);
     req.onsuccess = () => resolve(req.result || null);
-    req.onerror = () => reject(req.error || new Error("Falha ao ler imagem local."));
+    req.onerror = () => reject(req.error || new Error(t("images.errorLocal")));
   });
 }
 

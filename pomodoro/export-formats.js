@@ -2,6 +2,7 @@
 
 import { notesToPrintHtml, openPrintHtml } from "./notes-export.js";
 import { escapeHtml } from "./markdown.js";
+import { t } from "./i18n.js";
 
 const XLSX_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs";
 const JSZIP_URL = "https://esm.sh/jszip@3.10.1";
@@ -35,7 +36,7 @@ export async function buildWorkbookBlob(tables) {
   };
   if (tables.sessions) {
     add(
-      "Sessoes",
+      t("export.sheet.sessions"),
       tables.sessions.map((s) => ({
         id: s.id,
         type: s.type,
@@ -52,7 +53,7 @@ export async function buildWorkbookBlob(tables) {
   }
   if (tables.timers) {
     add(
-      "Materias",
+      t("export.sheet.subjects"),
       tables.timers.map((t) => ({
         id: t.id,
         name: t.name,
@@ -67,7 +68,7 @@ export async function buildWorkbookBlob(tables) {
   }
   if (tables.scheduled) {
     add(
-      "Agenda",
+      t("export.sheet.agenda"),
       tables.scheduled.map((s) => ({
         id: s.id,
         title: s.title,
@@ -82,7 +83,7 @@ export async function buildWorkbookBlob(tables) {
   }
   if (tables.notes) {
     add(
-      "Notas",
+      t("export.sheet.notes"),
       tables.notes.map((n) => ({
         id: n.id,
         title: n.title,
@@ -95,7 +96,7 @@ export async function buildWorkbookBlob(tables) {
   }
   if (tables.documents) {
     add(
-      "Documentos",
+      t("export.sheet.docs"),
       tables.documents.map((d) => ({
         id: d.id,
         title: d.title,
@@ -164,7 +165,7 @@ export async function buildOdtBlob(docs) {
   );
   const body = (docs || [])
     .map((d) => {
-      const title = escapeXml(d.title || "Sem título");
+      const title = escapeXml(d.title || t("notes.untitled"));
       return `<text:h text:style-name="Heading_20_1" text:outline-level="1">${title}</text:h>${odtParagraph(d.body || "")}`;
     })
     .join("");

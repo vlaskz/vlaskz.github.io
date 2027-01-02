@@ -2,6 +2,7 @@
 
 import { getSupabase, getSession } from "./auth.js";
 import { appRedirectUrl } from "./config.js";
+import { t } from "./i18n.js";
 
 const GCAL_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 const TOKEN_KEY = "pomodoro.gcal.providerToken.v1";
@@ -170,7 +171,7 @@ export async function connectGoogleCalendar() {
       window.location.assign(retry.data.url);
       return { redirected: true };
     }
-    throw new Error("Não foi possível iniciar a conexão com o Google Agenda.");
+    throw new Error(t("gcal.err.start"));
   }
   if (data?.url) {
     window.location.assign(data.url);
@@ -178,7 +179,7 @@ export async function connectGoogleCalendar() {
   }
   const token = await refreshGcalTokenFromSession();
   if (!token) {
-    const err = new Error("Escopo do Google Agenda não concedido.");
+    const err = new Error(t("gcal.err.scope"));
     err.code = "GCAL_SCOPE_MISSING";
     throw err;
   }
@@ -188,7 +189,7 @@ export async function connectGoogleCalendar() {
 async function gcalFetch(path, params = {}) {
   const token = getStoredGcalToken() || (await refreshGcalTokenFromSession());
   if (!token) {
-    const err = new Error("Conecte o Google Agenda para ver seus eventos.");
+    const err = new Error(t("gcal.err.connect"));
     err.code = "GCAL_TOKEN_MISSING";
     throw err;
   }
@@ -202,7 +203,7 @@ async function gcalFetch(path, params = {}) {
   if (res.status === 401 || res.status === 403) {
     setStoredGcalToken(null);
     setGcalTokenState("expired");
-    const err = new Error("Sessão do Google Agenda expirada. Reconecte para continuar.");
+    const err = new Error(t("gcal.err.expired"));
     err.code = "GCAL_TOKEN_EXPIRED";
     throw err;
   }
@@ -256,7 +257,7 @@ export async function listGoogleEvents(range) {
       events.push({
         id: `${calendarId}:${item.id}`,
         calendarId,
-        title: item.summary || "(sem título)",
+        title: item.summary || t("docs.untitledParen"),
         start,
         end: end || start,
         allDay: Boolean(item.start?.date && !item.start?.dateTime),
@@ -273,19 +274,19 @@ export function friendlyGcalError(err) {
   const code = err?.code || "";
   const msg = String(err?.message || err || "").toLowerCase();
   if (code === "GCAL_SCOPE_MISSING" || msg.includes("scope")) {
-    return "O Google não concedeu acesso à agenda. Ao conectar, aceite a permissão “Ver suas agendas”.";
+    return t("gcal.err.scopeFriendly");
   }
   if (code === "GCAL_TOKEN_MISSING") {
-    return "Conecte o Google Agenda para ver seus eventos (opcional).";
+    return t("gcal.err.missingFriendly");
   }
   if (code === "GCAL_TOKEN_EXPIRED") {
-    return "A conexão com o Google Agenda expirou. Toque em Reconectar Google Agenda.";
+    return t("gcal.err.expiredFriendly");
   }
   if (msg.includes("access_denied") || msg.includes("cancelled") || msg.includes("canceled")) {
-    return "Conexão com o Google Agenda cancelada.";
+    return t("gcal.err.cancelled");
   }
   if (msg.includes("network") || msg.includes("failed to fetch")) {
-    return "Sem conexão para carregar o Google Agenda.";
+    return t("gcal.err.network");
   }
-  return "Não foi possível carregar o Google Agenda. Tente reconectar.";
+  return t("gcal.err.load");
 }
