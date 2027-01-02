@@ -195,6 +195,22 @@ export function findLatexAround(text, from, to) {
  * Detect the platform render shortcut label.
  * @param {{ platform?: string, userAgent?: string } | null} [nav]
  */
+/**
+ * TipTap input-rule handlers sometimes receive a post-insert range while
+ * `state` is still the pre-insert document (paste / insertText). Using that
+ * range with textBetween throws and blocks the later auto-convert pass.
+ * @param {{ from?: number, to?: number } | null | undefined} range
+ * @param {number} docSize
+ */
+export function isDocRangeUsable(range, docSize) {
+  if (!range) return false;
+  const from = Number(range.from);
+  const to = Number(range.to);
+  const size = Number(docSize);
+  return Number.isFinite(from) && Number.isFinite(to) && Number.isFinite(size)
+    && from >= 0 && to <= size && from < to;
+}
+
 export function latexShortcutLabel(nav = typeof navigator !== "undefined" ? navigator : null) {
   const platform = String(nav?.platform || "");
   const ua = String(nav?.userAgent || "");

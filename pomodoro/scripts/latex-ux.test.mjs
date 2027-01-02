@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import {
   cleanKatexError,
   findLatexAround,
+  isDocRangeUsable,
   latexShortcutLabel,
   scanLatexSpans,
   validateTex,
@@ -85,6 +86,13 @@ function fakeKatex() {
 {
   assert.equal(latexShortcutLabel({ platform: "Win32", userAgent: "Windows" }), "Ctrl+Enter");
   assert.equal(latexShortcutLabel({ platform: "MacIntel", userAgent: "Mac OS X" }), "Cmd+Enter");
+}
+
+{
+  assert.equal(isDocRangeUsable({ from: 1, to: 5 }, 6), true);
+  assert.equal(isDocRangeUsable({ from: 5, to: 1 }, 2), false);
+  assert.equal(isDocRangeUsable({ from: 1, to: 1 }, 2), false);
+  assert.equal(isDocRangeUsable({ from: 1, to: 9 }, 2), false);
 }
 
 console.log("latex-ux.test.mjs: ok");
