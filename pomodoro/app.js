@@ -10,11 +10,15 @@ import {
   deleteSession,
   getAllNotes,
   getAllSessions,
+  getAllScheduled,
   getAllTimers,
   getTimer,
   nowIso,
+  pickDueScheduled,
+  pickNextScheduled,
   putNote,
   putNotes,
+  putScheduled,
   putSession,
   putSessions,
   putTimer,
@@ -187,12 +191,37 @@ const els = {
   taskField: document.getElementById("task-field"),
   taskLabel: document.getElementById("task-label"),
   btnToggle: document.getElementById("btn-toggle"),
+  btnPause: document.getElementById("btn-pause"),
   btnReset: document.getElementById("btn-reset"),
   btnSkip: document.getElementById("btn-skip"),
+  btnPickSubject: document.getElementById("btn-pick-subject"),
   sessionMeta: document.getElementById("session-meta"),
   syncStatus: document.getElementById("sync-status"),
   statSessions: document.getElementById("stat-sessions"),
   statMinutes: document.getElementById("stat-minutes"),
+  stageIdle: document.getElementById("stage-idle"),
+  stageRunning: document.getElementById("stage-running"),
+  stageNext: document.getElementById("stage-next"),
+  stageNextKicker: document.getElementById("stage-next-kicker"),
+  stageNextSubject: document.getElementById("stage-next-subject"),
+  stageNextGoal: document.getElementById("stage-next-goal"),
+  stageNextWhen: document.getElementById("stage-next-when"),
+  stageNextLinks: document.getElementById("stage-next-links"),
+  stageNextStart: document.getElementById("stage-next-start"),
+  stageRunSubject: document.getElementById("stage-run-subject"),
+  stageRunGoal: document.getElementById("stage-run-goal"),
+  stageRunNote: document.getElementById("stage-run-note"),
+  stageRunNoteTitle: document.getElementById("stage-run-note-title"),
+  stageRunNoteBody: document.getElementById("stage-run-note-body"),
+  stageRunLinks: document.getElementById("stage-run-links"),
+  subjectsRail: document.getElementById("subjects-rail"),
+  subjectsList: document.getElementById("subjects-list"),
+  subjectsFilter: document.getElementById("subjects-filter"),
+  timerNewRail: document.getElementById("timer-new-rail"),
+  tabbarFoco: document.getElementById("tabbar-foco"),
+  tabbarAgenda: document.getElementById("tabbar-agenda"),
+  tabbarMaterias: document.getElementById("tabbar-materias"),
+  tabbarNotas: document.getElementById("tabbar-notas"),
   themeToggle: document.getElementById("theme-toggle"),
   settingsOpen: document.getElementById("settings-open"),
   settingsClose: document.getElementById("settings-close"),
@@ -392,8 +421,15 @@ let sessionsCache = [];
 let notesCache = [];
 /** @type {import('./db.js').TimerRecord[]} */
 let timersCache = [];
+/** @type {import('./db.js').ScheduledRecord[]} */
+let scheduledCache = [];
 /** @type {string | null} */
 let activeTimerId = localStorage.getItem(ACTIVE_TIMER_ID_KEY) || null;
+/** @type {string | null} */
+let activeScheduledId = null;
+let subjectsPage = 0;
+const SUBJECTS_PAGE_SIZE = 8;
+let ambientExpanded = false;
 /** @type {import('@supabase/supabase-js').User | null} */
 let currentUser = null;
 
@@ -413,7 +449,7 @@ let syncing = false;
 let authMode = "signin"; // signin | signup
 let authFocusBefore = null;
 /** @type {'timers' | 'notes'} */
-let sideTab = "timers";
+let sideTab = "notes";
 /** @type {{ id: string | null, color: string }} */
 let timerDraft = { id: null, color: TIMER_COLORS[0] };
 /** @type {'day' | 'week' | 'month'} */
@@ -483,7 +519,7 @@ function saveStats() {
 
 function loadTheme() {
   const saved = localStorage.getItem(STORAGE_THEME);
-  return saved === "light" || saved === "dark" ? saved : "dark";
+  return saved === "light" || saved === "dark" ? saved : "light";
 }
 
 function applyTheme() {
@@ -491,7 +527,7 @@ function applyTheme() {
   const next = theme === "dark" ? "claro" : "escuro";
   els.themeToggle.setAttribute("aria-label", `Alternar tema ${next}`);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dark" ? "#1a1f24" : "#f3efe9");
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#2b2f3a" : "#e6e9ef");
 }
 
 function clampInt(value, min, max, fallback) {
@@ -654,22 +690,154 @@ function updateAtmosphere() {
 
 function render(announce = false) {
   const clock = formatTime(remainingMs);
-  els.timeDisplay.textContent = clock;
-  els.phaseLabel.textContent = PHASES[phase].label;
-  els.phaseLabel.dataset.phase = phase;
-  if (els.timerWrap) els.timerWrap.dataset.phase = phase;
+  if (els.timeDisplay) els.timeDisplay.textContent = clock;
+  if (els.phaseLabel) {
+    els.phaseLabel.textContent = PHASES[phase].label;
+    els.phaseLabel.dataset.phase = phase;
+  }
+  if (els.timerWrap) {
+    els.timerWrap.dataset.phase = phase;
+    els.timerWrap.classList.toggle("is-expanded", ambientExpanded || !running);
+  }
   updateDocumentTitle();
-  els.btnToggle.textContent = running ? "Pausar" : "Iniciar";
+  if (els.btnToggle) els.btnToggle.textContent = "Iniciar foco";
+  if (els.btnPause) els.btnPause.textContent = running ? "Pausar" : "Continuar";
   updateRing();
   updateSessionMeta();
   updateStatsView();
   updateTaskField();
   updateAtmosphere();
+  renderStudyStage();
   const minute = Math.floor(Math.max(0, remainingMs) / 60000);
   if (announce || minute !== lastAnnouncedMinute) {
     lastAnnouncedMinute = minute;
-    els.timeAnnounce.textContent = `${PHASES[phase].label}: ${clock}`;
+    if (els.timeAnnounce) els.timeAnnounce.textContent = `${PHASES[phase].label}: ${clock}`;
   }
+}
+
+function formatLinksHtml(links) {
+  const list = normalizeLinks(links || []);
+  if (!list.length) return "";
+  return list
+    .map((l) => `<a href="${escapeHtml(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(l.title || l.url)}</a>`)
+    .join("");
+}
+
+function renderStudyStage() {
+  const busy = running || (remainingMs > 0 && remainingMs < durationMs && phase === "focus");
+  if (els.stageIdle) els.stageIdle.hidden = busy;
+  if (els.stageRunning) els.stageRunning.hidden = !busy;
+
+  const due = pickDueScheduled(scheduledCache);
+  const next = due || pickNextScheduled(scheduledCache);
+  if (els.stageNext) {
+    if (!next || busy) {
+      els.stageNext.hidden = true;
+    } else {
+      els.stageNext.hidden = false;
+      const start = new Date(next.startsAt);
+      const isDue = Boolean(due && due.id === next.id);
+      if (els.stageNextKicker) els.stageNextKicker.textContent = isDue ? "Agora" : "Próxima sessão";
+      if (els.stageNextSubject) els.stageNextSubject.textContent = next.subject || "Estudo";
+      if (els.stageNextGoal) els.stageNextGoal.textContent = next.title || "";
+      if (els.stageNextWhen) {
+        els.stageNextWhen.textContent = isDue
+          ? "Este bloco está na hora — toque para começar."
+          : `Próxima: ${next.subject || "Estudo"} às ${start.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${next.title ? ` — ${next.title}` : ""}`;
+      }
+      if (els.stageNextLinks) els.stageNextLinks.innerHTML = formatLinksHtml(next.links);
+      if (els.stageNextStart) els.stageNextStart.textContent = isDue ? "Começar agora" : "Iniciar esta sessão";
+      els.stageNext.dataset.scheduledId = next.id;
+    }
+  }
+
+  const timer = getActiveTimer();
+  const subject = timer?.subject || timer?.name || "Estudo";
+  const goal = els.taskLabel?.value?.trim() || "";
+  if (els.stageRunSubject) els.stageRunSubject.textContent = subject;
+  if (els.stageRunGoal) els.stageRunGoal.textContent = goal || (timer?.name ? `Preset: ${timer.name}` : "");
+
+  const note =
+    (activeScheduledId && notesCache.find((n) => n.id === scheduledCache.find((s) => s.id === activeScheduledId)?.noteId)) ||
+    notesCache.find((n) => n.timerId === activeTimerId && n.pinned) ||
+    null;
+  if (els.stageRunNote) {
+    if (!note) {
+      els.stageRunNote.hidden = true;
+    } else {
+      els.stageRunNote.hidden = false;
+      if (els.stageRunNoteTitle) els.stageRunNoteTitle.textContent = note.title || "Nota";
+      if (els.stageRunNoteBody) els.stageRunNoteBody.innerHTML = renderMarkdown((note.body || "").slice(0, 600));
+      if (els.stageRunLinks) els.stageRunLinks.innerHTML = formatLinksHtml(note.links);
+    }
+  }
+}
+
+function renderSubjectsRail() {
+  if (!els.subjectsList) return;
+  const q = (els.subjectsFilter?.value || "").trim().toLowerCase();
+  let rows = timersCache;
+  if (q) rows = rows.filter((t) => (t.name || "").toLowerCase().includes(q) || (t.subject || "").toLowerCase().includes(q));
+  const pages = Math.max(1, Math.ceil(rows.length / SUBJECTS_PAGE_SIZE));
+  subjectsPage = Math.min(subjectsPage, pages - 1);
+  const slice = rows.slice(subjectsPage * SUBJECTS_PAGE_SIZE, subjectsPage * SUBJECTS_PAGE_SIZE + SUBJECTS_PAGE_SIZE);
+  els.subjectsList.innerHTML = slice
+    .map((t) => {
+      const active = t.id === activeTimerId;
+      return `<button type="button" class="subject-chip${active ? " is-active" : ""}" data-select-timer="${t.id}" style="--timer-color:${escapeHtml(t.color || TIMER_COLORS[0])}">
+        <span class="subject-swatch" aria-hidden="true"></span>
+        <span><strong>${escapeHtml(t.name || "Matéria")}</strong>${t.subject ? `<br><span class="entry-meta">${escapeHtml(t.subject)}</span>` : ""}</span>
+      </button>`;
+    })
+    .join("") || `<p class="history-empty">Nenhuma matéria ainda.</p>`;
+  const pager = document.getElementById("subjects-pager");
+  if (pager) {
+    pager.hidden = rows.length <= SUBJECTS_PAGE_SIZE;
+    const label = document.getElementById("subjects-page-label");
+    if (label) label.textContent = `${subjectsPage + 1}/${pages}`;
+  }
+}
+
+function setMobileTab(view) {
+  const map = {
+    foco: els.tabbarFoco,
+    agenda: els.tabbarAgenda,
+    materias: els.tabbarMaterias,
+    notas: els.tabbarNotas,
+  };
+  for (const [key, btn] of Object.entries(map)) {
+    if (!btn) continue;
+    const on = key === view;
+    btn.classList.toggle("is-active", on);
+    if (on) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
+  }
+}
+
+function openSubjectsRail() {
+  if (!els.subjectsRail) return;
+  els.subjectsRail.hidden = false;
+  els.appLayout?.classList.add("rail-open");
+  renderSubjectsRail();
+  setMobileTab("materias");
+}
+
+function closeSubjectsRail() {
+  if (!els.subjectsRail) return;
+  els.subjectsRail.hidden = true;
+  els.appLayout?.classList.remove("rail-open");
+}
+
+async function startScheduledSession(id) {
+  const block = scheduledCache.find((s) => s.id === id);
+  if (!block) return;
+  activeScheduledId = block.id;
+  if (block.timerId) await selectActiveTimer(block.timerId, { reset: true, applySettings: true });
+  if (els.taskLabel) els.taskLabel.value = block.title || "";
+  await putScheduled({ ...block, status: "active", updatedAt: nowIso() });
+  scheduledCache = await getAllScheduled();
+  if (!running) start();
+  renderStudyStage();
 }
 
 function getRemainingMs() {
@@ -734,6 +902,7 @@ async function refreshCaches() {
   sessionsCache = await getAllSessions();
   notesCache = await getAllNotes();
   timersCache = await getAllTimers({ includeArchived: false });
+  scheduledCache = await getAllScheduled();
   if (!timersCache.length) {
     const created = await putTimer(createDefaultTimerRecord());
     timersCache = [created];
@@ -749,6 +918,8 @@ async function refreshCaches() {
   syncStatsFromLog();
   updateStatsView();
   updateActiveTimerChip();
+  renderStudyStage();
+  renderSubjectsRail();
 }
 
 function getActiveTimer() {
@@ -2559,14 +2730,82 @@ async function loadGcalForRange(range) {
   }
 }
 
+function scheduledToBlocks(list, range) {
+  return (list || [])
+    .filter((s) => !s.deletedAt && s.status !== "cancelled")
+    .map((s) => {
+      const start = new Date(s.startsAt);
+      const end = new Date(s.endsAt);
+      if (end < range.start || start > range.end) return null;
+      const timer = timersCache.find((t) => t.id === s.timerId);
+      return {
+        id: s.id,
+        title: s.title || s.subject || "Estudo",
+        start,
+        end,
+        color: timer?.color || "#4c6ef5",
+        subject: s.subject,
+        timerId: s.timerId,
+        session: null,
+        source: "scheduled",
+        allDay: false,
+        htmlLink: null,
+        links: s.links || [],
+      };
+    })
+    .filter(Boolean);
+}
+
+async function createScheduledFromSlot(dayIso, clientY, gridEl) {
+  const day = new Date(dayIso);
+  const rect = gridEl.getBoundingClientRect();
+  const ratio = Math.min(0.99, Math.max(0, (clientY - rect.top) / rect.height));
+  const startHour = Math.floor(ratio * 24);
+  const start = new Date(day);
+  start.setHours(startHour, 0, 0, 0);
+  const end = new Date(start.getTime() + (settings.focus || 25) * 60 * 1000);
+  const subject = await uiPrompt({
+    title: "Nova sessão na agenda",
+    message: "Matéria / disciplina",
+    defaultValue: getActiveTimer()?.subject || getActiveTimer()?.name || "",
+    okLabel: "Continuar",
+  });
+  if (subject == null) return;
+  const goal = await uiPrompt({
+    title: "Objetivo do bloco",
+    message: "O que você vai estudar?",
+    defaultValue: "",
+    okLabel: "Criar",
+  });
+  if (goal == null) return;
+  await putScheduled({
+    id: createId(),
+    timerId: activeTimerId,
+    subject: String(subject).trim() || "Estudo",
+    title: String(goal).trim() || null,
+    startsAt: start.toISOString(),
+    endsAt: end.toISOString(),
+    noteId: null,
+    links: [],
+    status: "planned",
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+    deletedAt: null,
+  });
+  scheduledCache = await getAllScheduled();
+  await renderAgenda();
+  renderStudyStage();
+}
+
 async function renderAgenda() {
   if (!els.agendaBoard) return;
   const range = rangeForView(agendaView, agendaAnchor);
   if (els.agendaHeading) els.agendaHeading.textContent = formatAgendaHeading(agendaView, range);
   const timerMap = new Map(timersCache.map((t) => [t.id, t]));
   const sessionBlocks = sessionsToBlocks(sessionsCache, timerMap, range);
+  const scheduledBlocks = scheduledToBlocks(scheduledCache, range);
   const gcalBlocks = gcalEventsToBlocks(await loadGcalForRange(range));
-  agendaBlocks = [...sessionBlocks, ...gcalBlocks].sort((a, b) => a.start - b.start);
+  agendaBlocks = [...sessionBlocks, ...scheduledBlocks, ...gcalBlocks].sort((a, b) => a.start - b.start);
   renderAgendaSummary(sessionBlocks);
 
   if (agendaView === "month") {
@@ -2804,8 +3043,72 @@ els.btnToggle.addEventListener("click", () => {
   ensureAudio();
   toggle();
 });
+els.btnPause?.addEventListener("click", () => {
+  ensureAudio();
+  toggle();
+});
 els.btnReset.addEventListener("click", () => resetPhase());
 els.btnSkip.addEventListener("click", () => skip());
+els.btnPickSubject?.addEventListener("click", () => openSubjectsRail());
+els.stageNextStart?.addEventListener("click", async () => {
+  const id = els.stageNext?.dataset.scheduledId;
+  if (id) await startScheduledSession(id);
+});
+els.timerNewRail?.addEventListener("click", async () => {
+  openSubjectsRail();
+  await openNotes();
+  setSideTab("timers");
+  startTimerEditor(null);
+});
+els.subjectsFilter?.addEventListener("input", () => {
+  subjectsPage = 0;
+  renderSubjectsRail();
+});
+els.subjectsList?.addEventListener("click", async (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const id = target.closest("[data-select-timer]")?.getAttribute("data-select-timer");
+  if (!id) return;
+  await selectActiveTimer(id, { reset: true, applySettings: true });
+  renderSubjectsRail();
+  renderStudyStage();
+});
+document.getElementById("subjects-page-prev")?.addEventListener("click", () => {
+  subjectsPage = Math.max(0, subjectsPage - 1);
+  renderSubjectsRail();
+});
+document.getElementById("subjects-page-next")?.addEventListener("click", () => {
+  subjectsPage += 1;
+  renderSubjectsRail();
+});
+els.tabbarFoco?.addEventListener("click", () => {
+  closeAgenda();
+  closeNotes();
+  closeSubjectsRail();
+  setMobileTab("foco");
+});
+els.tabbarAgenda?.addEventListener("click", () => {
+  closeNotes();
+  closeSubjectsRail();
+  openAgenda();
+  setMobileTab("agenda");
+});
+els.tabbarMaterias?.addEventListener("click", () => {
+  closeAgenda();
+  closeNotes();
+  openSubjectsRail();
+  setMobileTab("materias");
+});
+els.tabbarNotas?.addEventListener("click", async () => {
+  closeAgenda();
+  closeSubjectsRail();
+  await openNotes();
+  setSideTab("notes");
+  setMobileTab("notas");
+});
+els.taskLabel?.addEventListener("input", () => {
+  if (running) renderStudyStage();
+});
 els.themeToggle.addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
   localStorage.setItem(STORAGE_THEME, theme);
@@ -2835,9 +3138,14 @@ els.previewBreakSound?.addEventListener("click", () => {
   playTone(els.settingBreakSound.value || "bell", clampInt(els.settingVolume.value, 0, 100, 70) / 100);
 });
 els.timerWrap?.addEventListener("click", (event) => {
-  if (event.target.closest("button")) return;
+  if (event.target.closest("button") && event.currentTarget !== event.target) return;
   unlockAudio();
-  toggle();
+  if (!running) {
+    toggle();
+    return;
+  }
+  ambientExpanded = !ambientExpanded;
+  els.timerWrap?.classList.toggle("is-expanded", ambientExpanded);
 });
 els.panelOverlay.addEventListener("click", () => {
   if (!els.authModal.hidden) closeAuthModal();
@@ -3111,11 +3419,19 @@ els.agendaViewMonth?.addEventListener("click", async () => {
   await renderAgenda();
 });
 els.agendaDetailClose?.addEventListener("click", () => closeAgendaDetail());
-els.agendaBoard?.addEventListener("click", (event) => {
+els.agendaBoard?.addEventListener("click", async (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
   const id = target.closest("[data-block-id]")?.getAttribute("data-block-id");
-  if (id) openAgendaDetail(id);
+  if (id) {
+    openAgendaDetail(id);
+    return;
+  }
+  const col = target.closest(".agenda-day-col");
+  if (!col || agendaView === "month") return;
+  const dayIso = col.getAttribute("data-day");
+  if (!dayIso) return;
+  await createScheduledFromSlot(dayIso, event.clientY, col);
 });
 els.agendaDetailBody?.addEventListener("click", async (event) => {
   const target = event.target;
@@ -3191,13 +3507,15 @@ document.addEventListener(
 if (localStorage.getItem(STORAGE_NOTES_OPEN) == null && !isMobileNotesDrawer()) {
   persistNotesOpen(true);
 }
-if (notesOpenPreferred && !isMobileNotesDrawer()) {
-  openNotes().catch(() => {});
+// Notes are a dedicated view now — do not auto-dock over the study stage.
+if (!isMobileNotesDrawer() && window.matchMedia("(min-width: 901px)").matches) {
+  openSubjectsRail();
 }
 
-setSideTab("timers");
+setSideTab("notes");
 setAgendaView("week");
 ensureTimerEditorChrome();
+renderStudyStage();
 
 const bootView = resolveInitialView({ signedIn: false });
 if (bootView === "landing") {
