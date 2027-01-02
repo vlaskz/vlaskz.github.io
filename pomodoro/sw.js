@@ -33,6 +33,7 @@ const ASSETS = [
   "./gcal.js",
   "./context-menu.js",
   "./dados-panel.js",
+  "./foco-idle.js",
   "./manifest.webmanifest",
   "./icons/logo.svg",
   "./icons/logo-simple.svg",

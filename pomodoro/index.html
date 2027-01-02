@@ -85,6 +85,9 @@
     <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="6" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.25" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5V4zM8 4v5h7M8 16h8"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2 3 1 5 1 5s3-1 4 2c1.2 3.2-.4 7-5 9-4.6-2-6.2-5.8-5-9 1-3 4-2 4-2s-1-2 1-5z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 004 21.5V5.5z"/><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/></symbol>
+    <symbol id="i-review" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0113.5-5.8L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 01-13.5 5.8L4 16"/><path d="M4 20v-4h4"/></symbol>
 </svg>
   <a class="skip-link" href="#main" data-i18n="app.skip">Ir para o conteúdo</a>
 
@@ -150,6 +153,9 @@
         <button type="button" class="nav-seg" id="docs-open" data-nav="documentos" aria-controls="notes-panel" aria-expanded="false" title="Documentos (D)" data-i18n="nav.documentos" data-i18n-title="nav.docsTitle">Documentos</button>
       </nav>
       <div class="top-actions">
+        <button type="button" class="icon-btn" id="shortcuts-open" data-i18n-aria-label="shortcuts.open" data-i18n-title="shortcuts.openTitle" aria-label="Atalhos" aria-controls="shortcuts-sheet" aria-expanded="false" title="Atalhos (?)">
+          <svg class="icon-inline" width="20" height="20" aria-hidden="true"><use href="#i-help"/></svg>
+        </button>
         <button type="button" class="icon-btn desktop-only" id="history-open" data-i18n-aria-label="history.open" aria-label="Histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="9" />
@@ -234,73 +240,172 @@
 
       <main id="main" class="main study-stage">
         <div class="stage-idle" id="stage-idle">
-          <section class="neu-card stage-card stage-next" id="stage-next" hidden>
-            <div class="stage-next-head">
-              <p class="stage-kicker" id="stage-next-kicker" data-i18n="stage.nextSession">Próxima sessão</p>
-              <p class="stage-when" id="stage-next-when"></p>
+          <div class="foco-idle-strip neu-inset-panel" id="foco-idle-strip" data-stats-hook="81" aria-live="polite">
+            <div class="foco-idle-stat" id="idle-stat-today">
+              <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-hours"/></svg>
+              <span class="foco-idle-stat-label" data-i18n="idle.stat.today">Hoje</span>
+              <strong id="idle-stat-today-value">0 min</strong>
             </div>
-            <h2 class="stage-subject" id="stage-next-subject">—</h2>
-            <p class="stage-goal" id="stage-next-goal"></p>
-            <div class="stage-note-preview neu-inset-panel" id="stage-next-note" hidden>
-              <strong id="stage-next-note-title" data-i18n="stage.noteFallback">Nota</strong>
-              <div class="stage-note-scroll">
-                <div class="stage-note-body" id="stage-next-note-body"></div>
-                <div class="stage-note-fade" aria-hidden="true"></div>
-              </div>
+            <div class="foco-idle-stat" id="idle-stat-week">
+              <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-agenda"/></svg>
+              <span class="foco-idle-stat-label" data-i18n="idle.stat.week">Semana</span>
+              <strong id="idle-stat-week-value">0 min</strong>
             </div>
-            <div class="stage-links" id="stage-next-links"></div>
-            <div class="stage-actions">
-              <button type="button" class="btn btn-primary" id="stage-next-start" data-i18n="stage.startThisSession">Iniciar esta sessão</button>
+            <div class="foco-idle-stat" id="idle-stat-streak">
+              <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-flame"/></svg>
+              <span class="foco-idle-stat-label" data-i18n="idle.stat.streak">Sequência</span>
+              <strong id="idle-stat-streak-value">0</strong>
             </div>
-          </section>
+            <div class="foco-idle-stat" id="idle-stat-sessions">
+              <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-foco"/></svg>
+              <span class="foco-idle-stat-label" data-i18n="idle.stat.sessions">Sessões hoje</span>
+              <strong id="idle-stat-sessions-value">0</strong>
+            </div>
+            <div class="foco-idle-stat" id="idle-stat-reviews" data-reviews-hook="84">
+              <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-review"/></svg>
+              <span class="foco-idle-stat-label" data-i18n="idle.stat.reviews">Revisões</span>
+              <strong id="idle-stat-reviews-value" data-i18n="idle.stat.reviewsEmpty">Nenhuma pendente</strong>
+            </div>
+            <div class="foco-idle-stat" id="idle-stat-last">
+              <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-book"/></svg>
+              <span class="foco-idle-stat-label" data-i18n="idle.stat.last">Última matéria</span>
+              <strong id="idle-stat-last-value" data-i18n="idle.stat.lastEmpty">Ainda não estudou</strong>
+            </div>
+          </div>
 
-          <section class="neu-card stage-card stage-avulso" id="stage-avulso">
-            <p class="stage-kicker" data-i18n="stage.avulso">Avulso</p>
-            <h2 class="stage-subject" data-i18n="stage.startNow">Começar agora</h2>
-            <div class="task-field" id="task-field">
-              <label for="task-label" data-i18n="stage.sessionGoal">Objetivo da sessão</label>
-              <input type="text" id="task-label" class="neu-input" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar limites" data-i18n-placeholder="stage.taskPlaceholder" />
-            </div>
-            <p class="active-timer-chip" id="active-timer-chip" hidden></p>
+          <div class="foco-idle-mobile-tabs" id="foco-idle-mobile-tabs" role="tablist">
+            <button type="button" class="foco-idle-tab is-active" id="idle-tab-start" role="tab" aria-selected="true" data-idle-pane="start" data-i18n="idle.tab.start">Começar</button>
+            <button type="button" class="foco-idle-tab" id="idle-tab-subjects" role="tab" aria-selected="false" data-idle-pane="subjects" data-i18n="subjects.title">Matérias</button>
+            <button type="button" class="foco-idle-tab" id="idle-tab-library" role="tab" aria-selected="false" data-idle-pane="library" data-i18n="idle.tab.library">Notas</button>
+          </div>
 
-            <div class="session-plan" id="session-plan" data-i18n-aria-label="stage.planAria" aria-label="Duração desta sessão">
-              <div class="session-plan-head">
-                <p class="session-plan-label" data-i18n="stage.planLabel">Duração desta sessão</p>
-                <p class="session-plan-summary" id="session-plan-summary">25/5</p>
+          <div class="foco-idle-grid" id="foco-idle-grid">
+            <aside class="neu-card foco-idle-col foco-idle-subjects" id="foco-idle-subjects" data-plan-hook="80" tabindex="-1">
+              <div class="foco-idle-col-head">
+                <h2>
+                  <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-materias"/></svg>
+                  <span data-i18n="subjects.title">Matérias</span>
+                </h2>
+                <kbd class="kbd-hint" title="Focar lista">L</kbd>
               </div>
-              <div class="session-plan-presets" id="session-plan-presets" role="group" data-i18n-aria-label="stage.planPresets" aria-label="Presets de duração"></div>
-              <div class="session-plan-recent" id="session-plan-recent" hidden></div>
-              <button type="button" class="btn btn-ghost btn-compact" id="session-plan-custom-toggle" aria-expanded="false" data-i18n="session.customize">
-                Personalizar
-              </button>
-              <div class="session-plan-custom neu-inset-panel" id="session-plan-custom" hidden>
-                <div class="session-plan-fields">
-                  <label class="session-plan-field">
-                    <span data-i18n="stage.planFocus">Foco (min)</span>
-                    <input type="number" class="neu-input" id="session-plan-focus" min="1" max="240" inputmode="numeric" />
-                  </label>
-                  <label class="session-plan-field">
-                    <span data-i18n="stage.planBreak">Pausa (min)</span>
-                    <input type="number" class="neu-input" id="session-plan-break" min="0" max="90" inputmode="numeric" />
-                  </label>
-                  <label class="session-plan-field">
-                    <span data-i18n="stage.planCycles">Ciclos até longa</span>
-                    <input type="number" class="neu-input" id="session-plan-cycles" min="1" max="12" inputmode="numeric" />
-                  </label>
+              <div id="foco-idle-subject-list" class="foco-idle-scroll foco-idle-subject-list" role="listbox" data-i18n-aria-label="idle.subjectsAria" aria-label="Matérias da sessão"></div>
+              <div id="foco-idle-topics" class="foco-idle-topics" hidden data-plan-topics></div>
+            </aside>
+
+            <section class="neu-card stage-card stage-avulso foco-idle-col foco-idle-start" id="stage-avulso">
+              <div class="foco-idle-selected" id="foco-idle-selected">
+                <span class="foco-idle-selected-swatch" id="foco-idle-selected-swatch" aria-hidden="true"></span>
+                <div class="foco-idle-selected-copy">
+                  <p class="foco-idle-kicker" data-i18n="idle.startKicker">Começar</p>
+                  <h2 class="stage-subject" id="foco-idle-selected-name">Geral</h2>
+                  <p class="foco-idle-topic" id="foco-idle-topic" hidden></p>
                 </div>
-                <label class="session-plan-nobreak">
-                  <input type="checkbox" id="session-plan-nobreak" />
-                  <span data-i18n="stage.planNoBreak">Sem pausa (um bloco contínuo)</span>
-                </label>
-                <button type="button" class="btn btn-secondary btn-compact" id="session-plan-apply" data-i18n="stage.planApply">Usar estes tempos</button>
               </div>
-            </div>
+              <p class="active-timer-chip" id="active-timer-chip" hidden></p>
 
-            <div class="stage-actions">
-              <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)" data-i18n="stage.startFocus" data-i18n-title="stage.startPauseTitle">Iniciar foco</button>
-              <button type="button" class="btn btn-secondary" id="btn-pick-subject" data-i18n="stage.pickSubject">Escolher matéria</button>
-            </div>
-          </section>
+              <div class="task-field foco-idle-goal" id="task-field">
+                <label class="sr-only" for="task-label" data-i18n="stage.sessionGoal">Objetivo da sessão</label>
+                <input type="text" id="task-label" class="neu-input foco-idle-goal-input" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar limites e fazer 10 exercícios" data-i18n-placeholder="idle.goalPlaceholder" />
+                <kbd class="kbd-hint foco-idle-goal-kbd">G</kbd>
+              </div>
+
+              <div class="session-plan foco-idle-plan" id="session-plan" data-i18n-aria-label="stage.planAria" aria-label="Duração desta sessão">
+                <div class="foco-idle-plan-row">
+                  <div class="session-plan-presets foco-idle-seg" id="session-plan-presets" role="group" data-i18n-aria-label="stage.planPresets" aria-label="Presets de duração"></div>
+                  <div class="foco-idle-custom-wrap">
+                    <button type="button" class="foco-idle-more" id="session-plan-custom-toggle" aria-expanded="false" aria-controls="session-plan-custom" title="Personalizar (C)" data-i18n-title="idle.customizeTitle" data-i18n-aria-label="session.customize" aria-label="Personalizar">
+                      <span aria-hidden="true">…</span>
+                      <kbd class="kbd-hint">C</kbd>
+                    </button>
+                    <div class="session-plan-custom neu-card foco-idle-popover" id="session-plan-custom" hidden>
+                      <div class="session-plan-fields">
+                        <label class="session-plan-field">
+                          <span data-i18n="stage.planFocus">Foco (min)</span>
+                          <input type="number" class="neu-input" id="session-plan-focus" min="1" max="240" inputmode="numeric" />
+                        </label>
+                        <label class="session-plan-field">
+                          <span data-i18n="stage.planBreak">Pausa (min)</span>
+                          <input type="number" class="neu-input" id="session-plan-break" min="0" max="90" inputmode="numeric" />
+                        </label>
+                        <label class="session-plan-field">
+                          <span data-i18n="stage.planCycles">Ciclos até longa</span>
+                          <input type="number" class="neu-input" id="session-plan-cycles" min="1" max="12" inputmode="numeric" />
+                        </label>
+                      </div>
+                      <label class="session-plan-nobreak">
+                        <input type="checkbox" id="session-plan-nobreak" />
+                        <span data-i18n="stage.planNoBreak">Sem pausa (um bloco contínuo)</span>
+                      </label>
+                      <button type="button" class="btn btn-secondary btn-compact" id="session-plan-apply" data-i18n="stage.planApply">Usar estes tempos</button>
+                    </div>
+                  </div>
+                </div>
+                <p class="session-plan-summary sr-only" id="session-plan-summary">25/5</p>
+                <div class="session-plan-recent" id="session-plan-recent" hidden></div>
+                <div class="foco-idle-seq-wrap">
+                  <p class="foco-idle-seq-label" id="foco-idle-seq-label"></p>
+                  <div class="foco-idle-seq" id="foco-idle-seq" aria-hidden="true"></div>
+                </div>
+              </div>
+
+              <div class="stage-actions foco-idle-cta-row">
+                <button type="button" class="btn btn-primary foco-idle-cta" id="btn-toggle" title="Iniciar / Pausar (Espaço)" data-i18n-title="stage.startPauseTitle">
+                  <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-play"/></svg>
+                  <span data-i18n="stage.startFocus">Começar foco</span>
+                  <kbd class="kbd-hint kbd-on-accent" data-i18n="shortcut.space">Espaço</kbd>
+                </button>
+                <p class="foco-idle-hint" data-i18n="idle.hint">Espaço começa · 1–4 duração · ? atalhos</p>
+              </div>
+
+              <div class="foco-idle-cycle neu-inset-panel" id="foco-idle-cycle" hidden data-cycle-hook="82"></div>
+
+              <section class="stage-next foco-idle-next" id="stage-next" hidden>
+                <div class="stage-next-head">
+                  <p class="stage-kicker" id="stage-next-kicker" data-i18n="stage.nextSession">Próxima sessão</p>
+                  <p class="stage-when" id="stage-next-when"></p>
+                </div>
+                <h3 class="stage-subject" id="stage-next-subject">—</h3>
+                <p class="stage-goal" id="stage-next-goal"></p>
+                <div class="stage-note-preview" id="stage-next-note" hidden>
+                  <strong id="stage-next-note-title" data-i18n="stage.noteFallback">Nota</strong>
+                  <div class="stage-note-scroll">
+                    <div class="stage-note-body" id="stage-next-note-body"></div>
+                  </div>
+                </div>
+                <div class="stage-links" id="stage-next-links"></div>
+                <div class="stage-actions">
+                  <button type="button" class="btn btn-secondary btn-compact" id="stage-next-start" data-i18n="stage.startThisSession">Iniciar esta sessão</button>
+                </div>
+              </section>
+            </section>
+
+            <aside class="neu-card foco-idle-col foco-idle-library" id="foco-idle-library">
+              <div class="foco-idle-col-head">
+                <h2>
+                  <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-notas"/></svg>
+                  <span data-i18n="idle.libraryTitle">Notas e documentos</span>
+                </h2>
+              </div>
+              <div class="foco-idle-lib-actions">
+                <button type="button" class="btn btn-ghost btn-compact" id="idle-note-new" title="Nova nota (N)" data-i18n-title="idle.newNoteTitle">
+                  <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-plus"/></svg>
+                  <span data-i18n="notes.new">Nova nota</span>
+                  <kbd class="kbd-hint">N</kbd>
+                </button>
+                <button type="button" class="btn btn-ghost btn-compact" id="idle-doc-new" title="Novo documento (D)" data-i18n-title="idle.newDocTitle">
+                  <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-plus"/></svg>
+                  <span data-i18n="idle.newDoc">Novo documento</span>
+                  <kbd class="kbd-hint">D</kbd>
+                </button>
+              </div>
+              <div id="foco-idle-library-list" class="foco-idle-scroll foco-idle-library-list"></div>
+            </aside>
+          </div>
+
+          <div class="foco-idle-drawers" id="foco-idle-drawers">
+            <button type="button" class="btn btn-ghost btn-compact foco-idle-drawer-btn" id="idle-open-subjects" data-i18n="subjects.title">Matérias</button>
+            <button type="button" class="btn btn-ghost btn-compact foco-idle-drawer-btn" id="idle-open-library" data-i18n="idle.libraryTitle">Notas e documentos</button>
+          </div>
         </div>
 
         <div class="stage-running neu-card" id="stage-running" hidden>
@@ -1137,6 +1242,18 @@
       <div class="settings-actions">
         <button type="button" class="btn btn-primary" id="privacy-done" data-i18n="common.gotIt">Entendi</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal" id="shortcuts-sheet" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+    <div class="modal-card neu-card shortcuts-card">
+      <div class="settings-header">
+        <h2 id="shortcuts-title" data-i18n="shortcuts.title">Atalhos</h2>
+        <button type="button" class="icon-btn" id="shortcuts-close" data-i18n-aria-label="shortcuts.close" aria-label="Fechar atalhos">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <div class="shortcuts-body foco-idle-scroll" id="shortcuts-body"></div>
     </div>
   </div>
 
