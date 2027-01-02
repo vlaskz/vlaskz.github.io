@@ -6554,7 +6554,8 @@ html {
     min-height: 0;
     height: 100%;
   }
-  body.notes-editing .notes-back-btn {
+  body.notes-editing #notes-editor-back,
+  body.docs-editing #documents-editor-back {
     display: inline-flex !important;
   }
   .notes-back-btn[hidden] {
