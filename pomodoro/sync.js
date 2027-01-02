@@ -2,9 +2,11 @@ import { getSupabase, getSession } from "./auth.js";
 import {
   getAllNotes,
   getAllSessions,
+  getAllTimers,
   pickNewer,
   putNote,
   putSession,
+  putTimer,
 } from "./db.js";
 
 const STORAGE_SYNC = "pomodoro.sync.v1";
@@ -53,6 +55,8 @@ export function sessionToRemote(local) {
     ended_at: local.end,
     planned_seconds: Math.round(Number(local.plannedDurationMs || 0) / 1000),
     actual_seconds: Math.round(Number(local.actualDurationMs || 0) / 1000),
+    timer_id: local.timerId || null,
+    subject: local.subject || null,
     updated_at: local.updatedAt,
     deleted_at: local.deletedAt,
   };
@@ -68,6 +72,8 @@ export function sessionFromRemote(remote) {
     end: remote.ended_at,
     plannedDurationMs: Math.round(Number(remote.planned_seconds || 0) * 1000),
     actualDurationMs: Math.round(Number(remote.actual_seconds || 0) * 1000),
+    timerId: remote.timer_id ?? null,
+    subject: remote.subject ?? null,
     updatedAt: remote.updated_at || remote.ended_at || remote.started_at,
     deletedAt: remote.deleted_at ?? null,
   };
@@ -77,6 +83,7 @@ export function noteToRemote(local) {
   return {
     id: local.id,
     session_id: local.sessionId,
+    timer_id: local.timerId || null,
     title: local.title,
     body: local.body,
     links: local.links || [],
@@ -91,10 +98,51 @@ export function noteFromRemote(remote) {
   return {
     id: remote.id,
     sessionId: remote.session_id ?? null,
+    timerId: remote.timer_id ?? null,
     title: remote.title || "",
     body: remote.body || "",
     links: Array.isArray(remote.links) ? remote.links : [],
     pinned: Boolean(remote.pinned),
+    createdAt: remote.created_at || remote.updated_at,
+    updatedAt: remote.updated_at || remote.created_at,
+    deletedAt: remote.deleted_at ?? null,
+  };
+}
+
+export function timerToRemote(local) {
+  return {
+    id: local.id,
+    name: local.name,
+    subject: local.subject,
+    color: local.color,
+    icon: local.icon,
+    focus_seconds: local.focusSeconds,
+    short_break_seconds: local.shortBreakSeconds,
+    long_break_seconds: local.longBreakSeconds,
+    long_break_every: local.longBreakEvery,
+    settings: local.settings || {},
+    sort_order: local.sortOrder,
+    archived: Boolean(local.archived),
+    created_at: local.createdAt,
+    updated_at: local.updatedAt,
+    deleted_at: local.deletedAt,
+  };
+}
+
+export function timerFromRemote(remote) {
+  return {
+    id: remote.id,
+    name: remote.name || "Timer",
+    subject: remote.subject ?? null,
+    color: remote.color || "#6f4cb0",
+    icon: remote.icon || "circle",
+    focusSeconds: Number(remote.focus_seconds) || 1500,
+    shortBreakSeconds: Number(remote.short_break_seconds) || 300,
+    longBreakSeconds: Number(remote.long_break_seconds) || 900,
+    longBreakEvery: Number(remote.long_break_every) || 4,
+    settings: remote.settings && typeof remote.settings === "object" ? remote.settings : {},
+    sortOrder: Number(remote.sort_order) || 0,
+    archived: Boolean(remote.archived),
     createdAt: remote.created_at || remote.updated_at,
     updatedAt: remote.updated_at || remote.created_at,
     deletedAt: remote.deleted_at ?? null,
@@ -153,6 +201,15 @@ export async function pullNotesSince(sinceIso) {
   return (data || []).map(noteFromRemote);
 }
 
+export async function pullTimersSince(sinceIso) {
+  const { supabase } = await requireAuthedClient();
+  let query = supabase.from("timers").select("*").order("updated_at", { ascending: true });
+  if (sinceIso) query = query.gt("updated_at", sinceIso);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map(timerFromRemote);
+}
+
 export async function pullUserSettings() {
   const { supabase, session } = await requireAuthedClient();
   const { data, error } = await supabase
@@ -182,6 +239,15 @@ export async function pushNotes(locals) {
   return { upserted: payload.length };
 }
 
+export async function pushTimers(locals) {
+  if (!locals.length) return { upserted: 0 };
+  const { supabase } = await requireAuthedClient();
+  const payload = locals.map(timerToRemote);
+  const { error } = await supabase.from("timers").upsert(payload, { onConflict: "id" });
+  if (error) throw error;
+  return { upserted: payload.length };
+}
+
 export async function pushUserSettings(settings) {
   const { supabase, session } = await requireAuthedClient();
   const { error } = await supabase.from("user_settings").upsert(
@@ -205,27 +271,34 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const since = state.lastSyncAt;
     const localSessions = await getAllSessions({ includeDeleted: true });
     const localNotes = await getAllNotes({ includeDeleted: true });
+    const localTimers = await getAllTimers({ includeDeleted: true, includeArchived: true });
 
     const remoteSessions = await pullSessionsSince(since);
     const remoteNotes = await pullNotesSince(since);
+    const remoteTimers = await pullTimersSince(since);
 
+    await mergeRemoteIntoLocal(localTimers, remoteTimers, (r) => r.id, putTimer);
     await mergeRemoteIntoLocal(localSessions, remoteSessions, (r) => r.id, putSession);
     await mergeRemoteIntoLocal(localNotes, remoteNotes, (r) => r.id, putNote);
 
-    // Push local rows newer than last sync (or all on first sync).
     const sessionsToPush = localSessions.filter(
       (row) => !since || String(row.updatedAt) > String(since)
     );
     const notesToPush = localNotes.filter(
       (row) => !since || String(row.updatedAt) > String(since)
     );
+    const timersToPush = localTimers.filter(
+      (row) => !since || String(row.updatedAt) > String(since)
+    );
 
-    // Re-read after merge so we push winners.
     const afterSessions = await getAllSessions({ includeDeleted: true });
     const afterNotes = await getAllNotes({ includeDeleted: true });
+    const afterTimers = await getAllTimers({ includeDeleted: true, includeArchived: true });
     const pushS = afterSessions.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushN = afterNotes.filter((row) => !since || String(row.updatedAt) > String(since));
+    const pushT = afterTimers.filter((row) => !since || String(row.updatedAt) > String(since));
 
+    await pushTimers(pushT.length ? pushT : timersToPush);
     await pushSessions(pushS.length ? pushS : sessionsToPush);
     await pushNotes(pushN.length ? pushN : notesToPush);
 
@@ -251,8 +324,10 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
       ...next,
       pulledSessions: remoteSessions.length,
       pulledNotes: remoteNotes.length,
+      pulledTimers: remoteTimers.length,
       pushedSessions: (pushS.length ? pushS : sessionsToPush).length,
       pushedNotes: (pushN.length ? pushN : notesToPush).length,
+      pushedTimers: (pushT.length ? pushT : timersToPush).length,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -265,13 +340,15 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
 export async function uploadAllLocal({ settings } = {}) {
   const sessions = await getAllSessions({ includeDeleted: true });
   const notes = await getAllNotes({ includeDeleted: true });
+  const timers = await getAllTimers({ includeDeleted: true, includeArchived: true });
+  await pushTimers(timers);
   await pushSessions(sessions);
   await pushNotes(notes);
   if (settings) await pushUserSettings(settings);
   const next = { lastSyncAt: new Date().toISOString(), lastError: null };
   saveSyncState(next);
   markUploadOffered();
-  return { sessions: sessions.length, notes: notes.length };
+  return { sessions: sessions.length, notes: notes.length, timers: timers.length };
 }
 
 /** Graceful probe: signed-out calls should fail without crashing the app. */
@@ -280,7 +357,6 @@ export async function probeRlsWhenSignedOut() {
     const supabase = getSupabase();
     const { data, error } = await supabase.from("sessions").select("id").limit(1);
     if (error) return { ok: false, reason: error.message || String(error) };
-    // With RLS, signed-out should return empty or error depending on policies.
     return { ok: true, rows: data?.length || 0 };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };

@@ -1,8 +1,9 @@
-/** Export / import for Pomodoro sessions + notes (JSON + CSV). */
+/** Export / import for Pomodoro sessions + notes + timers (JSON + CSV). */
 
 import { normalizeLinks } from "./markdown.js";
+import { createDefaultTimerRecord, TIMER_COLORS } from "./db.js";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const CSV_DELIMITER = ";";
 export const CSV_COLUMNS = [
   "id",
@@ -13,6 +14,8 @@ export const CSV_COLUMNS = [
   "actualDurationMs",
   "status",
   "label",
+  "timerId",
+  "subject",
   "updatedAt",
   "deletedAt",
 ];
@@ -20,10 +23,28 @@ export const CSV_COLUMNS = [
 export const NOTE_CSV_COLUMNS = [
   "id",
   "sessionId",
+  "timerId",
   "title",
   "body",
   "links",
   "pinned",
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
+];
+
+export const TIMER_CSV_COLUMNS = [
+  "id",
+  "name",
+  "subject",
+  "color",
+  "icon",
+  "focusSeconds",
+  "shortBreakSeconds",
+  "longBreakSeconds",
+  "longBreakEvery",
+  "sortOrder",
+  "archived",
   "createdAt",
   "updatedAt",
   "deletedAt",
@@ -35,6 +56,7 @@ const STATUS_VALUES = new Set(["concluida", "pulada", "interrompida"]);
 /**
  * @typedef {import('./db.js').SessionRecord} SessionRecord
  * @typedef {import('./db.js').NoteRecord} NoteRecord
+ * @typedef {import('./db.js').TimerRecord} TimerRecord
  */
 
 function normalizeIso(value) {
@@ -85,6 +107,14 @@ export function normalizeSession(raw) {
 
   const updatedAt = normalizeIso(/** @type {string} */ (row.updatedAt)) || end;
   const deletedAt = normalizeIso(/** @type {string} */ (row.deletedAt));
+  let timerId = null;
+  if (row.timerId != null && String(row.timerId).trim() !== "") {
+    timerId = String(row.timerId).trim();
+  }
+  let subject = null;
+  if (row.subject != null && String(row.subject).trim() !== "") {
+    subject = String(row.subject).trim().slice(0, 80);
+  }
 
   return {
     id,
@@ -95,6 +125,8 @@ export function normalizeSession(raw) {
     actualDurationMs: Math.round(actualDurationMs),
     status: /** @type {SessionRecord['status']} */ (status),
     label,
+    timerId,
+    subject,
     updatedAt,
     deletedAt,
   };
@@ -113,6 +145,10 @@ export function normalizeNote(raw) {
   let sessionId = null;
   if (row.sessionId != null && String(row.sessionId).trim() !== "") {
     sessionId = String(row.sessionId).trim();
+  }
+  let timerId = null;
+  if (row.timerId != null && String(row.timerId).trim() !== "") {
+    timerId = String(row.timerId).trim();
   }
 
   let links = [];
@@ -134,6 +170,7 @@ export function normalizeNote(raw) {
   return {
     id,
     sessionId,
+    timerId,
     title,
     body,
     links,
@@ -144,9 +181,43 @@ export function normalizeNote(raw) {
   };
 }
 
+export function normalizeTimer(raw) {
+  if (!raw || typeof raw !== "object") {
+    throw new Error("Timer inválido: esperado um objeto.");
+  }
+  const row = /** @type {Record<string, unknown>} */ (raw);
+  const id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : null;
+  if (!id) throw new Error("Timer sem id válido.");
+  const name = String(row.name || "Timer").trim().slice(0, 80) || "Timer";
+  const subject =
+    row.subject != null && String(row.subject).trim() !== ""
+      ? String(row.subject).trim().slice(0, 80)
+      : null;
+  const createdAt = normalizeIso(/** @type {string} */ (row.createdAt)) || new Date().toISOString();
+  const updatedAt = normalizeIso(/** @type {string} */ (row.updatedAt)) || createdAt;
+  const deletedAt = normalizeIso(/** @type {string} */ (row.deletedAt));
+  return {
+    id,
+    name,
+    subject,
+    color: String(row.color || TIMER_COLORS[0]),
+    icon: String(row.icon || "circle"),
+    focusSeconds: Math.max(60, Math.round(Number(row.focusSeconds) || 1500)),
+    shortBreakSeconds: Math.max(60, Math.round(Number(row.shortBreakSeconds) || 300)),
+    longBreakSeconds: Math.max(60, Math.round(Number(row.longBreakSeconds) || 900)),
+    longBreakEvery: Math.max(1, Math.round(Number(row.longBreakEvery) || 4)),
+    settings: row.settings && typeof row.settings === "object" ? row.settings : {},
+    sortOrder: Number.isFinite(Number(row.sortOrder)) ? Number(row.sortOrder) : 0,
+    archived: row.archived === true || row.archived === "true" || row.archived === 1 || row.archived === "1",
+    createdAt,
+    updatedAt,
+    deletedAt,
+  };
+}
+
 /**
  * @param {SessionRecord[]} sessions
- * @param {{ settings?: object | null, includeSettings?: boolean, notes?: NoteRecord[] }} [opts]
+ * @param {{ settings?: object | null, includeSettings?: boolean, notes?: NoteRecord[], timers?: TimerRecord[] }} [opts]
  */
 export function buildExportPayload(sessions, opts = {}) {
   /** @type {Record<string, unknown>} */
@@ -154,9 +225,10 @@ export function buildExportPayload(sessions, opts = {}) {
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     delimiterNote:
-      "CSV exports use UTF-8 with BOM and semicolon (;) separators for Excel compatibility in pt-BR locales. Notes CSV is a separate file.",
+      "CSV exports use UTF-8 with BOM and semicolon (;) separators for Excel compatibility in pt-BR locales. Notes/timers CSV are separate files.",
     sessions,
     notes: opts.notes || [],
+    timers: opts.timers || [],
   };
   if (opts.includeSettings && opts.settings) {
     payload.settings = opts.settings;
@@ -184,6 +256,8 @@ export function sessionsToCsv(sessions) {
         s.actualDurationMs,
         s.status,
         s.label ?? "",
+        s.timerId ?? "",
+        s.subject ?? "",
         s.updatedAt ?? "",
         s.deletedAt ?? "",
       ]
@@ -202,6 +276,7 @@ export function notesToCsv(notes) {
       [
         n.id,
         n.sessionId ?? "",
+        n.timerId ?? "",
         n.title,
         n.body,
         JSON.stringify(n.links || []),
@@ -209,6 +284,34 @@ export function notesToCsv(notes) {
         n.createdAt,
         n.updatedAt,
         n.deletedAt ?? "",
+      ]
+        .map(escapeCsv)
+        .join(CSV_DELIMITER)
+    );
+  }
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
+/** @param {TimerRecord[]} timers */
+export function timersToCsv(timers) {
+  const lines = [TIMER_CSV_COLUMNS.join(CSV_DELIMITER)];
+  for (const t of timers) {
+    lines.push(
+      [
+        t.id,
+        t.name,
+        t.subject ?? "",
+        t.color,
+        t.icon,
+        t.focusSeconds,
+        t.shortBreakSeconds,
+        t.longBreakSeconds,
+        t.longBreakEvery,
+        t.sortOrder,
+        t.archived ? "true" : "false",
+        t.createdAt,
+        t.updatedAt,
+        t.deletedAt ?? "",
       ]
         .map(escapeCsv)
         .join(CSV_DELIMITER)
@@ -344,7 +447,7 @@ function parseCsvNotes(trimmed) {
 
 /**
  * @param {string} text
- * @returns {{ sessions: SessionRecord[], notes: NoteRecord[], settings: object | null, source: 'json' | 'csv' | 'notes-csv' }}
+ * @returns {{ sessions: SessionRecord[], notes: NoteRecord[], timers: TimerRecord[], settings: object | null, source: 'json' | 'csv' | 'notes-csv' | 'timers-csv' }}
  */
 export function parseImportText(text) {
   const trimmed = text.trim();
@@ -362,6 +465,7 @@ export function parseImportText(text) {
 
     let sessionsRaw;
     let notesRaw = [];
+    let timersRaw = [];
     let settings = null;
 
     if (Array.isArray(data)) {
@@ -378,6 +482,7 @@ export function parseImportText(text) {
       }
       sessionsRaw = data.sessions;
       if (Array.isArray(data.notes)) notesRaw = data.notes;
+      if (Array.isArray(data.timers)) timersRaw = data.timers;
       if (data.settings && typeof data.settings === "object") settings = data.settings;
     } else {
       throw new Error("Formato JSON não reconhecido.");
@@ -399,16 +504,34 @@ export function parseImportText(text) {
         throw new Error(`Erro na nota #${index + 1}: ${msg}`);
       }
     });
+    const timers = (timersRaw.length ? timersRaw : [createDefaultTimerRecord()]).map((row, index) => {
+      try {
+        return normalizeTimer(row);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Erro no timer #${index + 1}: ${msg}`);
+      }
+    });
 
-    return { sessions, notes, settings, source: "json" };
+    return { sessions, notes, timers, settings, source: "json" };
   }
 
-  // Detect notes CSV vs sessions CSV by header
+  // Detect notes CSV vs timers CSV vs sessions CSV by header
   const headerLine = trimmed.replace(/^\uFEFF/, "").split(/\r?\n/)[0] || "";
+  if (/\bfocusSeconds\b/i.test(headerLine) && /\bname\b/i.test(headerLine)) {
+    return {
+      sessions: [],
+      notes: [],
+      timers: parseCsvTimers(trimmed),
+      settings: null,
+      source: "timers-csv",
+    };
+  }
   if (/\bbody\b/i.test(headerLine) && /\btitle\b/i.test(headerLine) && !/\btype\b/i.test(headerLine)) {
     return {
       sessions: [],
       notes: parseCsvNotes(trimmed),
+      timers: [],
       settings: null,
       source: "notes-csv",
     };
@@ -417,9 +540,35 @@ export function parseImportText(text) {
   return {
     sessions: parseCsvSessions(trimmed),
     notes: [],
+    timers: [],
     settings: null,
     source: "csv",
   };
+}
+
+function parseCsvTimers(trimmed) {
+  const rows = parseCsv(trimmed, detectCsvDelimiter(trimmed));
+  if (rows.length < 2) throw new Error("CSV de timers sem dados.");
+  const header = rows[0].map((h) => h.trim());
+  const required = ["id", "name", "focusSeconds"];
+  const missing = required.filter((col) => !header.includes(col));
+  if (missing.length) {
+    throw new Error(`CSV de timers incompleto. Ausentes: ${missing.join(", ")}.`);
+  }
+  const indexOf = Object.fromEntries(header.map((col, idx) => [col, idx]));
+  return rows.slice(1).map((cols, index) => {
+    /** @type {Record<string, string>} */
+    const obj = {};
+    for (const col of TIMER_CSV_COLUMNS) {
+      obj[col] = cols[indexOf[col]] ?? "";
+    }
+    try {
+      return normalizeTimer(obj);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Erro no timer linha ${index + 2}: ${msg}`);
+    }
+  });
 }
 
 export function downloadBlob(content, filename, mime) {

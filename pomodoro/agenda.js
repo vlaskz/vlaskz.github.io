@@ -1,0 +1,193 @@
+/** Agenda helpers: ranges, summaries, and block models for focus sessions. */
+
+/**
+ * @typedef {'day' | 'week' | 'month'} AgendaView
+ * @typedef {{
+ *   id: string,
+ *   title: string,
+ *   start: Date,
+ *   end: Date,
+ *   color: string,
+ *   subject: string | null,
+ *   timerId: string | null,
+ *   session: object | null,
+ *   source: 'session' | 'gcal',
+ *   allDay?: boolean,
+ * }} AgendaBlock
+ */
+
+export function startOfDay(date) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+export function endOfDay(date) {
+  const d = new Date(date);
+  d.setHours(23, 59, 59, 999);
+  return d;
+}
+
+export function addDays(date, n) {
+  const d = new Date(date);
+  d.setDate(d.getDate() + n);
+  return d;
+}
+
+export function startOfWeek(date, weekStartsOn = 1) {
+  const d = startOfDay(date);
+  const day = d.getDay();
+  const diff = (day - weekStartsOn + 7) % 7;
+  return addDays(d, -diff);
+}
+
+export function startOfMonth(date) {
+  const d = startOfDay(date);
+  d.setDate(1);
+  return d;
+}
+
+export function endOfMonth(date) {
+  const d = startOfMonth(date);
+  d.setMonth(d.getMonth() + 1);
+  return addDays(d, -1);
+}
+
+/**
+ * @param {AgendaView} view
+ * @param {Date} anchor
+ */
+export function rangeForView(view, anchor) {
+  if (view === "day") {
+    const start = startOfDay(anchor);
+    return { start, end: endOfDay(anchor), days: [start] };
+  }
+  if (view === "month") {
+    const monthStart = startOfMonth(anchor);
+    const monthEnd = endOfMonth(anchor);
+    const gridStart = startOfWeek(monthStart);
+    const gridEnd = endOfDay(addDays(startOfWeek(monthEnd), 6));
+    const days = [];
+    for (let d = new Date(gridStart); d <= gridEnd; d = addDays(d, 1)) days.push(new Date(d));
+    return { start: monthStart, end: endOfDay(monthEnd), days, gridStart, gridEnd };
+  }
+  const start = startOfWeek(anchor);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  return { start, end: endOfDay(addDays(start, 6)), days };
+}
+
+export function shiftAnchor(view, anchor, delta) {
+  const d = new Date(anchor);
+  if (view === "day") return addDays(d, delta);
+  if (view === "month") {
+    d.setMonth(d.getMonth() + delta);
+    return d;
+  }
+  return addDays(d, delta * 7);
+}
+
+export function formatAgendaHeading(view, range, locale = "pt-BR") {
+  const fmt = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: view === "month" ? "numeric" : undefined,
+  });
+  if (view === "day") {
+    return new Intl.DateTimeFormat(locale, {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(range.start);
+  }
+  if (view === "month") {
+    return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(range.start);
+  }
+  return `${fmt.format(range.start)} – ${fmt.format(range.end)}`;
+}
+
+/**
+ * @param {import('./db.js').SessionRecord[]} sessions
+ * @param {Map<string, import('./db.js').TimerRecord>} timerMap
+ * @param {{ start: Date, end: Date }} range
+ * @returns {AgendaBlock[]}
+ */
+export function sessionsToBlocks(sessions, timerMap, range) {
+  const blocks = [];
+  for (const session of sessions) {
+    if (session.type !== "foco" || session.status !== "concluida") continue;
+    const start = new Date(session.start);
+    const end = new Date(session.end);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
+    if (end < range.start || start > range.end) continue;
+    const timer = session.timerId ? timerMap.get(session.timerId) : null;
+    const subject = session.subject || timer?.subject || timer?.name || "Geral";
+    const color = timer?.color || "#6f4cb0";
+    blocks.push({
+      id: session.id,
+      title: session.label || subject,
+      start,
+      end,
+      color,
+      subject,
+      timerId: session.timerId || null,
+      session,
+      source: "session",
+    });
+  }
+  return blocks.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * @param {AgendaBlock[]} blocks
+ */
+export function summarizeBySubject(blocks) {
+  /** @type {Map<string, { subject: string, ms: number, color: string, count: number }>} */
+  const map = new Map();
+  for (const block of blocks) {
+    if (block.source !== "session") continue;
+    const key = block.subject || "Geral";
+    const ms = Math.max(0, block.end - block.start);
+    const prev = map.get(key) || { subject: key, ms: 0, color: block.color, count: 0 };
+    prev.ms += ms;
+    prev.count += 1;
+    prev.color = block.color || prev.color;
+    map.set(key, prev);
+  }
+  const rows = [...map.values()].sort((a, b) => b.ms - a.ms);
+  const totalMs = rows.reduce((sum, row) => sum + row.ms, 0);
+  return { rows, totalMs };
+}
+
+export function formatDurationShort(ms) {
+  const totalMin = Math.round(ms / 60000);
+  if (totalMin < 60) return `${totalMin} min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+export function hourLabel(hour) {
+  return `${String(hour).padStart(2, "0")}:00`;
+}
+
+export function blockStyleForDay(block, dayStart) {
+  const dayEnd = endOfDay(dayStart);
+  const start = block.start < dayStart ? dayStart : block.start;
+  const end = block.end > dayEnd ? dayEnd : block.end;
+  const startMin = (start - dayStart) / 60000;
+  const endMin = Math.max(startMin + 15, (end - dayStart) / 60000);
+  const top = (startMin / (24 * 60)) * 100;
+  const height = ((endMin - startMin) / (24 * 60)) * 100;
+  return {
+    top: `${Math.max(0, top)}%`,
+    height: `${Math.min(100 - top, Math.max(1.2, height))}%`,
+  };
+}
+
+export function weekdayLabels(locale = "pt-BR") {
+  const base = startOfWeek(new Date());
+  return Array.from({ length: 7 }, (_, i) =>
+    new Intl.DateTimeFormat(locale, { weekday: "short" }).format(addDays(base, i))
+  );
+}
