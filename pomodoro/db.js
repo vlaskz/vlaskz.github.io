@@ -3,13 +3,17 @@
 import { t } from "./i18n.js";
 
 const DB_NAME = "pomodoro-db";
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 const SESSIONS = "sessions";
 const NOTES = "notes";
 const TIMERS = "timers";
 const SCHEDULED = "scheduled";
 const DOCUMENTS = "documents";
 const NOTE_IMAGES = "noteImages";
+const STUDY_PLANS = "studyPlans";
+const STUDY_TOPICS = "studyTopics";
+const STORAGE_PLANS = "pomodoro.studyPlans.v1";
+const STORAGE_TOPICS = "pomodoro.studyTopics.v1";
 const STORAGE_SCHEDULED = "pomodoro.scheduled.v1";
 const STORAGE_DOCUMENTS = "pomodoro.documents.v1";
 const SCHEDULED_STATUSES = new Set(["planned", "active", "done", "skipped", "cancelled"]);
@@ -199,6 +203,17 @@ function openDb() {
       if (!db.objectStoreNames.contains(NOTE_IMAGES)) {
         db.createObjectStore(NOTE_IMAGES, { keyPath: "id" });
       }
+
+      if (!db.objectStoreNames.contains(STUDY_PLANS)) {
+        const plans = db.createObjectStore(STUDY_PLANS, { keyPath: "id" });
+        plans.createIndex("updatedAt", "updatedAt", { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(STUDY_TOPICS)) {
+        const topics = db.createObjectStore(STUDY_TOPICS, { keyPath: "id" });
+        topics.createIndex("updatedAt", "updatedAt", { unique: false });
+        topics.createIndex("planId", "planId", { unique: false });
+      }
     };
     req.onsuccess = async () => {
       const db = req.result;
@@ -357,6 +372,7 @@ function normalizeSessionLocal(record) {
     ...record,
     timerId: record.timerId || null,
     subject: record.subject ?? null,
+    topicId: record.topicId || record.topic_id || null,
     updatedAt: record.updatedAt || nowIso(),
     deletedAt: record.deletedAt ?? null,
   };
@@ -367,6 +383,7 @@ function normalizeNoteLocal(record) {
     ...record,
     sessionId: record.sessionId || null,
     timerId: record.timerId || null,
+    topicId: record.topicId || record.topic_id || null,
     title: record.title || "",
     body: record.body || "",
     links: Array.isArray(record.links) ? record.links : [],
@@ -400,6 +417,7 @@ function normalizeDocumentLocal(record) {
     title: String(record?.title || "Documento").trim().slice(0, 200) || "Documento",
     body: String(record?.body || ""),
     timerId: record?.timerId || record?.timer_id || null,
+    topicId: record?.topicId || record?.topic_id || null,
     scheduledId: record?.scheduledId || record?.scheduled_id || null,
     sessionId: record?.sessionId || record?.session_id || null,
     filename: record?.filename != null ? String(record.filename).slice(0, 240) : null,
@@ -1206,6 +1224,149 @@ export async function deleteNoteImage(id) {
   const tx = db.transaction(NOTE_IMAGES, "readwrite");
   tx.objectStore(NOTE_IMAGES).delete(id);
   await txDone(tx);
+}
+
+function normalizePlanLocal(record) {
+  return {
+    id: record?.id || createId(),
+    name: String(record?.name || "Plano").trim().slice(0, 120) || "Plano",
+    createdAt: record?.createdAt || record?.created_at || nowIso(),
+    updatedAt: record?.updatedAt || record?.updated_at || nowIso(),
+    deletedAt: record?.deletedAt ?? record?.deleted_at ?? null,
+  };
+}
+
+function normalizeTopicLocal(record) {
+  const status = ["unseen", "studied", "reviewed", "mastered"].includes(record?.status)
+    ? record.status
+    : "unseen";
+  return {
+    id: record?.id || createId(),
+    planId: record?.planId || record?.plan_id || null,
+    parentId: record?.parentId || record?.parent_id || null,
+    title: String(record?.title || "Tópico").trim().slice(0, 180) || "Tópico",
+    status,
+    level: Math.max(0, Math.min(2, Number(record?.level) || 0)),
+    sortOrder: Number.isFinite(Number(record?.sortOrder ?? record?.sort_order))
+      ? Number(record.sortOrder ?? record.sort_order)
+      : 0,
+    timerId: record?.timerId || record?.timer_id || null,
+    createdAt: record?.createdAt || record?.created_at || nowIso(),
+    updatedAt: record?.updatedAt || record?.updated_at || nowIso(),
+    deletedAt: record?.deletedAt ?? record?.deleted_at ?? null,
+  };
+}
+
+function readJsonFallback(key, normalize) {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(normalize) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeJsonFallback(key, rows, normalize) {
+  try {
+    localStorage.setItem(key, JSON.stringify(rows.map(normalize)));
+  } catch {
+    /* ignore */
+  }
+}
+
+async function readStoreRows(storeName, fallbackKey, normalize) {
+  try {
+    const db = await openDb();
+    if (!db.objectStoreNames.contains(storeName)) throw new Error("store missing");
+    const tx = db.transaction(storeName, "readonly");
+    const rows = await requestToPromise(tx.objectStore(storeName).getAll());
+    const normalized = (rows || []).map(normalize);
+    writeJsonFallback(fallbackKey, normalized, normalize);
+    return normalized;
+  } catch {
+    return readJsonFallback(fallbackKey, normalize);
+  }
+}
+
+async function writeStoreRows(storeName, fallbackKey, normalize, rows, { replace = false } = {}) {
+  const normalized = rows.map(normalize);
+  try {
+    const db = await openDb();
+    if (!db.objectStoreNames.contains(storeName)) throw new Error("store missing");
+    const tx = db.transaction(storeName, "readwrite");
+    const store = tx.objectStore(storeName);
+    if (replace) store.clear();
+    for (const row of normalized) store.put(row);
+    await txDone(tx);
+    writeJsonFallback(fallbackKey, await readStoreRows(storeName, fallbackKey, normalize), normalize);
+    return normalized;
+  } catch {
+    const current = replace ? [] : readJsonFallback(fallbackKey, normalize);
+    const map = new Map(current.map((row) => [row.id, row]));
+    for (const row of normalized) map.set(row.id, row);
+    writeJsonFallback(fallbackKey, [...map.values()], normalize);
+    return normalized;
+  }
+}
+
+export async function getAllStudyPlans({ includeDeleted = false } = {}) {
+  let rows = await readStoreRows(STUDY_PLANS, STORAGE_PLANS, normalizePlanLocal);
+  if (!includeDeleted) rows = rows.filter((row) => !row.deletedAt);
+  return rows.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+export async function putStudyPlan(record) {
+  const existing = record?.id
+    ? (await getAllStudyPlans({ includeDeleted: true })).find((row) => row.id === record.id)
+    : null;
+  const next = normalizePlanLocal({
+    ...existing,
+    ...record,
+    id: record?.id || existing?.id || createId(),
+    createdAt: existing?.createdAt || record?.createdAt || nowIso(),
+    updatedAt: record?.updatedAt || nowIso(),
+  });
+  await writeStoreRows(STUDY_PLANS, STORAGE_PLANS, normalizePlanLocal, [next]);
+  return next;
+}
+
+export async function putStudyPlans(records) {
+  await writeStoreRows(STUDY_PLANS, STORAGE_PLANS, normalizePlanLocal, records || []);
+}
+
+export async function getAllStudyTopics({ includeDeleted = false, planId = null } = {}) {
+  let rows = await readStoreRows(STUDY_TOPICS, STORAGE_TOPICS, normalizeTopicLocal);
+  if (!includeDeleted) rows = rows.filter((row) => !row.deletedAt);
+  if (planId) rows = rows.filter((row) => row.planId === planId);
+  return rows.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0) || String(a.title).localeCompare(String(b.title)));
+}
+
+export async function putStudyTopic(record) {
+  const existing = record?.id
+    ? (await getAllStudyTopics({ includeDeleted: true })).find((row) => row.id === record.id)
+    : null;
+  const next = normalizeTopicLocal({
+    ...existing,
+    ...record,
+    id: record?.id || existing?.id || createId(),
+    createdAt: existing?.createdAt || record?.createdAt || nowIso(),
+    updatedAt: record?.updatedAt || nowIso(),
+  });
+  await writeStoreRows(STUDY_TOPICS, STORAGE_TOPICS, normalizeTopicLocal, [next]);
+  return next;
+}
+
+export async function putStudyTopics(records) {
+  await writeStoreRows(STUDY_TOPICS, STORAGE_TOPICS, normalizeTopicLocal, records || []);
+}
+
+export async function replaceStudyPlans(records) {
+  await writeStoreRows(STUDY_PLANS, STORAGE_PLANS, normalizePlanLocal, records || [], { replace: true });
+}
+
+export async function replaceStudyTopics(records) {
+  await writeStoreRows(STUDY_TOPICS, STORAGE_TOPICS, normalizeTopicLocal, records || [], { replace: true });
 }
 
 export async function clearDocuments({ hard = false } = {}) {

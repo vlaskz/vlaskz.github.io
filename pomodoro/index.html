@@ -14,13 +14,13 @@
   <meta name="twitter:title" content="StudyOnSteroids" />
   <meta name="twitter:description" content="Precisa de ajuda para estudar?? Study on Steroids! Timer de foco com histórico, notas e sync." />
   <title>StudyOnSteroids</title>
-  <link rel="manifest" href="manifest.webmanifest?v=66abd6f035" />
+  <link rel="manifest" href="manifest.webmanifest?v=3c843faf7a" />
   <link rel="icon" href="icons/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="fonts.css?v=66abd6f035" />
-  <link rel="stylesheet" href="styles.css?v=66abd6f035" />
+  <link rel="stylesheet" href="fonts.css?v=3c843faf7a" />
+  <link rel="stylesheet" href="styles.css?v=3c843faf7a" />
   <script>
     /* Avoid auth CTA flash before modules load */
     (function () {
@@ -323,6 +323,7 @@
         <button type="button" class="nav-seg" id="agenda-open" data-nav="agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)" data-i18n="nav.agenda" data-i18n-title="nav.agendaTitle">Agenda</button>
         <button type="button" class="nav-seg" id="notes-open" data-nav="notas" aria-controls="notes-panel" aria-expanded="false" title="Notas (N)" data-i18n="nav.notas" data-i18n-title="nav.notesTitle">Notas</button>
         <button type="button" class="nav-seg" id="docs-open" data-nav="documentos" aria-controls="notes-panel" aria-expanded="false" title="Documentos (D)" data-i18n="nav.documentos" data-i18n-title="nav.docsTitle">Documentos</button>
+        <button type="button" class="nav-seg" id="edital-open" data-nav="edital" aria-controls="edital-panel" aria-expanded="false" data-i18n="nav.edital">Edital</button>
       </nav>
       <div class="top-actions">
         <button type="button" class="icon-btn" id="shortcuts-open" data-i18n-aria-label="shortcuts.open" data-i18n-title="shortcuts.openTitle" aria-label="Atalhos" aria-controls="shortcuts-sheet" aria-expanded="false" title="Atalhos (?)">
@@ -770,6 +771,9 @@
                     <input type="hidden" id="note-session" value="" />
                   </div>
                 </label>
+                <label class="field-stack meta-field" data-i18n="edital.topic">Tópico
+                  <select id="note-topic" class="neu-input"></select>
+                </label>
                 <label class="field-stack meta-field" data-i18n="common.subject">Matéria
                   <div class="neu-menu" id="note-timer-wrap">
                     <button type="button" class="neu-menu-trigger" id="note-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-timer-menu" data-i18n="notes.activeOption">Ativo</button>
@@ -888,6 +892,9 @@
                           <input type="hidden" id="document-timer" value="" />
                         </div>
                       </label>
+                      <label class="field-stack meta-field" data-i18n="edital.topic">Tópico
+                        <select id="document-topic" class="neu-input"></select>
+                      </label>
                     </div>
                   </div>
                   <aside class="docs-side-rail" id="document-side-rail">
@@ -969,6 +976,10 @@
       <button type="button" class="tabbar-btn" id="tabbar-docs" data-view="documentos">
         <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-docs"/></svg></span>
         <span data-i18n="nav.documentos">Documentos</span>
+      </button>
+      <button type="button" class="tabbar-btn" id="tabbar-edital" data-view="edital">
+        <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-book"/></svg></span>
+        <span data-i18n="nav.edital">Edital</span>
       </button>
     </nav>
 
@@ -1224,6 +1235,42 @@
     <div id="history-list" class="history-list" aria-live="polite"></div>
   </aside>
 
+  <aside class="edital-panel" id="edital-panel" role="region" aria-labelledby="edital-title" hidden>
+    <div class="edital-toolbar">
+      <h2 id="edital-title" data-i18n="edital.title">Edital</h2>
+      <p id="edital-plan-name" class="edital-plan-name"></p>
+      <p id="edital-progress" class="edital-progress"></p>
+      <div class="edital-toolbar-actions">
+        <button type="button" class="btn btn-secondary btn-compact" id="edital-new-plan" data-i18n="edital.newPlan">Novo plano</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="edital-add-subject" data-i18n="edital.newSubject">Nova matéria</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="edital-import-open" data-i18n="edital.import">Importar edital</button>
+        <label class="btn btn-secondary btn-compact" for="edital-import-file" data-i18n="edital.importFile">Arquivo</label>
+        <input type="file" id="edital-import-file" accept=".json,.md,.txt,text/plain,application/json" hidden />
+        <button type="button" class="btn btn-secondary btn-compact" id="edital-export-json" data-i18n="edital.exportJson">JSON</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="edital-export-md" data-i18n="edital.exportMd">Markdown</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="edital-close" data-i18n="common.close">Fechar</button>
+      </div>
+    </div>
+    <div class="edital-layout">
+      <aside class="edital-plans neu-surface" id="edital-plan-list" aria-label="Planos" data-i18n-aria-label="edital.plans"></aside>
+      <section class="edital-tree-wrap neu-surface">
+        <p class="history-hint" id="edital-empty" data-i18n="edital.empty">Crie um plano e cole o conteúdo do edital.</p>
+        <div id="edital-tree" class="edital-tree"></div>
+      </section>
+      <aside class="edital-detail neu-surface" id="edital-detail"></aside>
+    </div>
+    <div class="edital-import neu-surface" id="edital-import" hidden>
+      <h3 data-i18n="edital.import">Importar edital</h3>
+      <textarea id="edital-import-text" class="neu-input" rows="8" data-i18n-placeholder="edital.importPlaceholder" placeholder="Cole o conteúdo programático"></textarea>
+      <div class="edital-toolbar-actions">
+        <button type="button" class="btn btn-secondary btn-compact" id="edital-import-parse" data-i18n="edital.preview">Prévia</button>
+        <button type="button" class="btn btn-primary btn-compact" id="edital-import-save" data-i18n="edital.saveImport">Salvar prévia</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="edital-import-cancel" data-i18n="common.cancel">Cancelar</button>
+      </div>
+      <div id="edital-preview" class="edital-preview"></div>
+    </div>
+  </aside>
+
   <button type="button" id="agenda-close" hidden aria-hidden="true" tabindex="-1"></button>
   <aside class="agenda-panel" id="agenda-panel" role="region" aria-labelledby="agenda-title" hidden>
     <div class="settings-header agenda-header-plain">
@@ -1432,6 +1479,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=66abd6f035"></script>
+  <script type="module" src="app.js?v=3c843faf7a"></script>
 </body>
 </html>
