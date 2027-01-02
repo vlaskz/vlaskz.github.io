@@ -197,6 +197,115 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   console.log("dedupe ok", before.join("|"));
 }
 
+// Soft UI corner audit: top-left of raised cards must not flash a white triangle.
+{
+  await page.evaluate(() => {
+    const rail = document.getElementById("subjects-rail");
+    if (rail) rail.hidden = false;
+    document.getElementById("app-layout")?.classList.add("rail-open");
+    const idle = document.getElementById("stage-idle");
+    if (idle) idle.hidden = false;
+    const av = document.getElementById("stage-avulso");
+    if (av) av.hidden = false;
+  });
+  await page.waitForTimeout(200);
+
+  const cornerIssues = await page.evaluate(() => {
+    const sels = ["#stage-avulso", "#subjects-rail", "#stage-running", ".topbar", ".neu-card", ".neu-surface"];
+    const issues = [];
+    const seen = new Set();
+    for (const sel of sels) {
+      for (const node of document.querySelectorAll(sel)) {
+        if (!node || node.hidden || seen.has(node)) continue;
+        seen.add(node);
+        const style = getComputedStyle(node);
+        const shadow = style.boxShadow || "";
+        const isRaised =
+          node.classList.contains("neu-card") ||
+          node.classList.contains("neu-surface") ||
+          node.id === "subjects-rail" ||
+          node.id === "stage-running";
+        if (!isRaised) continue;
+        // Negative-offset light outset is the classic white-triangle vector when clipped.
+        const hasLightOutset = shadow
+          .split(",")
+          .some((part) => !part.includes("inset") && /-\d+px\s+-\d+px/.test(part));
+        if (hasLightOutset) {
+          issues.push(`${sel}#${node.id || ""} uses clipped-prone light outset shadow`);
+        }
+        if (
+          (style.overflow === "hidden" || style.overflowX === "hidden" || style.overflowY === "hidden") &&
+          shadow.split(",").some((part) => !part.includes("inset") && /\d+px/.test(part))
+        ) {
+          issues.push(`${sel}#${node.id || node.className} clips own outset shadow`);
+        }
+        const radius = parseFloat(style.borderTopLeftRadius) || 0;
+        if (radius < 8) issues.push(`${sel} missing Soft UI radius`);
+        for (const pseudo of ["::before", "::after"]) {
+          const ps = getComputedStyle(node, pseudo);
+          if (ps && ps.content && ps.content !== "none" && ps.content !== '""' && ps.content !== "normal") {
+            const pr = parseFloat(ps.borderTopLeftRadius) || 0;
+            if (pr + 0.5 < radius && (ps.boxShadow.includes("rgb") || ps.backgroundColor !== "rgba(0, 0, 0, 0)")) {
+              issues.push(`${sel}${pseudo} highlight lacks matching radius`);
+            }
+          }
+        }
+      }
+    }
+    return issues;
+  });
+  if (cornerIssues.length) fail(`soft-ui corner: ${cornerIssues.join("; ")}`);
+  else console.log("soft-ui corner css ok");
+
+  // Pixel sample: compare page bg just outside the radius vs the corner pocket.
+  async function assertNoWhiteTriangle(sel, label) {
+    const el = page.locator(sel).first();
+    if (!(await el.count())) return;
+    const box = await el.boundingBox();
+    if (!box) return;
+    const clip = {
+      x: Math.max(0, box.x - 6),
+      y: Math.max(0, box.y - 6),
+      width: 56,
+      height: 56,
+    };
+    const buf = await page.screenshot({ clip, type: "png" });
+    const verdict = await page.evaluate(async (b64) => {
+      const img = new Image();
+      await new Promise((res, rej) => {
+        img.onload = res;
+        img.onerror = rej;
+        img.src = "data:image/png;base64," + b64;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const lum = (x, y) => {
+        const p = ctx.getImageData(Math.max(0, Math.min(img.width - 1, x)), Math.max(0, Math.min(img.height - 1, y)), 1, 1).data;
+        return (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255;
+      };
+      // Crop origin is ~6 CSS px outside card; dpr scales. Card corner ≈ 12 device px in.
+      const dpr = Math.max(1, Math.round(img.width / 56));
+      const origin = 6 * dpr;
+      const bg = lum(2 * dpr, 2 * dpr);
+      // Pocket just outside the rounded curve (inside square bbox, outside arc)
+      const pocket = lum(origin + Math.round(2 * dpr), origin + Math.round(2 * dpr));
+      // Deep interior of card surface
+      const interior = lum(origin + Math.round(28 * dpr), origin + Math.round(28 * dpr));
+      // Pure/near-white flash in the corner pocket vs page background
+      const flash = pocket > bg + 0.07 && pocket > 0.9 && pocket > interior + 0.03;
+      return { bg, pocket, interior, flash, dpr, w: img.width };
+    }, buf.toString("base64"));
+    console.log("corner pixel", label, verdict);
+    if (verdict.flash) fail(`soft-ui corner: white triangle pixel on ${label}`);
+  }
+
+  await assertNoWhiteTriangle("#stage-avulso", "avulso");
+  await assertNoWhiteTriangle("#subjects-rail", "materias");
+}
+
 // SW version
 const swVersion = await page.evaluate(async () => {
   if (!("serviceWorker" in navigator)) return null;
