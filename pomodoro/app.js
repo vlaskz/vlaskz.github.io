@@ -447,6 +447,12 @@ const els = {
   documentTimerMenu: document.getElementById("document-timer-menu"),
   documentBody: document.getElementById("document-body"),
   documentPreviewBody: document.getElementById("document-preview-body"),
+  documentsEditorEmpty: document.getElementById("documents-editor-empty"),
+  documentHelp: document.getElementById("document-help"),
+  documentHelpPopover: document.getElementById("document-help-popover"),
+  documentModeRead: document.getElementById("document-mode-read"),
+  documentModeEdit: document.getElementById("document-mode-edit"),
+  agendaRangeLabel: document.getElementById("agenda-range-label"),
   documentBacklinks: document.getElementById("document-backlinks"),
   documentBacklinksList: document.getElementById("document-backlinks-list"),
   documentAnnotations: document.getElementById("document-annotations"),
@@ -1075,6 +1081,8 @@ function render(announce = false) {
     els.btnPause.setAttribute("data-i18n-aria-label", running ? "stage.pause" : "stage.resume");
     const use = els.btnPause.querySelector("use");
     if (use) use.setAttribute("href", running ? "#i-pause" : "#i-play");
+    const labelEl = els.btnPause.querySelector(".btn-label");
+    if (labelEl) labelEl.textContent = pauseLabel;
   }
   updateRing();
   updateSessionMeta();
@@ -1128,25 +1136,32 @@ let stageNoteEditing = false;
 
 function renderStageNotePanel(note, linksExtra = []) {
   const links = [...(note?.links || []), ...(linksExtra || [])];
+  const hasBody = Boolean(note?.body?.trim());
   if (els.stageRunNoteTitle) els.stageRunNoteTitle.textContent = note?.title || t("stage.note");
   if (els.stageRunNoteBody) {
-    els.stageRunNoteBody.hidden = stageNoteEditing || !note?.body;
-    els.stageRunNoteBody.innerHTML = note?.body ? renderNoteMarkdown(note.body, { limit: 2400 }) : "";
+    els.stageRunNoteBody.hidden = stageNoteEditing || !hasBody;
+    els.stageRunNoteBody.innerHTML = hasBody ? renderNoteMarkdown(note.body, { limit: 2400 }) : "";
   }
-  if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = Boolean(note?.body) || stageNoteEditing;
+  // Empty invite: large click-to-type surface (not a "tap Edit" prompt).
+  if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = hasBody || stageNoteEditing;
   if (els.stageRunNoteEditor) {
-    els.stageRunNoteEditor.hidden = !stageNoteEditing;
-    if (stageNoteEditing && document.activeElement !== els.stageRunNoteEditor) {
+    const showEditor = stageNoteEditing || !hasBody;
+    els.stageRunNoteEditor.hidden = !showEditor;
+    if (showEditor && document.activeElement !== els.stageRunNoteEditor) {
       els.stageRunNoteEditor.value = note?.body || "";
+      els.stageRunNoteEditor.placeholder = t("stage.noteEmptyInvite") || "Escreva o que importa nesta sessão…";
     }
   }
   if (els.stageNoteEdit) {
-    const editLabel = stageNoteEditing ? t("stage.save") : t("stage.edit");
+    const editLabel = stageNoteEditing || !hasBody ? t("stage.save") : t("stage.edit");
     els.stageNoteEdit.setAttribute("aria-label", editLabel);
     els.stageNoteEdit.setAttribute("title", editLabel);
-    els.stageNoteEdit.setAttribute("data-i18n-aria-label", stageNoteEditing ? "stage.save" : "stage.edit");
+    els.stageNoteEdit.setAttribute(
+      "data-i18n-aria-label",
+      stageNoteEditing || !hasBody ? "stage.save" : "stage.edit"
+    );
     const use = els.stageNoteEdit.querySelector("use");
-    if (use) use.setAttribute("href", stageNoteEditing ? "#i-save" : "#i-edit");
+    if (use) use.setAttribute("href", stageNoteEditing || !hasBody ? "#i-save" : "#i-edit");
   }
   syncWritingFocusButton();
   if (els.stageRunLinks) els.stageRunLinks.innerHTML = formatLinksHtml(links);
@@ -1157,6 +1172,10 @@ function renderStudyStage() {
   const busy = running || (remainingMs > 0 && remainingMs < durationMs && phase === "focus");
   if (els.stageIdle) els.stageIdle.hidden = busy;
   if (els.stageRunning) els.stageRunning.hidden = !busy;
+  // Keep header/tabbar aligned with the view that is actually on screen.
+  if (busy && els.notesPanel?.hidden && els.agendaPanel?.hidden) {
+    syncChromeNav("foco");
+  }
 
   const due = pickDueScheduled(scheduledCache);
   const next = due || pickNextScheduled(scheduledCache);
@@ -1263,18 +1282,39 @@ function setMobileTab(view) {
   }
 }
 
+/** Derive chrome view from open panels / rails / side tab. */
+function getActivePrimaryView() {
+  if (els.agendaPanel && !els.agendaPanel.hidden) return "agenda";
+  if (els.notesPanel && !els.notesPanel.hidden) {
+    if (sideTab === "documents") return "documentos";
+    if (sideTab === "timers") return "materias";
+    return "notas";
+  }
+  if (els.subjectsRail && !els.subjectsRail.hidden && els.appLayout?.classList.contains("rail-open")) {
+    return "materias";
+  }
+  return "foco";
+}
+
+function syncChromeNav(view = getActivePrimaryView()) {
+  const desktopView = view === "materias" ? "foco" : view;
+  setPrimaryNav(desktopView);
+  setMobileTab(view);
+}
+
 function openSubjectsRail() {
   if (!els.subjectsRail) return;
   els.subjectsRail.hidden = false;
   els.appLayout?.classList.add("rail-open");
   renderSubjectsRail();
-  setMobileTab("materias");
+  syncChromeNav("materias");
 }
 
 function closeSubjectsRail() {
   if (!els.subjectsRail) return;
   els.subjectsRail.hidden = true;
   els.appLayout?.classList.remove("rail-open");
+  if (els.notesPanel?.hidden && els.agendaPanel?.hidden) syncChromeNav("foco");
 }
 
 async function startScheduledSession(id) {
@@ -1808,6 +1848,7 @@ function closeAllPanels() {
   els.historyOpen.setAttribute("aria-expanded", "false");
   els.notesOpen.setAttribute("aria-expanded", String(!els.notesPanel.hidden));
   resetImportUi();
+  syncChromeNav(getActivePrimaryView());
 }
 
 function openPanel(panel, openBtn, closeBtn) {
@@ -2609,8 +2650,9 @@ function applyNotesOpen(open, { focusClose = false } = {}) {
   els.notesPanel.removeAttribute("aria-modal");
   if (open) {
     closeAgenda();
-    setPrimaryNav("notas");
-    setMobileTab("notas");
+    syncChromeNav(sideTab === "documents" ? "documentos" : sideTab === "timers" ? "materias" : "notas");
+  } else {
+    syncChromeNav(getActivePrimaryView());
   }
   syncOverlay();
   persistNotesOpen(open);
@@ -2628,9 +2670,10 @@ async function openNotes({ preferActiveTimer = false } = {}) {
   renderTimersList();
   renderNotesList();
   updateNoteEditorHint();
+  sideTab = "notes";
   applyNotesOpen(true);
   setSideTab("notes");
-  setPrimaryNav("notas");
+  syncChromeNav("notas");
 }
 
 async function openDocuments() {
@@ -2640,9 +2683,10 @@ async function openDocuments() {
   document.body.classList.remove("docs-editing");
   if (settings.latex) await ensureKatexReady();
   renderDocumentsList();
+  sideTab = "documents";
   applyNotesOpen(true);
   setSideTab("documents");
-  setPrimaryNav("documentos");
+  syncChromeNav("documentos");
 }
 
 function setSideTab(tab) {
@@ -2664,17 +2708,15 @@ function setSideTab(tab) {
   if (docs) {
     hideNoteEditor();
     renderDocumentsList();
-    setPrimaryNav("documentos");
-    setMobileTab("documentos");
-  } else if (notes) {
-    setPrimaryNav("notas");
-    setMobileTab("notas");
+  }
+  if (!els.notesPanel?.hidden) {
+    syncChromeNav(docs ? "documentos" : timers ? "materias" : "notas");
   }
 }
 
 function closeNotes() {
   applyNotesOpen(false, { focusClose: true });
-  if (els.agendaPanel?.hidden) setPrimaryNav("foco");
+  syncChromeNav(getActivePrimaryView());
 }
 
 async function toggleNotes() {
@@ -2754,10 +2796,63 @@ function renderNoteLinksEditor() {
     .join("");
 }
 
+let noteAutosaveTimer = null;
+
+function buildNoteRecordFromEditor(overrides = {}) {
+  const now = nowIso();
+  const id = noteDraft.id || createId();
+  noteDraft.id = id;
+  const existing = notesCache.find((n) => n.id === id);
+  const title =
+    (els.noteTitle?.value || "").trim() ||
+    existing?.title ||
+    t("notes.untitled") ||
+    "Sem título";
+  return {
+    id,
+    sessionId: els.noteSession?.value || null,
+    timerId: els.noteTimer?.value || activeTimerId || null,
+    title,
+    body: getMarkdown() || els.noteRawMarkdown?.value || "",
+    links: normalizeLinks(noteDraft.links || []),
+    pinned: Boolean(els.notePinned?.checked),
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+function upsertOptimisticNote(record) {
+  const idx = notesCache.findIndex((n) => n.id === record.id);
+  if (idx >= 0) notesCache[idx] = { ...notesCache[idx], ...record };
+  else notesCache = [record, ...notesCache];
+  renderNotesList();
+}
+
+function scheduleNoteAutosave() {
+  if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
+  noteAutosaveTimer = setTimeout(() => {
+    void flushNoteAutosave();
+  }, 450);
+}
+
+async function flushNoteAutosave() {
+  if (!els.noteEditor || els.noteEditor.hidden) return;
+  const record = buildNoteRecordFromEditor();
+  upsertOptimisticNote(record);
+  try {
+    await putNote(record);
+    scheduleSync();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
 async function startNoteEditor(note = {}) {
   setSideTab("notes");
   noteDraft = {
-    id: note.id || null,
+    id: note.id || createId(),
     links: normalizeLinks(note.links || []),
   };
   els.noteEditor.hidden = false;
@@ -2773,6 +2868,16 @@ async function startNoteEditor(note = {}) {
   els.noteEditorMount.hidden = false;
   els.noteRawToggle.setAttribute("aria-pressed", "false");
   updateNoteEditorHint();
+  // Optimistic list entry immediately (even before first keystroke/save).
+  upsertOptimisticNote(
+    buildNoteRecordFromEditor({
+      title: note.title || t("notes.untitled") || "Sem título",
+      body: note.body || "",
+      timerId: note.timerId || activeTimerId || null,
+      sessionId: note.sessionId || sessionSelected || null,
+      pinned: Boolean(note.pinned),
+    })
+  );
   if (settings.latex) await ensureKatexReady();
   try {
     await mountNotesEditor({
@@ -2782,6 +2887,7 @@ async function startNoteEditor(note = {}) {
       rawArea: els.noteRawMarkdown,
       initialMarkdown: note.body || "",
       enableMath: Boolean(settings.latex),
+      onChange: () => scheduleNoteAutosave(),
     });
   } catch (err) {
     console.error(err);
@@ -2790,6 +2896,8 @@ async function startNoteEditor(note = {}) {
     els.noteRawMarkdown.hidden = false;
     els.noteEditorMount.hidden = true;
   }
+  // Persist draft shell so a refresh still lists it.
+  void flushNoteAutosave();
   els.noteTitle.focus();
 }
 
@@ -2968,10 +3076,12 @@ let documentsTimerFilter = "";
 
 function hideDocumentEditor() {
   if (els.documentEditor) els.documentEditor.hidden = true;
+  if (els.documentsEditorEmpty) els.documentsEditorEmpty.hidden = false;
   documentDraft = { id: null, annotations: [] };
+  document.body.classList.remove("docs-editing");
   if (els.documentDelete) els.documentDelete.hidden = true;
   if (els.wikiSuggest) els.wikiSuggest.hidden = true;
-  document.body.classList.remove("docs-editing");
+  if (els.documentHelpPopover) els.documentHelpPopover.hidden = true;
 }
 
 function fillDocumentTimerOptions(selectedId = "") {
@@ -3087,10 +3197,26 @@ function renderDocumentAnnotations() {
     </ul>`;
 }
 
+let documentViewMode = "read";
+
 function updateDocumentPreview() {
   if (!els.documentPreviewBody) return;
   const body = els.documentBody?.value || "";
   els.documentPreviewBody.innerHTML = renderNoteMarkdown(body);
+}
+
+function setDocumentViewMode(mode) {
+  documentViewMode = mode === "edit" ? "edit" : "read";
+  const editing = documentViewMode === "edit";
+  const readBtn = document.getElementById("document-mode-read");
+  const editBtn = document.getElementById("document-mode-edit");
+  readBtn?.classList.toggle("is-active", !editing);
+  editBtn?.classList.toggle("is-active", editing);
+  readBtn?.setAttribute("aria-pressed", String(!editing));
+  editBtn?.setAttribute("aria-pressed", String(editing));
+  if (els.documentPreviewBody) els.documentPreviewBody.hidden = editing;
+  if (els.documentBody) els.documentBody.hidden = !editing;
+  if (!editing) updateDocumentPreview();
 }
 
 function startDocumentEditor(doc = {}) {
@@ -3100,6 +3226,7 @@ function startDocumentEditor(doc = {}) {
     annotations: Array.isArray(doc.annotations) ? doc.annotations.slice() : [],
   };
   if (els.documentEditor) els.documentEditor.hidden = false;
+  if (els.documentsEditorEmpty) els.documentsEditorEmpty.hidden = true;
   document.body.classList.add("docs-editing");
   if (els.documentTitle) els.documentTitle.value = doc.title || "";
   if (els.documentBody) els.documentBody.value = doc.body || "";
@@ -3108,7 +3235,10 @@ function startDocumentEditor(doc = {}) {
   renderDocumentAnnotations();
   renderDocumentBacklinks(doc.id ? doc : null);
   updateDocumentPreview();
-  els.documentTitle?.focus();
+  setDocumentViewMode(doc.body ? "read" : "edit");
+  const help = document.getElementById("document-help-popover");
+  if (help) help.hidden = true;
+  if (documentViewMode === "edit") els.documentTitle?.focus();
 }
 
 function renderDocumentsList() {
@@ -3630,10 +3760,8 @@ async function openAgenda() {
   if (els.gcalToggle) els.gcalToggle.checked = isGcalLayerEnabled();
   updateGcalChrome();
   await renderAgenda();
-  setPrimaryNav("agenda");
-  setMobileTab("agenda");
+  syncChromeNav("agenda");
   syncOverlay();
-  els.agendaClose?.focus();
 }
 
 function closeAgenda() {
@@ -3642,8 +3770,7 @@ function closeAgenda() {
   els.agendaOpen?.setAttribute("aria-expanded", "false");
   closeAgendaDetail();
   syncOverlay();
-  setPrimaryNav("foco");
-  setMobileTab("foco");
+  syncChromeNav(getActivePrimaryView());
   els.agendaOpen?.focus();
 }
 
@@ -4530,15 +4657,12 @@ els.tabbarFoco?.addEventListener("click", () => {
   closeAgenda();
   closeNotes();
   closeSubjectsRail();
-  setMobileTab("foco");
-  setPrimaryNav("foco");
+  syncChromeNav("foco");
 });
 els.tabbarAgenda?.addEventListener("click", () => {
   closeNotes();
   closeSubjectsRail();
   openAgenda();
-  setMobileTab("agenda");
-  setPrimaryNav("agenda");
 });
 els.tabbarMaterias?.addEventListener("click", () => {
   closeAgenda();
@@ -4630,12 +4754,14 @@ wireNeuMenu("#note-session-wrap", {
   btn: els.noteSessionBtn,
   menu: els.noteSessionMenu,
   refill: () => fillNoteSessionOptions(els.noteSession?.value || ""),
+  onChange: () => scheduleNoteAutosave(),
 });
 wireNeuMenu("#note-timer-wrap", {
   input: els.noteTimer,
   btn: els.noteTimerBtn,
   menu: els.noteTimerMenu,
   refill: () => fillNoteTimerOptions(els.noteTimer?.value || ""),
+  onChange: () => scheduleNoteAutosave(),
 });
 wireNeuMenu("#document-timer-wrap", {
   input: els.documentTimer,
@@ -4697,8 +4823,7 @@ els.navFoco?.addEventListener("click", () => {
   closeAgenda();
   closeNotes();
   closeSubjectsRail();
-  setPrimaryNav("foco");
-  setMobileTab("foco");
+  syncChromeNav("foco");
 });
 els.historyOpen?.addEventListener("click", () => openHistory());
 els.historyClose.addEventListener("click", closeHistory);
@@ -4780,18 +4905,34 @@ els.stageWritingFocus?.addEventListener("click", () => {
 });
 
 els.stageNoteEdit?.addEventListener("click", async () => {
-  // Open the TipTap notes editor (WYSIWYG) instead of a raw textarea.
   const existing = resolveSessionNote();
-  await openNotes({ preferActiveTimer: true });
-  if (existing) await startNoteEditor(existing);
-  else {
-    await startNoteEditor({
-      title: els.stageRunSubject?.textContent || t("stage.note"),
-      body: "",
-      timerId: activeTimerId,
+  if (stageNoteEditing || !existing?.body?.trim()) {
+    // Save inline session note from the stage textarea.
+    const body = els.stageRunNoteEditor?.value || "";
+    const now = nowIso();
+    const record = {
+      id: existing?.id || stageNoteDraftId || createId(),
+      sessionId: lastLoggedSessionId || null,
+      timerId: activeTimerId || null,
+      title: existing?.title || els.stageRunSubject?.textContent || t("stage.note"),
+      body,
+      links: existing?.links || [],
       pinned: true,
-    });
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+      deletedAt: null,
+    };
+    await putNote(record);
+    await refreshCaches();
+    stageNoteEditing = false;
+    stageNoteDraftId = record.id;
+    renderStudyStage();
+    scheduleSync();
+    return;
   }
+  stageNoteEditing = true;
+  renderStageNotePanel(existing);
+  els.stageRunNoteEditor?.focus();
 });
 els.accountOpen.addEventListener("click", () => openAuthModal());
 els.accountMenuBtn.addEventListener("click", () => {
@@ -5380,8 +5521,43 @@ els.agendaDetailClose?.addEventListener("click", () => closeAgendaDetail());
 els.agendaRangeToggle?.addEventListener("click", async () => {
   agendaFullDay = !agendaFullDay;
   els.agendaRangeToggle.setAttribute("aria-pressed", agendaFullDay ? "true" : "false");
-  els.agendaRangeToggle.textContent = agendaFullDay ? "00–24" : "06–23";
+  if (els.agendaRangeLabel) {
+    els.agendaRangeLabel.textContent = agendaFullDay ? "Horas: 00–24" : "Horas: 06–23";
+  } else {
+    els.agendaRangeToggle.textContent = agendaFullDay ? "Horas: 00–24" : "Horas: 06–23";
+  }
   await renderAgenda();
+});
+els.documentModeRead?.addEventListener("click", () => setDocumentViewMode("read"));
+els.documentModeEdit?.addEventListener("click", () => setDocumentViewMode("edit"));
+els.documentHelp?.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (!els.documentHelpPopover) return;
+  const open = els.documentHelpPopover.hidden;
+  els.documentHelpPopover.hidden = !open;
+  els.documentHelp.setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", (event) => {
+  if (!els.documentHelpPopover || els.documentHelpPopover.hidden) return;
+  const t = event.target;
+  if (t instanceof Element && t.closest("#document-help-popover, #document-help")) return;
+  els.documentHelpPopover.hidden = true;
+  els.documentHelp?.setAttribute("aria-expanded", "false");
+});
+els.noteTitle?.addEventListener("input", () => scheduleNoteAutosave());
+els.notePinned?.addEventListener("change", () => scheduleNoteAutosave());
+els.noteRawMarkdown?.addEventListener("input", () => scheduleNoteAutosave());
+els.stageRunNoteEmpty?.addEventListener("click", () => {
+  stageNoteEditing = true;
+  if (els.stageRunNoteEditor) {
+    els.stageRunNoteEditor.hidden = false;
+    els.stageRunNoteEditor.focus();
+  }
+  if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = true;
+});
+els.stageRunNoteEditor?.addEventListener("focus", () => {
+  stageNoteEditing = true;
+  if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = true;
 });
 els.agendaBoard?.addEventListener("pointerdown", onAgendaBoardPointerDown);
 els.agendaBoard?.addEventListener("pointermove", onAgendaBoardPointerMove);
