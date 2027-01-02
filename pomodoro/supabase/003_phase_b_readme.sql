@@ -1,0 +1,3 @@
+-- Phase B (notes): larger/split notes UI, organize by timer, PDF export, LaTeX/KaTeX.
+-- No Supabase schema change required — math stays in notes.body; timerId already synced.
+-- Apply nothing. Kept for backlog documentation parity with 002_phase_a_readme.sql.

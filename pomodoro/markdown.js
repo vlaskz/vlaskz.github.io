@@ -1,4 +1,6 @@
-/** Minimal markdown → safe HTML (no external deps, XSS-safe). */
+/** Minimal markdown → safe HTML (no external deps, XSS-safe). Optional KaTeX for $...$ / $$...$$. */
+
+import { renderTex } from "./katex-runtime.js";
 
 const ESC = {
   "&": "&amp;",
@@ -19,6 +21,26 @@ function isSafeHttpUrl(url) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Pull math segments out before markdown escaping.
+ * Supports $$display$$ and $inline$ (not escaped \$).
+ * @param {string} source
+ * @returns {{ text: string, math: { id: string, tex: string, display: boolean }[] }}
+ */
+export function extractMathSegments(source) {
+  const math = [];
+  let text = String(source || "");
+  const push = (tex, display) => {
+    const id = `@@MATH${math.length}@@`;
+    math.push({ id, tex, display });
+    return id;
+  };
+
+  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => push(String(tex).trim(), true));
+  text = text.replace(/(^|[^\\])\$([^\n$]+?)\$/g, (_, pre, tex) => `${pre}${push(String(tex).trim(), false)}`);
+  return { text, math };
 }
 
 function formatInline(text) {
@@ -43,9 +65,14 @@ function formatInline(text) {
 /**
  * Render a small markdown subset to sanitized HTML.
  * Supported: headings, paragraphs, lists, hr, inline code/bold/italic/links.
+ * Optional LaTeX when `latex` is true and a KaTeX instance is provided.
+ * @param {string} source
+ * @param {{ latex?: boolean, katex?: any }} [options]
  */
-export function renderMarkdown(source) {
-  const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+export function renderMarkdown(source, options = {}) {
+  const latex = Boolean(options.latex) && Boolean(options.katex);
+  const extracted = latex ? extractMathSegments(source) : { text: String(source || ""), math: [] };
+  const lines = extracted.text.replace(/\r\n?/g, "\n").split("\n");
   const html = [];
   let i = 0;
   let inUl = false;
@@ -129,7 +156,17 @@ export function renderMarkdown(source) {
   }
 
   closeLists();
-  return html.join("\n");
+  let out = html.join("\n");
+
+  for (const item of extracted.math) {
+    const rendered = renderTex(item.tex, options.katex, item.display);
+    const fallback = item.display
+      ? `<pre class="latex-fallback">${escapeHtml(item.tex)}</pre>`
+      : `<code class="latex-fallback">${escapeHtml(item.tex)}</code>`;
+    out = out.split(item.id).join(rendered || fallback);
+  }
+
+  return out;
 }
 
 /** @param {unknown} links */

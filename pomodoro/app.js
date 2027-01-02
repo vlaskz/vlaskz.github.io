@@ -75,6 +75,9 @@ import {
   normalizeLinks,
   renderMarkdown,
 } from "./markdown.js";
+import { loadKatex } from "./katex-runtime.js";
+import { filterNotes, groupNotesByTimer } from "./notes-query.js";
+import { notesToPrintHtml, openPrintHtml } from "./notes-export.js";
 import {
   loadSyncState,
   markUploadOffered,
@@ -179,9 +182,11 @@ const DEFAULT_SETTINGS = {
   notifications: false,
   animations: true,
   zenFullscreen: true,
+  latex: false,
 };
 
 const STORAGE_NOTES_OPEN = "pomodoro.notesOpen.v1";
+const STORAGE_NOTES_TIMER_FILTER = "pomodoro.notesTimerFilter.v1";
 const STORAGE_ZEN = "pomodoro.zen.v1";
 
 const PHASES = {
@@ -276,6 +281,7 @@ const els = {
   settingNotify: document.getElementById("setting-notify"),
   settingAnimations: document.getElementById("setting-animations"),
   settingZenFullscreen: document.getElementById("setting-zen-fullscreen"),
+  settingLatex: document.getElementById("setting-latex"),
   settingVolume: document.getElementById("setting-volume"),
   settingFocusSound: document.getElementById("setting-focus-sound"),
   settingBreakSound: document.getElementById("setting-break-sound"),
@@ -365,6 +371,8 @@ const els = {
   timerArchive: document.getElementById("timer-archive"),
   timersList: document.getElementById("timers-list"),
   notesSearch: document.getElementById("notes-search"),
+  notesTimerFilter: document.getElementById("notes-timer-filter"),
+  notesExportPdf: document.getElementById("notes-export-pdf"),
   noteNew: document.getElementById("note-new"),
   noteEditor: document.getElementById("note-editor"),
   noteTitle: document.getElementById("note-title"),
@@ -372,6 +380,7 @@ const els = {
   noteEditorMount: document.getElementById("note-editor-mount"),
   noteRawToggle: document.getElementById("note-raw-toggle"),
   noteRawMarkdown: document.getElementById("note-raw-markdown"),
+  noteEditorHint: document.getElementById("note-editor-hint"),
   noteSession: document.getElementById("note-session"),
   noteTimer: document.getElementById("note-timer"),
   notePinned: document.getElementById("note-pinned"),
@@ -381,8 +390,10 @@ const els = {
   noteLinkAdd: document.getElementById("note-link-add"),
   noteLinkError: document.getElementById("note-link-error"),
   noteCancel: document.getElementById("note-cancel"),
+  noteExportPdf: document.getElementById("note-export-pdf"),
   noteDelete: document.getElementById("note-delete"),
   notesList: document.getElementById("notes-list"),
+  stageNoteOpenPanel: document.getElementById("stage-note-open-panel"),
   activeTimerChip: document.getElementById("active-timer-chip"),
   agendaOpen: document.getElementById("agenda-open"),
   agendaClose: document.getElementById("agenda-close"),
@@ -460,6 +471,7 @@ const els = {
   exportJson: document.getElementById("export-json"),
   exportCsv: document.getElementById("export-csv"),
   exportNotesCsv: document.getElementById("export-notes-csv"),
+  exportNotesPdf: document.getElementById("export-notes-pdf"),
   exportIncludeSettings: document.getElementById("export-include-settings"),
   importOpen: document.getElementById("import-open"),
   importModal: document.getElementById("import-modal"),
@@ -538,8 +550,43 @@ let pendingImport = null;
 /** @type {{ id: string | null, links: import('./db.js').NoteLink[] }} */
 let noteDraft = { id: null, links: [] };
 let notesOpenPreferred = localStorage.getItem(STORAGE_NOTES_OPEN) !== "0";
+let notesTimerFilter = (() => {
+  try {
+    return localStorage.getItem(STORAGE_NOTES_TIMER_FILTER) || "";
+  } catch {
+    return "";
+  }
+})();
+/** @type {any | null} */
+let katexInstance = null;
 let zenMode = false;
 let reducedMotionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+async function ensureKatexReady() {
+  if (!settings.latex) return null;
+  if (katexInstance) return katexInstance;
+  try {
+    katexInstance = await loadKatex();
+  } catch (err) {
+    console.warn("KaTeX unavailable", err);
+    katexInstance = null;
+  }
+  return katexInstance;
+}
+
+function renderNoteMarkdown(source, { limit } = {}) {
+  const text = limit != null ? String(source || "").slice(0, limit) : String(source || "");
+  return renderMarkdown(text, {
+    latex: Boolean(settings.latex) && Boolean(katexInstance),
+    katex: katexInstance,
+  });
+}
+
+async function refreshMarkdownViews() {
+  if (settings.latex) await ensureKatexReady();
+  if (!els.notesPanel.hidden) renderNotesList();
+  renderStudyStage();
+}
 
 function loadSettings() {
   try {
@@ -844,7 +891,7 @@ function renderStageNotePanel(note, linksExtra = []) {
   if (els.stageRunNoteTitle) els.stageRunNoteTitle.textContent = note?.title || "Nota da sessão";
   if (els.stageRunNoteBody) {
     els.stageRunNoteBody.hidden = stageNoteEditing || !note?.body;
-    els.stageRunNoteBody.innerHTML = note?.body ? renderMarkdown(note.body.slice(0, 1200)) : "";
+    els.stageRunNoteBody.innerHTML = note?.body ? renderNoteMarkdown(note.body, { limit: 2400 }) : "";
   }
   if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = Boolean(note?.body) || stageNoteEditing;
   if (els.stageRunNoteEditor) {
@@ -880,7 +927,7 @@ function renderStudyStage() {
         if (note?.body) {
           els.stageNextNote.hidden = false;
           if (els.stageNextNoteTitle) els.stageNextNoteTitle.textContent = note.title || "Nota";
-          if (els.stageNextNoteBody) els.stageNextNoteBody.innerHTML = renderMarkdown(String(note.body).slice(0, 280));
+          if (els.stageNextNoteBody) els.stageNextNoteBody.innerHTML = renderNoteMarkdown(note.body, { limit: 280 });
         } else {
           els.stageNextNote.hidden = true;
         }
@@ -1404,6 +1451,7 @@ function fillSettingsForm() {
   els.settingNotify.checked = settings.notifications;
   if (els.settingAnimations) els.settingAnimations.checked = settings.animations;
   if (els.settingZenFullscreen) els.settingZenFullscreen.checked = settings.zenFullscreen;
+  if (els.settingLatex) els.settingLatex.checked = Boolean(settings.latex);
   if (els.settingVolume) els.settingVolume.value = String(Math.round((settings.soundVolume ?? 0.7) * 100));
   if (els.settingSoundRepeats) els.settingSoundRepeats.value = String(settings.soundRepeats ?? 3);
   if (els.settingLoopAlarm) els.settingLoopAlarm.checked = Boolean(settings.loopUntilAck);
@@ -1450,6 +1498,7 @@ function showApp({ mark = false } = {}) {
   els.appShell.hidden = false;
   // Never clobber OAuth / magic-link / recovery tokens in the hash.
   if (!isAuthCallbackHash()) setAppHash();
+  if (settings.latex) void ensureKatexReady().then(() => refreshMarkdownViews());
   render(true);
 }
 
@@ -1633,6 +1682,7 @@ async function onSettingsSubmit(event) {
     notifications: els.settingNotify.checked,
     animations: els.settingAnimations ? els.settingAnimations.checked : true,
     zenFullscreen: els.settingZenFullscreen ? els.settingZenFullscreen.checked : true,
+    latex: els.settingLatex ? els.settingLatex.checked : false,
   };
   if (next.notifications && "Notification" in window) {
     if (Notification.permission === "default") {
@@ -1663,6 +1713,8 @@ async function onSettingsSubmit(event) {
   }
   setAmbientTick(settings.ambientTick && running, settings.soundVolume);
   updateAtmosphere();
+  updateNoteEditorHint();
+  await refreshMarkdownViews();
   closeSettings();
   await resetPhase();
   scheduleSync();
@@ -1692,6 +1744,11 @@ async function exportCsv() {
 async function exportNotesCsv() {
   await refreshCaches();
   downloadBlob(notesToCsv(notesCache), stampFilename("pomodoro-notas", "csv"), "text/csv;charset=utf-8");
+}
+
+async function exportNotesPdf() {
+  await refreshCaches();
+  await exportNotesAsPdf(notesCache, "Todas as notas — Pomodoro");
 }
 
 async function exportTimersCsv() {
@@ -1773,9 +1830,11 @@ function applyImportedSettings(raw) {
     notifications: Boolean(raw.notifications),
     animations: raw.animations !== false,
     zenFullscreen: raw.zenFullscreen !== false,
+    latex: Boolean(raw.latex),
   };
   saveSettings();
   updateAtmosphere();
+  void refreshMarkdownViews();
 }
 
 async function importMerge() {
@@ -2241,6 +2300,7 @@ function applyNotesOpen(open, { focusClose = false } = {}) {
   els.notesOpen.setAttribute("aria-expanded", String(open));
   els.appLayout?.classList.toggle("notes-open", open);
   document.body.classList.toggle("notes-drawer-open", open && isMobileNotesDrawer());
+  document.body.classList.toggle("notes-split-wide", open);
   if (open && isMobileNotesDrawer()) {
     els.notesPanel.setAttribute("role", "dialog");
     els.notesPanel.setAttribute("aria-modal", "true");
@@ -2254,11 +2314,16 @@ function applyNotesOpen(open, { focusClose = false } = {}) {
   if (focusClose && !open) els.notesOpen.focus();
 }
 
-async function openNotes() {
+async function openNotes({ preferActiveTimer = false } = {}) {
   await refreshCaches();
   if (!els.noteEditor || els.noteEditor.hidden) hideNoteEditor();
+  if (preferActiveTimer && activeTimerId) {
+    persistNotesTimerFilter("__active__");
+  }
+  if (settings.latex) await ensureKatexReady();
   renderTimersList();
   renderNotesList();
+  updateNoteEditorHint();
   applyNotesOpen(true);
   setPrimaryNav("notas");
 }
@@ -2365,6 +2430,8 @@ async function startNoteEditor(note = {}) {
   els.noteEditorMount.hidden = false;
   els.noteRawToggle.setAttribute("aria-pressed", "false");
   els.noteRawToggle.textContent = "Markdown";
+  updateNoteEditorHint();
+  if (settings.latex) await ensureKatexReady();
   try {
     await mountNotesEditor({
       element: els.noteEditorMount,
@@ -2383,42 +2450,111 @@ async function startNoteEditor(note = {}) {
   els.noteTitle.focus();
 }
 
-function renderNotesList() {
-  const q = els.notesSearch.value.trim().toLowerCase();
-  let rows = notesCache;
-  if (q) {
-    rows = rows.filter(
-      (n) =>
-        n.title.toLowerCase().includes(q) ||
-        n.body.toLowerCase().includes(q) ||
-        n.links.some((l) => l.title.toLowerCase().includes(q) || l.url.toLowerCase().includes(q))
+function persistNotesTimerFilter(value) {
+  notesTimerFilter = value || "";
+  try {
+    if (notesTimerFilter) localStorage.setItem(STORAGE_NOTES_TIMER_FILTER, notesTimerFilter);
+    else localStorage.removeItem(STORAGE_NOTES_TIMER_FILTER);
+  } catch {
+    /* ignore */
+  }
+}
+
+function fillNotesTimerFilterOptions() {
+  if (!els.notesTimerFilter) return;
+  const current = notesTimerFilter;
+  const options = [
+    `<option value="">Todas as matérias</option>`,
+    `<option value="__active__"${current === "__active__" ? " selected" : ""}>Matéria ativa</option>`,
+    `<option value="__none__"${current === "__none__" ? " selected" : ""}>Sem matéria</option>`,
+  ];
+  for (const t of timersCache.filter((x) => !x.archived && !x.deletedAt)) {
+    const label = t.subject ? `${t.name} · ${t.subject}` : t.name;
+    options.push(
+      `<option value="${escapeHtml(t.id)}"${current === t.id ? " selected" : ""}>${escapeHtml(label)}</option>`
     );
   }
+  els.notesTimerFilter.innerHTML = options.join("");
+}
+
+function resolvedNotesFilterTimerId() {
+  if (notesTimerFilter === "__active__") return activeTimerId || null;
+  if (notesTimerFilter === "__none__") return "__none__";
+  return notesTimerFilter || null;
+}
+
+function currentFilteredNotes() {
+  const q = els.notesSearch?.value || "";
+  return filterNotes(notesCache, { q, timerId: resolvedNotesFilterTimerId() });
+}
+
+function renderNotesList() {
+  fillNotesTimerFilterOptions();
+  const q = els.notesSearch?.value?.trim() || "";
+  const rows = currentFilteredNotes();
   if (!rows.length) {
-    els.notesList.innerHTML = `<p class="history-empty">${q ? "Nenhuma nota encontrada." : "Nenhuma nota ainda."}</p>`;
+    els.notesList.innerHTML = `<p class="history-empty">${q || notesTimerFilter ? "Nenhuma nota encontrada." : "Nenhuma nota ainda."}</p>`;
     return;
   }
-  els.notesList.innerHTML = rows
-    .map((n) => {
-      const snippet = (n.body || "").slice(0, 140);
-      const pin = n.pinned ? `<span class="entry-status" data-status="concluida">Fixada</span>` : "";
-      const session = n.sessionId
-        ? `<span class="entry-meta">Sessão ${escapeHtml(n.sessionId.slice(0, 8))}…</span>`
-        : "";
-      return `
-        <article class="note-card">
+  const groups = groupNotesByTimer(rows, timersCache);
+  els.notesList.innerHTML = groups
+    .map((group) => {
+      const cards = group.notes
+        .map((n) => {
+          const snippet = (n.body || "").slice(0, 160);
+          const pin = n.pinned ? `<span class="entry-status" data-status="concluida">Fixada</span>` : "";
+          return `
+        <article class="note-card" data-timer-id="${escapeHtml(n.timerId || "")}">
           <header>
             <h3>${escapeHtml(n.title || "Sem título")}</h3>
             ${pin}
           </header>
-          <div class="markdown-body note-snippet">${renderMarkdown(snippet)}</div>
-          ${session}
+          <div class="markdown-body note-snippet">${renderNoteMarkdown(snippet)}</div>
           <div class="import-actions">
             <button type="button" class="btn btn-secondary btn-compact" data-edit-note="${n.id}">Editar</button>
+            <button type="button" class="btn btn-ghost btn-compact" data-pdf-note="${n.id}">PDF</button>
           </div>
         </article>`;
+        })
+        .join("");
+      return `
+      <section class="notes-group" data-notes-group="${escapeHtml(group.key)}">
+        <header class="notes-group-head">
+          <span class="notes-group-swatch" style="--swatch:${escapeHtml(group.color)}" aria-hidden="true"></span>
+          <h3>${escapeHtml(group.label)}</h3>
+          <span class="notes-group-count">${group.notes.length}</span>
+        </header>
+        <div class="notes-group-list">${cards}</div>
+      </section>`;
     })
     .join("");
+}
+
+function updateNoteEditorHint() {
+  if (!els.noteEditorHint) return;
+  const latexHint = settings.latex
+    ? " LaTeX ativo: use $E=mc^2$ ou $$\\int x\\,dx$$ no Markdown."
+    : "";
+  els.noteEditorHint.innerHTML = `Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.${latexHint}`;
+}
+
+async function exportNotesAsPdf(notes, title) {
+  await ensureKatexReady();
+  const list = notes || [];
+  if (!list.length) {
+    showToast("Nenhuma nota para exportar.", { tone: "warn" });
+    return;
+  }
+  const html = notesToPrintHtml(list, {
+    timers: timersCache,
+    renderMarkdown: (src) => renderNoteMarkdown(src),
+    title: title || "Notas — Pomodoro",
+    theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+  });
+  const win = openPrintHtml(html);
+  if (!win) {
+    showToast("Permita pop-ups para exportar PDF.", { tone: "warn" });
+  }
 }
 
 async function saveNote(event) {
@@ -3971,11 +4107,45 @@ els.btnUploadLocal.addEventListener("click", async () => {
   }
 });
 
-els.noteNew.addEventListener("click", () => startNoteEditor({ sessionId: lastLoggedSessionId }));
+els.noteNew.addEventListener("click", () => {
+  const filterId = resolvedNotesFilterTimerId();
+  const timerId =
+    filterId && filterId !== "__none__" ? filterId : activeTimerId || null;
+  startNoteEditor({ sessionId: lastLoggedSessionId, timerId });
+});
 els.noteCancel.addEventListener("click", hideNoteEditor);
 els.noteEditor.addEventListener("submit", (event) => saveNote(event));
 els.noteDelete.addEventListener("click", () => deleteCurrentNote());
 els.notesSearch.addEventListener("input", renderNotesList);
+els.notesTimerFilter?.addEventListener("change", () => {
+  persistNotesTimerFilter(els.notesTimerFilter.value || "");
+  renderNotesList();
+});
+els.notesExportPdf?.addEventListener("click", async () => {
+  await exportNotesAsPdf(currentFilteredNotes(), "Notas filtradas — Pomodoro");
+});
+els.noteExportPdf?.addEventListener("click", async () => {
+  const title = els.noteTitle?.value?.trim() || "Nota";
+  const body = getMarkdown() || els.noteRawMarkdown?.value || "";
+  const timerId = els.noteTimer?.value || activeTimerId || null;
+  await exportNotesAsPdf(
+    [
+      {
+        id: noteDraft.id || "draft",
+        title,
+        body,
+        timerId,
+        links: noteDraft.links || [],
+        pinned: Boolean(els.notePinned?.checked),
+      },
+    ],
+    title
+  );
+});
+els.stageNoteOpenPanel?.addEventListener("click", () => {
+  void openNotes({ preferActiveTimer: true });
+});
+els.exportNotesPdf?.addEventListener("click", () => exportNotesPdf());
 
 els.landingStart?.addEventListener("click", () => showApp({ mark: true }));
 els.landingEnter?.addEventListener("click", () => {
@@ -4019,6 +4189,12 @@ els.btnPrivacyLink?.addEventListener("click", () => openPrivacy());
 els.notesList.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  const pdfId = target.getAttribute("data-pdf-note");
+  if (pdfId) {
+    const note = notesCache.find((n) => n.id === pdfId);
+    if (note) void exportNotesAsPdf([note], note.title || "Nota");
+    return;
+  }
   const id = target.getAttribute("data-edit-note");
   if (!id) return;
   const note = notesCache.find((n) => n.id === id);
@@ -4309,6 +4485,9 @@ window.addEventListener("online", () => {
 window.__pomodoroTest = {
   pickNewer: (a, b) => (String(b.updatedAt) >= String(a.updatedAt) ? b : a),
   renderMarkdown,
+  renderNoteMarkdown,
+  filterNotes,
+  groupNotesByTimer,
   normalizeLinks,
   parseImportText,
   sessionToRemote,
@@ -4327,6 +4506,13 @@ window.__pomodoroTest = {
   showLanding,
   fetchExternalProviders,
   consumeAuthRedirectError,
+  ensureKatexReady,
+  getSettings: () => settings,
+  setLatex: async (on) => {
+    settings = { ...settings, latex: Boolean(on) };
+    saveSettings();
+    await refreshMarkdownViews();
+  },
   getActiveTimerId: () => activeTimerId,
   getTimersCache: () => timersCache,
   selectActiveTimer,

@@ -1185,12 +1185,12 @@ kbd {
   }
 
   .app:has(.app-layout.notes-open) .topbar {
-    margin-right: clamp(20rem, 34vw, 26rem);
+    margin-right: clamp(22rem, 38vw, 32rem);
     margin-bottom: var(--space-4);
   }
 
   .app-layout.notes-open {
-    grid-template-columns: minmax(0, 1fr) clamp(20rem, 34vw, 26rem);
+    grid-template-columns: minmax(0, 1fr) clamp(22rem, 38vw, 32rem);
     grid-template-rows: minmax(0, 1fr);
     gap: clamp(1rem, 2vw, 1.5rem);
     align-items: stretch;
@@ -4508,21 +4508,21 @@ body:has(#app-shell:not([hidden])) {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: min(70dvh, 34rem);
+  max-height: min(78dvh, 42rem);
   overflow: hidden;
 }
 
 .notes-panel .note-editor-mount,
 #note-editor-mount {
-  min-height: 8rem;
+  min-height: 12rem;
   flex: 1 1 auto;
   overflow: auto;
-  max-height: min(36vh, 18rem);
+  max-height: min(48vh, 24rem);
 }
 
 .notes-panel .rich-editor,
 .rich-editor.ProseMirror {
-  min-height: 7rem;
+  min-height: 11rem;
 }
 
 .auth-sheet {
@@ -5647,4 +5647,173 @@ select.neu-select::-ms-expand,
 
 .neu-inset-panel > * {
   /* content scrolls inside; shell radius stays intact */
+}
+
+/* ——— Phase B: larger notes / timer split / groups / LaTeX ——— */
+.notes-toolbar-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.45rem 0.55rem;
+  align-items: center;
+}
+
+.notes-toolbar-grid #notes-search {
+  grid-column: 1 / -1;
+}
+
+.notes-filter-label {
+  display: block;
+  min-width: 0;
+}
+
+.notes-filter-label select,
+#notes-timer-filter {
+  width: 100%;
+  min-height: 2.35rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  box-shadow: var(--neu-inset);
+  color: var(--text);
+  font: inherit;
+  padding: 0.35rem 0.65rem;
+}
+
+.notes-toolbar-actions {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.notes-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.notes-group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.15rem 0 0;
+}
+
+.notes-group-head h3 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.notes-group-count {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.notes-group-swatch {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 999px;
+  background: var(--swatch, var(--accent-strong));
+  box-shadow: var(--neu-outset);
+  flex: 0 0 auto;
+}
+
+.notes-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stage-note-actions {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.stage-note-editor {
+  min-height: 10rem;
+  resize: vertical;
+}
+
+.markdown-body .katex-display,
+.stage-note-body .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.15rem 0;
+}
+
+.markdown-body .latex-fallback,
+.stage-note-body .latex-fallback {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+@media (min-width: 901px) {
+  .main.study-stage:has(#stage-running:not([hidden])) {
+    width: min(100%, 56rem);
+    max-width: 56rem;
+  }
+
+  .stage-running:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(13.5rem, 0.9fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-items: stretch;
+    column-gap: var(--space-4);
+    row-gap: var(--space-3);
+  }
+
+  .stage-running .stage-run-hero {
+    grid-column: 1 / -1;
+  }
+
+  .stage-running .stage-note {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 14rem;
+  }
+
+  .stage-running .stage-run-links-pinned {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 0;
+  }
+
+  .stage-running .stage-run-footer {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    margin-top: 0;
+    align-self: end;
+    justify-self: stretch;
+  }
+
+  body.notes-split-wide .app-layout.notes-open .main.study-stage {
+    width: min(100%, 100%);
+    max-width: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .notes-toolbar-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .notes-toolbar-actions {
+    justify-content: stretch;
+  }
+
+  .notes-toolbar-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .stage-running .stage-note {
+    min-height: 11rem;
+  }
 }
