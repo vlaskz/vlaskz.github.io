@@ -7,6 +7,7 @@ import { renderMarkdown } from "./markdown.js";
 import {
   findLatexAround,
   getLoadedKatex,
+  isDocRangeUsable,
   latexShortcutLabel,
   loadKatex,
   renderTex,
@@ -235,9 +236,17 @@ function createMathExtensions(Node, InputRule) {
         new InputRule({
           find: /\$([^\n$]+)\$$/,
           handler: ({ state, range, match }) => {
-            const before = range.from > 0 ? state.doc.textBetween(Math.max(0, range.from - 1), range.from) : "";
-            const afterPos = Math.min(state.doc.content.size, range.to + 1);
-            const after = range.to < state.doc.content.size ? state.doc.textBetween(range.to, afterPos) : "";
+            const size = state.doc.content.size;
+            if (!isDocRangeUsable(range, size)) return null;
+            let before = "";
+            let after = "";
+            try {
+              before = range.from > 0 ? state.doc.textBetween(Math.max(0, range.from - 1), range.from) : "";
+              const afterPos = Math.min(size, range.to + 1);
+              after = range.to < size ? state.doc.textBetween(range.to, afterPos) : "";
+            } catch {
+              return null;
+            }
             // `$$...$$` must stay a display expression, not an inline `$...$` match.
             if (before === "$" || after === "$" || String(match[0] || "").startsWith("$$")) return null;
             const attrs = convertIfValid(this.type, false)(match);
@@ -274,6 +283,7 @@ function createMathExtensions(Node, InputRule) {
         new InputRule({
           find: /\$\$([\s\S]+?)\$\$$/,
           handler: ({ state, range, match }) => {
+            if (!isDocRangeUsable(range, state.doc.content.size)) return null;
             const attrs = convertIfValid(this.type, true)(match);
             if (!attrs) return null;
             const node = this.type.create(attrs);
