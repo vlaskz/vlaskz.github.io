@@ -444,6 +444,8 @@ const els = {
   notesClose: document.getElementById("notes-close"),
   notesPanel: document.getElementById("notes-panel"),
   notesListsToggle: document.getElementById("notes-lists-toggle"),
+  noteNewHeader: document.getElementById("note-new-header"),
+  documentNewHeader: document.getElementById("document-new-header"),
   notesMetaToggle: document.getElementById("notes-meta-toggle"),
   editorFocusToggle: document.getElementById("editor-focus-toggle"),
   editorFocusExit: document.getElementById("editor-focus-exit"),
@@ -2901,6 +2903,12 @@ function syncEditorChrome() {
   if (els.notesListsToggle) {
     els.notesListsToggle.setAttribute("aria-pressed", String(listsOpen));
     els.notesListsToggle.hidden = !active;
+  }
+  if (els.noteNewHeader) {
+    els.noteNewHeader.hidden = !(active && sideTab === "notes");
+  }
+  if (els.documentNewHeader) {
+    els.documentNewHeader.hidden = !(active && sideTab === "documents");
   }
   if (els.notesMetaToggle) {
     els.notesMetaToggle.setAttribute("aria-pressed", String(metaOpen));
@@ -5816,12 +5824,14 @@ els.btnUploadLocal.addEventListener("click", async () => {
   }
 });
 
-els.noteNew.addEventListener("click", () => {
+const startNewNoteFromChrome = () => {
   const filterId = resolvedNotesFilterTimerId();
   const timerId =
     filterId && filterId !== "__none__" ? filterId : activeTimerId || null;
   startNoteEditor({ sessionId: lastLoggedSessionId, timerId });
-});
+};
+els.noteNew.addEventListener("click", startNewNoteFromChrome);
+els.noteNewHeader?.addEventListener("click", startNewNoteFromChrome);
 els.noteCancel.addEventListener("click", async () => {
   if (noteDirty) {
     const ok = window.confirm(t("save.undoConfirm"));
@@ -5989,7 +5999,9 @@ els.noteLinksList.addEventListener("click", (event) => {
 els.tabTimers?.addEventListener("click", () => setSideTab("timers"));
 els.tabNotes?.addEventListener("click", () => setSideTab("notes"));
 els.tabDocuments?.addEventListener("click", () => setSideTab("documents"));
-els.documentNew?.addEventListener("click", () => void startDocumentEditor({ timerId: activeTimerId || null }));
+const startNewDocumentFromChrome = () => void startDocumentEditor({ timerId: activeTimerId || null });
+els.documentNew?.addEventListener("click", startNewDocumentFromChrome);
+els.documentNewHeader?.addEventListener("click", startNewDocumentFromChrome);
 els.documentCancel?.addEventListener("click", () => {
   void hideDocumentEditor();
 });

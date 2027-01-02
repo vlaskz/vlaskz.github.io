@@ -229,8 +229,8 @@ try {
     await page.waitForSelector("#note-editor-mount .ProseMirror");
     const textA = `${MARKER}-note-a`;
     await typeInProseMirror(page, "#note-editor-mount .ProseMirror", textA);
-    // create second note immediately
-    await page.click("#note-new");
+    // create second note immediately (header control stays visible when list drawer is closed)
+    await page.click("#note-new-header");
     await page.waitForTimeout(400);
     const textB = `${MARKER}-note-b`;
     await page.waitForSelector("#note-editor-mount .ProseMirror");
