@@ -5833,7 +5833,33 @@ select.neu-select::-ms-expand,
   max-width: none;
 }
 
-@media (min-width: 901px) {
+/* Running split: note ~62% / controls ~38%; stack below 1100px */
+@media (max-width: 1099px) {
+  .stage-running:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+  }
+  .stage-running .stage-splitter {
+    display: none !important;
+  }
+  .stage-running .stage-run-footer {
+    width: 100%;
+    min-width: 0;
+  }
+  .stage-running .stage-run-footer .controls {
+    display: grid !important;
+    grid-template-columns: 1fr 1.2fr 1fr;
+    gap: 0.45rem;
+  }
+  .stage-running .stage-run-footer .controls .btn {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (min-width: 1100px) {
   .main.study-stage:has(#stage-running:not([hidden])) {
     width: min(100%, 100%);
     max-width: none;
@@ -5842,9 +5868,9 @@ select.neu-select::-ms-expand,
   .stage-running:not([hidden]) {
     display: grid;
     grid-template-columns:
-      minmax(min(46rem, 100%), var(--stage-note-col, 3.4fr))
+      minmax(22rem, 62fr)
       6px
-      minmax(10.5rem, 14rem);
+      minmax(16rem, 38fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     align-items: stretch;
     column-gap: var(--space-3);
@@ -5902,12 +5928,28 @@ select.neu-select::-ms-expand,
   }
 
   .stage-running .controls {
-    flex-wrap: wrap;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0.45rem;
   }
 
   .stage-running .controls .btn {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
+    width: 100%;
     min-width: 0;
+    white-space: nowrap;
+  }
+
+  .stage-running .stage-run-footer {
+    min-width: 16rem;
+    overflow: visible;
+  }
+
+  .stage-running #time-display,
+  .stage-running .ambient-time {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   /* Writing focus: note fills the stage; ambient track stays a thin bar. */
@@ -6222,4 +6264,185 @@ html {
 .side-pane-lead,
 .history-hint {
   line-height: 1.5;
+}
+
+/* ——— #23 Notas master/detail + toolbar icons + stage split polish ——— */
+.editor-toolbar button .icon-inline {
+  display: block;
+  pointer-events: none;
+}
+.editor-toolbar {
+  max-height: none;
+  flex-wrap: wrap;
+  overflow: visible;
+  padding-top: 0.45rem;
+  gap: 0.2rem;
+}
+.editor-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.1rem;
+  min-height: 2.1rem;
+  padding: 0.35rem;
+  background: var(--bg);
+  box-shadow: var(--neu-outset);
+  border-radius: var(--radius-sm);
+}
+.editor-toolbar button.is-active {
+  box-shadow: var(--neu-inset);
+  color: var(--accent-strong);
+}
+
+.math-node {
+  cursor: pointer;
+  border-radius: 6px;
+}
+.math-inline {
+  display: inline-block;
+  padding: 0 0.2rem;
+  background: color-mix(in srgb, var(--accent-soft) 35%, transparent);
+}
+.math-block {
+  display: block;
+  margin: 0.65rem 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  background: var(--bg);
+  box-shadow: var(--neu-inset);
+}
+
+.notes-master-detail {
+  display: grid !important;
+  grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
+  gap: var(--space-4);
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  align-items: stretch;
+}
+.notes-list-column,
+.notes-editor-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.notes-list-column {
+  gap: var(--space-2);
+}
+.notes-editor-column {
+  background: var(--bg-soft);
+  box-shadow: var(--neu-inset);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3);
+}
+.notes-editor-empty {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  color: var(--text-muted);
+}
+.notes-editor-column:has(#note-editor:not([hidden])) .notes-editor-empty {
+  display: none;
+}
+.notes-master-detail .note-editor:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+}
+.notes-view-header .notes-close-desktop-hide {
+  display: none !important;
+}
+.neu-menu {
+  position: relative;
+  min-width: 0;
+}
+.neu-menu-trigger {
+  width: 100%;
+  min-height: 2.35rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  box-shadow: var(--neu-inset);
+  color: var(--text);
+  font: inherit;
+  padding: 0.35rem 0.65rem;
+  text-align: left;
+  cursor: pointer;
+}
+.neu-menu-list {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  background: var(--bg-soft);
+  box-shadow: var(--neu-outset);
+  border-radius: var(--radius-md);
+  max-height: 14rem;
+  overflow: auto;
+}
+.neu-menu-list button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+.neu-menu-list button[aria-selected="true"],
+.neu-menu-list button:hover {
+  background: var(--accent-soft);
+}
+
+@media (max-width: 900px) {
+  .notes-master-detail {
+    grid-template-columns: 1fr !important;
+  }
+  body:not(.notes-editing) .notes-editor-column {
+    display: none !important;
+  }
+  body.notes-editing .notes-list-column {
+    display: none !important;
+  }
+  body.notes-editing .notes-editor-column {
+    display: flex !important;
+    min-height: 0;
+    height: 100%;
+  }
+  body.notes-editing .notes-back-btn {
+    display: inline-flex !important;
+  }
+  .notes-back-btn[hidden] {
+    display: none !important;
+  }
+  body.notes-editing .notes-master-detail .note-editor:not([hidden]) {
+    height: 100%;
+  }
+  body.notes-editing .notes-panel .rich-editor.ProseMirror {
+    min-height: min(60dvh, 28rem);
+  }
+}
+
+.notes-master-detail .note-editor-mount,
+.notes-master-detail .editor-surface,
+.notes-master-detail .rich-editor.ProseMirror {
+  flex: 1 1 auto;
+  min-height: min(52dvh, 28rem);
+}
+.notes-master-detail .editor-chrome {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }

@@ -4,6 +4,7 @@
  */
 
 import { renderMarkdown } from "./markdown.js";
+import { loadKatex, renderTex } from "./katex-runtime.js";
 
 // esm.sh dedupes ProseMirror deps (jsDelivr +esm can load multiple model copies).
 const TIPTAP_CORE = "https://esm.sh/@tiptap/core@2.11.7";
@@ -24,6 +25,121 @@ let turndownService = null;
 let markedParse = null;
 let rawMode = false;
 let onChangeCb = null;
+let mathEnabled = false;
+
+function escapeAttr(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function mathMarkdownToHtml(md) {
+  let out = String(md || "");
+  out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
+    return `<div data-math-block="" data-tex="${escapeAttr(tex.trim())}"></div>`;
+  });
+  out = out.replace(/(^|[^$])\$([^\n$]+?)\$(?!\$)/g, (_, pre, tex) => {
+    return `${pre}<span data-math-inline="" data-tex="${escapeAttr(tex.trim())}"></span>`;
+  });
+  return out;
+}
+
+function createMathExtensions(Node) {
+  const makeView = (displayMode) => {
+    return ({ node, getPos, editor: ed }) => {
+      const dom = document.createElement(displayMode ? "div" : "span");
+      dom.className = `math-node ${displayMode ? "math-block" : "math-inline"}`;
+      dom.contentEditable = "false";
+      let current = node;
+
+      const paint = async () => {
+        try {
+          const katex = await loadKatex();
+          const html = renderTex(current.attrs.tex || "", katex, displayMode);
+          dom.innerHTML = html || `<code>${escapeAttr(current.attrs.tex || "")}</code>`;
+        } catch {
+          dom.textContent = current.attrs.tex || "";
+        }
+      };
+      paint();
+
+      dom.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const { uiPrompt } = await import("./ui-dialog.js");
+        const next = await uiPrompt({
+          title: displayMode ? "LaTeX (bloco)" : "LaTeX (inline)",
+          message: "Editar fonte TeX:",
+          label: "TeX",
+          defaultValue: current.attrs.tex || "",
+        });
+        if (next == null || typeof getPos !== "function") return;
+        const pos = getPos();
+        if (typeof pos !== "number") return;
+        ed.chain()
+          .focus()
+          .command(({ tr }) => {
+            tr.setNodeMarkup(pos, undefined, { tex: next });
+            return true;
+          })
+          .run();
+      });
+
+      return {
+        dom,
+        update(updated) {
+          if (updated.type.name !== current.type.name) return false;
+          current = updated;
+          paint();
+          return true;
+        },
+      };
+    };
+  };
+
+  const MathInline = Node.create({
+    name: "mathInline",
+    group: "inline",
+    inline: true,
+    atom: true,
+    selectable: true,
+    addAttributes() {
+      return { tex: { default: "" } };
+    },
+    parseHTML() {
+      return [{ tag: "span[data-math-inline]", getAttrs: (el) => ({ tex: el.getAttribute("data-tex") || "" }) }];
+    },
+    renderHTML({ node }) {
+      return ["span", { "data-math-inline": "", "data-tex": node.attrs.tex || "" }];
+    },
+    addNodeView() {
+      return makeView(false);
+    },
+  });
+
+  const MathBlock = Node.create({
+    name: "mathBlock",
+    group: "block",
+    atom: true,
+    selectable: true,
+    addAttributes() {
+      return { tex: { default: "" } };
+    },
+    parseHTML() {
+      return [{ tag: "div[data-math-block]", getAttrs: (el) => ({ tex: el.getAttribute("data-tex") || "" }) }];
+    },
+    renderHTML({ node }) {
+      return ["div", { "data-math-block": "", "data-tex": node.attrs.tex || "" }];
+    },
+    addNodeView() {
+      return makeView(true);
+    },
+  });
+
+  return [MathInline, MathBlock];
+}
 
 async function loadDeps() {
   if (loadPromise) return loadPromise;
@@ -69,6 +185,14 @@ async function loadDeps() {
           return `- [${checked ? "x" : " "}] ${content.trim()}\n`;
         },
       });
+      turndownService.addRule("mathBlock", {
+        filter: (node) => node.nodeName === "DIV" && node.hasAttribute?.("data-math-block"),
+        replacement: (_content, node) => `\n$$\n${node.getAttribute("data-tex") || ""}\n$$\n`,
+      });
+      turndownService.addRule("mathInline", {
+        filter: (node) => node.nodeName === "SPAN" && node.hasAttribute?.("data-math-inline"),
+        replacement: (_content, node) => `$${node.getAttribute("data-tex") || ""}$`,
+      });
       markedParse = markedMod.marked?.parse || markedMod.parse || markedMod.marked;
       if (markedMod.marked?.setOptions) {
         markedMod.marked.setOptions({ gfm: true, breaks: false });
@@ -82,6 +206,7 @@ async function loadDeps() {
         Placeholder: placeholder.default || placeholder.Placeholder,
         Typography: typography.default || typography.Typography,
         Extension: core.Extension,
+        Node: core.Node,
         Plugin: core.Plugin || null,
       };
     }
@@ -115,15 +240,42 @@ function sanitizeEditorHtml(html) {
 }
 
 function markdownToHtml(md) {
-  // Prefer the app's XSS-safe renderer for trusted subset; fall back to marked+sanitize.
-  const local = renderMarkdown(md || "");
-  if (!markedParse) return local;
-  try {
-    const html = markedParse(md || "");
-    return sanitizeEditorHtml(typeof html === "string" ? html : String(html));
-  } catch {
-    return local;
+  const source = String(md || "");
+  if (!mathEnabled) {
+    if (!markedParse) return sanitizeEditorHtml(renderMarkdown(source));
+    try {
+      return sanitizeEditorHtml(String(markedParse(source) || ""));
+    } catch {
+      return sanitizeEditorHtml(renderMarkdown(source));
+    }
   }
+  // Split math out first so marked does not mangle $...$ / $$...$$.
+  const parts = [];
+  let cursor = 0;
+  const re = /\$\$([\s\S]+?)\$\$|(^|[^$])\$([^\n$]+?)\$(?!\$)/g;
+  let match;
+  while ((match = re.exec(source))) {
+    const prefix = match[2] || "";
+    const before = source.slice(cursor, match.index) + prefix;
+    if (before) parts.push({ type: "md", text: before });
+    if (match[1] != null) parts.push({ type: "block", tex: match[1].trim() });
+    else parts.push({ type: "inline", tex: (match[3] || "").trim() });
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < source.length) parts.push({ type: "md", text: source.slice(cursor) });
+  if (!parts.length) parts.push({ type: "md", text: source });
+  return parts
+    .map((part) => {
+      if (part.type === "block") return `<div data-math-block="" data-tex="${escapeAttr(part.tex)}"></div>`;
+      if (part.type === "inline") return `<span data-math-inline="" data-tex="${escapeAttr(part.tex)}"></span>`;
+      if (!markedParse) return sanitizeEditorHtml(renderMarkdown(part.text));
+      try {
+        return sanitizeEditorHtml(String(markedParse(part.text) || ""));
+      } catch {
+        return sanitizeEditorHtml(renderMarkdown(part.text));
+      }
+    })
+    .join("");
 }
 
 function moveBlock(direction) {
@@ -278,12 +430,14 @@ function emitChange() {
  *   rawArea: HTMLTextAreaElement,
  *   initialMarkdown?: string,
  *   onChange?: (md: string) => void,
+ *   enableMath?: boolean,
  * }} opts
  */
 export async function mountNotesEditor(opts) {
   const deps = await loadDeps();
   onChangeCb = opts.onChange || null;
   rawMode = false;
+  mathEnabled = Boolean(opts.enableMath);
 
   if (editor) {
     editor.destroy();
@@ -307,6 +461,9 @@ export async function mountNotesEditor(opts) {
     deps.Typography,
     createBlockMoveExtension(deps.Extension),
   ];
+  if (mathEnabled && deps.Node) {
+    extensions.push(...createMathExtensions(deps.Node));
+  }
 
   const initialHtml = markdownToHtml(opts.initialMarkdown || "");
 
@@ -345,7 +502,7 @@ export async function mountNotesEditor(opts) {
   opts.rawToggle.onclick = () => {
     rawMode = !rawMode;
     opts.rawToggle.setAttribute("aria-pressed", String(rawMode));
-    opts.rawToggle.textContent = rawMode ? "Ver editor" : "Markdown";
+    opts.rawToggle.title = rawMode ? "Ver editor" : "Alternar Markdown";
     if (rawMode) {
       opts.rawArea.value = getMarkdown();
       opts.rawArea.hidden = false;
@@ -484,6 +641,32 @@ function wireToolbar(toolbar) {
         } else {
           await uiAlert({ message: "Use apenas URLs http:// ou https://" });
         }
+        break;
+      }
+      case "mathInline": {
+        if (!mathEnabled) break;
+        const { uiPrompt } = await import("./ui-dialog.js");
+        const tex = await uiPrompt({
+          title: "LaTeX inline",
+          message: "Ex.: E=mc^2",
+          label: "TeX",
+          defaultValue: "E=mc^2",
+        });
+        if (!tex) break;
+        editor.chain().focus().insertContent({ type: "mathInline", attrs: { tex } }).run();
+        break;
+      }
+      case "mathBlock": {
+        if (!mathEnabled) break;
+        const { uiPrompt } = await import("./ui-dialog.js");
+        const tex = await uiPrompt({
+          title: "LaTeX bloco",
+          message: "Ex.: \\int x\\,dx",
+          label: "TeX",
+          defaultValue: "\\int x\\,dx",
+        });
+        if (!tex) break;
+        editor.chain().focus().insertContent({ type: "mathBlock", attrs: { tex } }).run();
         break;
       }
       case "moveUp":
