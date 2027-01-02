@@ -3548,6 +3548,32 @@ html:not([data-auth-ready="1"])[data-auth-guess="out"] .auth-when-in {
   background: var(--danger);
 }
 
+.agenda-block-wrap {
+  position: absolute;
+  left: 0.35rem;
+  right: 0.35rem;
+}
+
+.agenda-block-wrap .agenda-block {
+  position: absolute;
+  inset: 0;
+  left: 0;
+  right: 0;
+}
+
+.agenda-block-wrap:hover .ctx-menu-trigger,
+.agenda-block-wrap:focus-within .ctx-menu-trigger,
+.agenda-month-pill-wrap:hover .ctx-menu-trigger,
+.agenda-month-pill-wrap:focus-within .ctx-menu-trigger {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.agenda-month-pill-wrap {
+  position: relative;
+  display: block;
+}
+
 .agenda-block {
   position: absolute;
   left: 0.35rem;
@@ -8262,5 +8288,153 @@ body.editor-active:not(.editor-focus) .notes-panel .rich-editor.ProseMirror {
   }
   body.editor-active:not(.editor-focus) .app:has(.app-layout.notes-open) {
     padding: 0.2rem 0.4rem 0.25rem !important;
+  }
+}
+
+/* —— Context menus —— */
+html.ctx-menu-open,
+html.ctx-menu-open body {
+  overflow: hidden;
+}
+
+.ctx-menu-root {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+}
+
+.ctx-menu-root[hidden] {
+  display: none !important;
+}
+
+.ctx-menu {
+  position: fixed;
+  z-index: 121;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: min(72vh, 480px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0.4rem;
+  border-radius: var(--radius-md);
+  pointer-events: auto;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.ctx-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  padding: 0.48rem 0.65rem;
+  border-radius: calc(var(--radius-md) - 6px);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ctx-menu-item:hover,
+.ctx-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus-ring, var(--accent));
+}
+
+.ctx-menu-item.is-danger {
+  color: var(--danger);
+}
+
+.ctx-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ctx-menu-kbd {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-soft) 80%, transparent);
+  border-radius: 6px;
+  padding: 0.08rem 0.35rem;
+}
+
+.ctx-menu-sep {
+  height: 1px;
+  margin: 0.25rem 0.4rem;
+  background: color-mix(in srgb, var(--text-muted) 28%, transparent);
+}
+
+.ctx-menu-trigger {
+  opacity: 0;
+  pointer-events: none;
+  flex: 0 0 auto;
+}
+
+.note-card,
+.agenda-block,
+.agenda-month-pill,
+.agenda-day-col,
+.ProseMirror,
+.note-link-row,
+.document-reader {
+  position: relative;
+}
+
+.note-card:hover .ctx-menu-trigger,
+.note-card:focus-within .ctx-menu-trigger,
+.note-card:focus .ctx-menu-trigger,
+.agenda-block:hover .ctx-menu-trigger,
+.agenda-block:focus-within .ctx-menu-trigger,
+.agenda-month-pill:hover .ctx-menu-trigger,
+.agenda-month-pill:focus-within .ctx-menu-trigger {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.note-card .ctx-menu-trigger {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+}
+
+.note-card header {
+  padding-right: 1.8rem;
+}
+
+.agenda-block .ctx-menu-trigger,
+.agenda-month-pill .ctx-menu-trigger {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+}
+
+.note-read-preview {
+  min-height: 40vh;
+  padding: 0.75rem 0.2rem 1.2rem;
+}
+
+.toast-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.toast-undo .btn {
+  flex: 0 0 auto;
+}
+
+@media (hover: none) {
+  .ctx-menu-trigger {
+    opacity: 1;
+    pointer-events: auto;
   }
 }

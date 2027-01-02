@@ -371,6 +371,7 @@ function normalizeNoteLocal(record) {
     body: record.body || "",
     links: Array.isArray(record.links) ? record.links : [],
     pinned: Boolean(record.pinned),
+    sortOrder: Number.isFinite(Number(record.sortOrder)) ? Number(record.sortOrder) : 0,
     createdAt: record.createdAt || nowIso(),
     updatedAt: record.updatedAt || nowIso(),
     deletedAt: record.deletedAt ?? null,
@@ -404,6 +405,8 @@ function normalizeDocumentLocal(record) {
     filename: record?.filename != null ? String(record.filename).slice(0, 240) : null,
     links: normalizeLinks(record?.links),
     annotations,
+    pinned: Boolean(record?.pinned),
+    sortOrder: Number.isFinite(Number(record?.sortOrder)) ? Number(record.sortOrder) : 0,
     createdAt: record?.createdAt || record?.created_at || nowIso(),
     updatedAt: record?.updatedAt || record?.updated_at || nowIso(),
     deletedAt: record?.deletedAt ?? record?.deleted_at ?? null,
@@ -557,6 +560,8 @@ export async function getAllNotes(opts = {}) {
       if (!opts.includeDeleted) rows = rows.filter((r) => !r.deletedAt);
       rows.sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+        const order = (a.sortOrder || 0) - (b.sortOrder || 0);
+        if (order) return order;
         return String(b.updatedAt).localeCompare(String(a.updatedAt));
       });
       resolve(rows);
@@ -1110,7 +1115,12 @@ async function writeDocumentRows(rows, { replace = false } = {}) {
 export async function getAllDocuments(opts = {}) {
   let rows = await readAllDocumentsRaw();
   if (!opts.includeDeleted) rows = rows.filter((row) => !row.deletedAt);
-  return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  return rows.sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    const order = (a.sortOrder || 0) - (b.sortOrder || 0);
+    if (order) return order;
+    return String(b.updatedAt).localeCompare(String(a.updatedAt));
+  });
 }
 
 export async function getDocument(id) {
