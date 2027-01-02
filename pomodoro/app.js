@@ -5851,7 +5851,9 @@ els.tabTimers?.addEventListener("click", () => setSideTab("timers"));
 els.tabNotes?.addEventListener("click", () => setSideTab("notes"));
 els.tabDocuments?.addEventListener("click", () => setSideTab("documents"));
 els.documentNew?.addEventListener("click", () => void startDocumentEditor({ timerId: activeTimerId || null }));
-els.documentCancel?.addEventListener("click", hideDocumentEditor);
+els.documentCancel?.addEventListener("click", () => {
+  void hideDocumentEditor();
+});
 els.documentEditor?.addEventListener("submit", (event) => saveDocument(event));
 els.documentDelete?.addEventListener("click", () => deleteCurrentDocument());
 els.documentsSearch?.addEventListener("input", renderDocumentsList);
