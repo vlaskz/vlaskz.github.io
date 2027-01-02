@@ -2702,7 +2702,7 @@ async function openDocuments() {
   await refreshCaches();
   hideNoteEditor();
   if (els.documentEditor) els.documentEditor.hidden = true;
-  document.body.classList.remove("docs-editing");
+  setDocumentsEditing(false);
   if (settings.latex) await ensureKatexReady();
   renderDocumentsList();
   sideTab = "documents";
@@ -3096,11 +3096,16 @@ async function deleteCurrentNote() {
 
 let documentsTimerFilter = "";
 
+function setDocumentsEditing(on) {
+  document.body.classList.toggle("docs-editing", Boolean(on));
+  if (els.documentsEditorBack) els.documentsEditorBack.hidden = !on || !isMobileNotesDrawer();
+}
+
 function hideDocumentEditor() {
   if (els.documentEditor) els.documentEditor.hidden = true;
   if (els.documentsEditorEmpty) els.documentsEditorEmpty.hidden = false;
   documentDraft = { id: null, annotations: [] };
-  document.body.classList.remove("docs-editing");
+  setDocumentsEditing(false);
   if (els.documentDelete) els.documentDelete.hidden = true;
   if (els.wikiSuggest) els.wikiSuggest.hidden = true;
   if (els.documentHelpPopover) els.documentHelpPopover.hidden = true;
@@ -3305,7 +3310,7 @@ function startDocumentEditor(doc = {}) {
   };
   if (els.documentEditor) els.documentEditor.hidden = false;
   if (els.documentsEditorEmpty) els.documentsEditorEmpty.hidden = true;
-  document.body.classList.add("docs-editing");
+  setDocumentsEditing(true);
   if (els.documentTitle) els.documentTitle.value = doc.title || "";
   if (els.documentBody) els.documentBody.value = doc.body || "";
   fillDocumentTimerOptions(doc.timerId || "");
@@ -5240,6 +5245,9 @@ document.addEventListener("click", (event) => {
 });
 els.notesEditorBack?.addEventListener("click", () => {
   hideNoteEditor();
+});
+els.documentsEditorBack?.addEventListener("click", () => {
+  hideDocumentEditor();
 });
 els.notesExportPdf?.addEventListener("click", async () => {
   await exportNotesAsPdf(currentFilteredNotes(), "Notas filtradas — Pomodoro");
