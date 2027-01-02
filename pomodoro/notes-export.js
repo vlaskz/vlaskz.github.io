@@ -107,8 +107,16 @@ export function notesToPrintHtml(notes, opts) {
  * @returns {Window | null}
  */
 export function openPrintHtml(html) {
-  const win = window.open("", "_blank", "noopener,noreferrer");
+  // Do not pass noopener/noreferrer in the features string: modern browsers then
+  // return null from window.open even when the tab actually opens, which made
+  // callers show a false "allow pop-ups" toast while leaving a blank tab.
+  const win = window.open("", "_blank");
   if (!win) return null;
+  try {
+    win.opener = null;
+  } catch {
+    /* ignore */
+  }
   win.document.open();
   win.document.write(html);
   win.document.close();
