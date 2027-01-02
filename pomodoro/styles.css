@@ -4070,8 +4070,8 @@ body:has(#app-shell:not([hidden])) {
 }
 
 .stage-note-preview .stage-note-body {
-  max-height: 3.6rem;
-  overflow: hidden;
+  max-height: none;
+  overflow: auto;
   font-size: var(--text-sm);
 }
 
@@ -4581,17 +4581,40 @@ body:has(#app-shell:not([hidden])) {
 }
 
 .schedule-card {
-  width: min(100%, 28rem);
-  max-height: min(100dvh - 2rem, 40rem);
-  overflow: auto;
+  width: min(100%, 42rem);
+  max-height: min(100dvh - 1.5rem, 34rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   box-shadow: var(--neu-outset);
   background: var(--bg);
   border: 0;
+  padding-bottom: var(--space-4);
 }
 
 .schedule-form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.65rem;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  padding: 0 var(--space-4) var(--space-2);
+}
+
+.schedule-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.schedule-col {
+  display: grid;
+  gap: 0.55rem;
+  align-content: start;
+  min-height: 0;
 }
 
 .schedule-form label {
@@ -4602,10 +4625,11 @@ body:has(#app-shell:not([hidden])) {
 }
 
 .schedule-form input,
-.schedule-form select {
+.schedule-form select,
+.neu-select {
   width: 100%;
-  min-height: 2.4rem;
-  padding: 0.5rem 0.7rem;
+  min-height: 2.45rem;
+  padding: 0.5rem 0.75rem;
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -4614,10 +4638,93 @@ body:has(#app-shell:not([hidden])) {
   box-shadow: var(--neu-inset);
 }
 
+.neu-select,
+select.neu-select,
+.settings select,
+.note-editor select,
+.auth-sheet select,
+.modal select,
+.history-panel select,
+.agenda-panel select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23666' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 12px 8px;
+  padding-right: 2.2rem;
+  border: 0;
+  box-shadow: var(--neu-inset);
+  background-color: var(--bg);
+  border-radius: var(--radius-sm);
+  min-height: 2.45rem;
+}
+
+.neu-select::-ms-expand,
+select.neu-select::-ms-expand,
+.settings select::-ms-expand,
+.modal select::-ms-expand {
+  display: none;
+}
+
+.note-links-fieldset {
+  border: 0;
+  margin: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  box-shadow: var(--neu-inset);
+  background: var(--bg);
+}
+
+.note-links-fieldset legend {
+  padding: 0 0.25rem;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
 .schedule-time-grid {
   display: grid;
-  grid-template-columns: 1.4fr 0.8fr;
+  grid-template-columns: 1.2fr 0.8fr;
   gap: 0.55rem;
+}
+
+.schedule-links-block {
+  display: grid;
+  gap: 0.4rem;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  box-shadow: var(--neu-inset);
+  background: var(--bg);
+  min-height: 0;
+}
+
+.schedule-links-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.schedule-actions {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-2);
+}
+
+@media (max-width: 720px) {
+  .schedule-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .schedule-card {
+    max-height: min(100dvh - 1rem, 40rem);
+    overflow: auto;
+  }
 }
 
 @media (max-width: 900px) {
@@ -4700,9 +4807,42 @@ body:has(#app-shell:not([hidden])) {
   font-weight: 700;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
+  color: var(--text);
   text-shadow: none;
   line-height: 1;
+}
+
+.ambient-track#timer-wrap {
+  background: color-mix(in srgb, var(--bg) 70%, #000 6%);
+}
+
+.ambient-track .ambient-track-fill {
+  background: color-mix(in srgb, var(--accent-strong) 72%, var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-strong) 35%, transparent);
+}
+
+.ambient-track[data-phase="shortBreak"] .ambient-track-fill {
+  background: color-mix(in srgb, #2f9696 55%, var(--bg));
+}
+
+.ambient-track[data-phase="longBreak"] .ambient-track-fill {
+  background: color-mix(in srgb, #2a9d78 55%, var(--bg));
+}
+
+.ambient-track.is-ending .ambient-track-fill {
+  animation: ambient-pulse 1.15s ease-in-out infinite;
+}
+
+@keyframes ambient-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+    opacity: 1;
+  }
+  50% {
+    filter: brightness(1.12);
+    opacity: 0.88;
+  }
 }
 
 .ambient-track .ring {
@@ -4723,19 +4863,78 @@ body:has(#app-shell:not([hidden])) {
 .stage-running .stage-note {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   max-height: none;
   padding: var(--space-3);
   overflow: hidden;
+  gap: var(--space-2);
 }
 
-.stage-running .stage-note-body {
+.stage-note-scroll {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 4.5rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage-running .stage-note-body,
+.stage-note-scroll > .stage-note-body {
   flex: 1 1 auto;
-  min-height: 4rem;
-  max-height: min(28vh, 12rem);
+  min-height: 0;
+  max-height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
+  padding-bottom: 1.25rem;
+}
+
+.stage-note-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5rem;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+  z-index: 2;
+}
+
+.stage-running .stage-links,
+.stage-idle .stage-links {
+  flex: 0 0 auto;
+  margin-top: 0.15rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid color-mix(in srgb, var(--text-muted) 18%, transparent);
+  position: relative;
+  z-index: 3;
+  background: var(--bg);
+}
+
+.stage-note-body :is(h1, h2, h3),
+.stage-note-preview .stage-note-body :is(h1, h2, h3),
+#stage-next-note .stage-note-body :is(h1, h2, h3),
+#stage-run-note .stage-note-body :is(h1, h2, h3) {
+  font-size: 1.05rem !important;
+  margin: 0 0 0.3rem;
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.stage-note-body p,
+.stage-note-body li,
+.stage-note-preview .stage-note-body p,
+.stage-note-preview .stage-note-body li {
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.stage-note-body ul,
+.stage-note-body ol {
+  margin: 0.2rem 0 0.55rem;
+  padding-left: 1.15rem;
 }
 
 .stage-run-footer {
@@ -4752,13 +4951,33 @@ body:has(#app-shell:not([hidden])) {
 .stage-idle .stage-next {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
+  gap: var(--space-2);
+}
+
+.stage-idle .stage-next .stage-note-preview {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.stage-idle .stage-next .stage-note-scroll {
+  flex: 1 1 0;
+  min-height: 3.5rem;
+}
+
+.stage-idle .stage-next .stage-actions {
+  margin-top: auto;
 }
 
 .stage-idle .stage-avulso {
   flex: 0 0 auto;
-  margin-top: auto;
+  margin-top: 0;
+  padding-bottom: var(--space-2);
 }
 
 .stage-idle .stage-actions {
@@ -4817,26 +5036,42 @@ body:has(#app-shell:not([hidden])) {
   .stage-running .stage-run-hero {
     gap: 0.15rem;
   }
+  .stage-running {
+    justify-content: flex-start;
+  }
   .stage-running .stage-note {
-    flex: 1 1 auto;
-    min-height: 7.5rem;
+    flex: 1 1 0;
+    min-height: 11rem;
+  }
+  .stage-running .stage-note-scroll {
+    min-height: 7rem;
   }
   .stage-running .stage-note-body {
     display: block !important;
-    min-height: 3.5rem;
-    max-height: min(28vh, 10rem);
+    min-height: 0;
     overflow: auto;
   }
   .stage-running .stage-links {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
-    margin-top: 0.35rem;
+    margin-top: 0.15rem;
   }
   .stage-running .stage-links a {
     min-height: 2.15rem;
     padding: 0.25rem 0.65rem;
     font-size: 0.78rem;
+  }
+  .stage-run-footer {
+    gap: 0.4rem;
+    margin-top: 0;
+    padding-bottom: 0;
+  }
+  .stage-run-footer .session-meta {
+    margin: 0;
+  }
+  .stage-running .session-meta {
+    margin-bottom: 0;
   }
   .stage-run-footer .controls {
     display: grid !important;

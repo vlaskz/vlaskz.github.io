@@ -594,6 +594,71 @@ export async function getTimer(id) {
 }
 
 /** @param {TimerRecord} record */
+export function normalizeTimerNameKey(name) {
+  return String(name || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "");
+}
+
+/**
+ * Keep one active timer per normalized name; prefer earliest createdAt then lower sortOrder.
+ * Returns { kept, duplicates } where duplicates should be soft-deleted.
+ */
+export function partitionDuplicateTimers(timers) {
+  const kept = [];
+  const duplicates = [];
+  const byKey = new Map();
+  for (const timer of timers || []) {
+    if (timer?.deletedAt || timer?.archived) {
+      kept.push(timer);
+      continue;
+    }
+    const key = normalizeTimerNameKey(timer.name || timer.subject);
+    if (!key) {
+      kept.push(timer);
+      continue;
+    }
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, timer);
+      continue;
+    }
+    const score = (row) => {
+      const label = String(row.name || row.subject || "");
+      // Prefer accented / longer labels, then earlier creation.
+      return [
+        -label.length,
+        -/[\u00C0-\u024F]/.test(label),
+        String(row.createdAt || ""),
+        row.sortOrder ?? 0,
+      ];
+    };
+    const a = score(prev);
+    const b = score(timer);
+    let preferPrev = true;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] < b[i]) {
+        preferPrev = true;
+        break;
+      }
+      if (a[i] > b[i]) {
+        preferPrev = false;
+        break;
+      }
+    }
+    if (preferPrev) duplicates.push(timer);
+    else {
+      duplicates.push(prev);
+      byKey.set(key, timer);
+    }
+  }
+  for (const timer of byKey.values()) kept.push(timer);
+  kept.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || String(a.name).localeCompare(String(b.name)));
+  return { kept, duplicates };
+}
+
 export async function putTimer(record) {
   const db = await openDb();
   const tx = db.transaction(TIMERS, "readwrite");
@@ -604,6 +669,21 @@ export async function putTimer(record) {
   tx.objectStore(TIMERS).put(next);
   await txDone(tx);
   return next;
+}
+
+/** Soft-delete name duplicates; returns the deduped active list. */
+export async function dedupeTimersByName(timers) {
+  const { kept, duplicates } = partitionDuplicateTimers(timers);
+  if (!duplicates.length) return kept.filter((t) => !t.deletedAt && !t.archived);
+  const stamp = nowIso();
+  await putTimers(
+    duplicates.map((row) => ({
+      ...row,
+      deletedAt: row.deletedAt || stamp,
+      updatedAt: stamp,
+    }))
+  );
+  return kept.filter((t) => !t.deletedAt && !t.archived);
 }
 
 /** @param {TimerRecord[]} records */
