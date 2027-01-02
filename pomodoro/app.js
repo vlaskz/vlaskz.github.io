@@ -3338,6 +3338,7 @@ function onReaderScrollKeydown(event) {
   else if (event.key === "Home") next = 0;
   else if (event.key === "End") next = el.scrollHeight;
   else return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   el.scrollTop = next;
   syncReaderFade(el);
@@ -5307,6 +5308,9 @@ function onKeydown(event) {
   }
 
   if (isTypingTarget(event.target)) return;
+  // Letter shortcuts are unmodified only. Ctrl/Cmd/Alt combos belong to the browser
+  // (Ctrl+R, Ctrl+Shift+R, Ctrl+F, Ctrl+L, Ctrl+T, and the same with Meta).
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (anyPanelOpen() && !(zenMode && (event.key === "z" || event.key === "Z" || event.code === "Space"))) return;
   if (event.code === "Space" || event.key === " ") {
     event.preventDefault();
