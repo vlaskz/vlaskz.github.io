@@ -282,19 +282,22 @@
 
           <section class="stage-note neu-inset-panel" id="stage-run-note" aria-label="Nota da sessão">
             <div class="stage-note-head">
-              <h3 id="stage-run-note-title">Nota da sessão</h3>
+              <h3 id="stage-run-note-title" data-i18n="stage.note">Nota da sessão</h3>
               <div class="stage-note-actions">
-                <button type="button" class="btn btn-ghost btn-compact" id="stage-note-open-panel" title="Abrir painel de notas">Painel</button>
-                <button type="button" class="btn btn-ghost btn-compact" id="stage-note-edit">Editar</button>
+                <button type="button" class="btn btn-ghost btn-compact" id="stage-writing-focus" aria-pressed="false" title="Expandir a área de escrita" data-i18n="stage.writingFocus">Foco na escrita</button>
+                <button type="button" class="btn btn-ghost btn-compact" id="stage-note-open-panel" title="Abrir notas" data-i18n="stage.panel">Painel</button>
+                <button type="button" class="btn btn-ghost btn-compact" id="stage-note-edit" data-i18n="stage.edit">Editar</button>
               </div>
             </div>
             <div class="stage-note-scroll">
               <div class="stage-note-body markdown-body" id="stage-run-note-body"></div>
-              <textarea id="stage-run-note-editor" class="neu-input stage-note-editor" hidden rows="10" aria-label="Editar nota"></textarea>
+              <textarea id="stage-run-note-editor" class="neu-input stage-note-editor writing-surface" hidden rows="18" aria-label="Editar nota"></textarea>
               <p class="stage-note-empty" id="stage-run-note-empty" hidden>Nenhuma nota ainda. Toque em Editar para escrever o que importa nesta sessão.</p>
               <div class="stage-note-fade" aria-hidden="true"></div>
             </div>
           </section>
+
+          <div class="stage-splitter" id="stage-splitter" role="separator" aria-orientation="vertical" aria-label="Redimensionar nota" tabindex="0" hidden></div>
 
           <!-- Pinned under the note region — never scrolled away or clipped by the note shell -->
           <div class="stage-links stage-run-links-pinned" id="stage-run-links"></div>
@@ -762,7 +765,7 @@
     <div id="history-list" class="history-list" aria-live="polite"></div>
   </aside>
 
-  <aside class="agenda-panel" id="agenda-panel" role="dialog" aria-modal="true" aria-labelledby="agenda-title" hidden>
+  <aside class="agenda-panel" id="agenda-panel" role="region" aria-labelledby="agenda-title" hidden>
     <div class="settings-header">
       <h2 id="agenda-title">Agenda</h2>
       <button type="button" class="icon-btn" id="agenda-close" aria-label="Fechar agenda">

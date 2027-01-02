@@ -74,24 +74,40 @@ await shot(page, "app-notes-closed.png");
 await page.click("#notes-open");
 await page.waitForTimeout(400);
 if (await page.locator("#notes-panel:not([hidden])").count() !== 1) fail("notes panel should open");
-const timerText = await page.locator("#timers-pane").innerText();
-if (!/Geral/i.test(timerText)) fail("default Geral timer missing");
+await page.evaluate(() => window.__pomodoroTest?.setSideTab?.("notes"));
+await page.waitForTimeout(100);
+if (await page.locator("#notes-pane:not([hidden])").count() !== 1) fail("notes tab should show notes pane");
 await shot(page, "app-notes-open.png");
 
-// Notes view: ensure notes pane is active before creating a note.
-if (await page.locator("#tab-notes").isVisible()) {
-  await page.click("#tab-notes");
-  await page.waitForTimeout(200);
-} else {
-  await page.evaluate(() => {
-    document.getElementById("tab-notes")?.click();
-  });
-  await page.waitForTimeout(200);
-}
-if (await page.locator("#notes-pane:not([hidden])").count() !== 1) fail("notes tab should show notes pane");
+// Confirm default timer exists from Foco rail after leaving notes briefly
+await page.evaluate(() => window.__pomodoroTest?.closeNotes?.());
+await page.waitForTimeout(200);
+await page.click("#nav-foco", { force: true });
+await page.waitForTimeout(200);
+const timerText = await page.locator("#subjects-list, #timers-pane, #subjects-rail").first().innerText();
+if (!/Geral/i.test(timerText)) fail("default Geral timer missing");
+await page.click("#notes-open");
+await page.waitForTimeout(300);
+await page.evaluate(() => window.__pomodoroTest?.setSideTab?.("notes"));
 
 await page.click("#note-new");
 await page.waitForTimeout(1200);
+const editorLayout = await page.evaluate(() => {
+  const chrome = document.querySelector("#note-editor .editor-chrome");
+  const toolbar = document.querySelector("#note-toolbar");
+  const bold = document.querySelector("#note-toolbar button[data-command='bold']");
+  const r = (el) => (el ? el.getBoundingClientRect() : null);
+  const chromeBox = r(chrome);
+  const toolbarBox = r(toolbar);
+  const boldBox = r(bold);
+  return {
+    chromeH: chromeBox?.height || 0,
+    toolbarH: toolbarBox?.height || 0,
+    boldVisible: Boolean(bold && boldBox && boldBox.height > 8 && boldBox.width > 8),
+  };
+});
+if (editorLayout.chromeH < 120) fail(`note editor chrome collapsed (${editorLayout.chromeH}px)`);
+if (!editorLayout.boldVisible) fail("toolbar bold control not usable");
 const editor = page.locator(".rich-editor, #note-raw-markdown:not([hidden])");
 if ((await editor.count()) < 1) fail("notes editor did not mount");
 await page.fill("#note-title", "Nota de teste");
@@ -112,6 +128,11 @@ await shot(page, "editor-reorder.png");
 
 await page.evaluate(() => document.querySelector('#note-editor button[type="submit"]')?.click());
 await page.waitForTimeout(500);
+
+// Return to Foco so the study stage is visible again (Notas is a full-page view).
+await page.evaluate(() => window.__pomodoroTest?.closeNotes?.());
+await page.click("#nav-foco", { force: true });
+await page.waitForTimeout(300);
 
 // Auth modal
 await page.click("#account-open");
@@ -411,6 +432,20 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
     if (!notesPhase.latexSetting) fail("latex setting not enabled");
     console.log("phase B notes ok", notesPhase);
   }
+  const pdfOpen = await page.evaluate(() => {
+    const api = window.__pomodoroTest;
+    if (!api?.openPrintHtml) return { skip: true };
+    const win = api.openPrintHtml("<!doctype html><title>pdf-smoke</title><p>ok</p>");
+    const ok = Boolean(win && !win.closed);
+    try {
+      win?.close?.();
+    } catch {
+      /* ignore */
+    }
+    return { skip: false, ok };
+  });
+  if (!pdfOpen.skip && !pdfOpen.ok) fail("openPrintHtml returned null (false popup-blocked)");
+  else if (!pdfOpen.skip) console.log("phase B pdf open ok");
   await page.evaluate(async () => {
     const api = window.__pomodoroTest;
     await api?.closeAgenda?.();
@@ -525,6 +560,43 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
     if (!/Focus/i.test(String(i18n.enNav || ""))) fail("en locale not applied to tabbar");
     console.log("issue 24 i18n ok", i18n);
   }
+}
+
+// Issue #33: header/tabbar remain visible on primary views (sample 1280)
+{
+  await page.evaluate(() => {
+    document.getElementById("panel-overlay")?.setAttribute("hidden", "");
+    window.__pomodoroTest?.closeNotes?.();
+  });
+  await page.click("#agenda-open", { force: true });
+  await page.waitForTimeout(300);
+  const nav33 = await page.evaluate(() => {
+    const top = document.getElementById("topbar");
+    const nav = document.getElementById("primary-nav");
+    const agenda = document.getElementById("agenda-panel");
+    const overlay = document.getElementById("panel-overlay");
+    const tr = top?.getBoundingClientRect();
+    const ar = agenda?.getBoundingClientRect();
+    const visible = (el) => {
+      if (!el || el.hidden) return false;
+      const s = getComputedStyle(el);
+      if (s.display === "none" || s.visibility === "hidden") return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 8 && r.height > 8;
+    };
+    return {
+      topbar: visible(top),
+      primary: visible(nav),
+      agendaBelowHeader: Boolean(agenda && !agenda.hidden && ar.top >= (tr?.bottom || 0) - 2),
+      overlayOff: !overlay || overlay.hidden || getComputedStyle(overlay).display === "none",
+    };
+  });
+  if (!nav33.topbar || !nav33.primary) fail("issue 33: top nav missing on agenda");
+  if (!nav33.agendaBelowHeader) fail("issue 33: agenda covers header");
+  if (!nav33.overlayOff) fail("issue 33: overlay should stay off for agenda");
+  console.log("issue 33 agenda nav ok", nav33);
+  await page.click("#nav-foco", { force: true });
+  await page.evaluate(() => window.__pomodoroTest?.closeAgenda?.());
 }
 
 // SW version

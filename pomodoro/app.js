@@ -303,6 +303,8 @@ const els = {
   stageRunNoteEditor: document.getElementById("stage-run-note-editor"),
   stageRunNoteEmpty: document.getElementById("stage-run-note-empty"),
   stageNoteEdit: document.getElementById("stage-note-edit"),
+  stageWritingFocus: document.getElementById("stage-writing-focus"),
+  stageSplitter: document.getElementById("stage-splitter"),
   stageRunLinks: document.getElementById("stage-run-links"),
   navFoco: document.getElementById("nav-foco"),
   subjectsRail: document.getElementById("subjects-rail"),
@@ -1041,7 +1043,8 @@ function renderStageNotePanel(note, linksExtra = []) {
       els.stageRunNoteEditor.value = note?.body || "";
     }
   }
-  if (els.stageNoteEdit) els.stageNoteEdit.textContent = stageNoteEditing ? "Salvar" : "Editar";
+  if (els.stageNoteEdit) els.stageNoteEdit.textContent = stageNoteEditing ? t("stage.save") : t("stage.edit");
+  syncWritingFocusButton();
   if (els.stageRunLinks) els.stageRunLinks.innerHTML = formatLinksHtml(links);
   stageNoteDraftId = note?.id || null;
 }
@@ -1653,15 +1656,14 @@ function openPrivacy() {
 }
 
 function shouldKeepOverlay() {
+  // Primary views (Foco / Agenda / Notas / Documentos) never use the dim overlay.
   return (
     !els.settingsPanel.hidden ||
     !els.historyPanel.hidden ||
     !els.importModal.hidden ||
     !els.authModal.hidden ||
     !els.privacyModal.hidden ||
-    (els.scheduleModal && !els.scheduleModal.hidden) ||
-    (els.agendaPanel && !els.agendaPanel.hidden) ||
-    (!els.notesPanel.hidden && isMobileNotesDrawer())
+    (els.scheduleModal && !els.scheduleModal.hidden)
   );
 }
 
@@ -2496,12 +2498,13 @@ function applyNotesOpen(open, { focusClose = false } = {}) {
   els.appLayout?.classList.toggle("notes-open", open);
   document.body.classList.toggle("notes-drawer-open", open && isMobileNotesDrawer());
   document.body.classList.toggle("notes-split-wide", open);
-  if (open && isMobileNotesDrawer()) {
-    els.notesPanel.setAttribute("role", "dialog");
-    els.notesPanel.setAttribute("aria-modal", "true");
-  } else {
-    els.notesPanel.setAttribute("role", "complementary");
-    els.notesPanel.removeAttribute("aria-modal");
+  // Notas is a primary view — never treat as modal dialog over the chrome.
+  els.notesPanel.setAttribute("role", "region");
+  els.notesPanel.removeAttribute("aria-modal");
+  if (open) {
+    closeAgenda();
+    setPrimaryNav("notas");
+    setMobileTab("notas");
   }
   syncOverlay();
   persistNotesOpen(open);
@@ -3425,15 +3428,26 @@ function closeAgendaDetail() {
 }
 
 async function openAgenda() {
-  closeAllPanels();
+  // Primary view: keep header/tabbar visible; do not cover them with overlay.
+  closeSettings();
+  closeHistory();
+  closeAuthModal({ restoreFocus: false });
+  if (els.importModal) els.importModal.hidden = true;
+  if (els.scheduleModal) els.scheduleModal.hidden = true;
+  closePrivacy();
+  if (!els.notesPanel.hidden) applyNotesOpen(false);
+  closeSubjectsRail();
   await refreshCaches();
   els.agendaPanel.hidden = false;
-  els.panelOverlay.hidden = false;
+  els.agendaPanel.setAttribute("role", "region");
+  els.agendaPanel.removeAttribute("aria-modal");
   els.agendaOpen?.setAttribute("aria-expanded", "true");
   if (els.gcalToggle) els.gcalToggle.checked = isGcalLayerEnabled();
   updateGcalChrome();
   await renderAgenda();
   setPrimaryNav("agenda");
+  setMobileTab("agenda");
+  syncOverlay();
   els.agendaClose?.focus();
 }
 
@@ -3444,6 +3458,7 @@ function closeAgenda() {
   closeAgendaDetail();
   syncOverlay();
   setPrimaryNav("foco");
+  setMobileTab("foco");
   els.agendaOpen?.focus();
 }
 
@@ -4424,6 +4439,77 @@ els.navFoco?.addEventListener("click", () => {
 });
 els.historyOpen?.addEventListener("click", () => openHistory());
 els.historyClose.addEventListener("click", closeHistory);
+
+const STORAGE_STAGE_NOTE_COL = "pomodoro.stageNoteWidth.v1";
+const STORAGE_WRITING_FOCUS = "pomodoro.writingFocus.v1";
+
+function syncWritingFocusButton() {
+  const on = document.body.classList.contains("writing-focus");
+  if (els.stageWritingFocus) {
+    els.stageWritingFocus.setAttribute("aria-pressed", String(on));
+    els.stageWritingFocus.textContent = on ? t("stage.writingFocusExit") : t("stage.writingFocus");
+  }
+  if (els.stageSplitter) els.stageSplitter.hidden = on || window.matchMedia("(max-width: 900px)").matches;
+}
+
+function setWritingFocus(on) {
+  document.body.classList.toggle("writing-focus", Boolean(on));
+  try {
+    localStorage.setItem(STORAGE_WRITING_FOCUS, on ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  syncWritingFocusButton();
+}
+
+function loadStageNoteColumn() {
+  try {
+    const raw = localStorage.getItem(STORAGE_STAGE_NOTE_COL);
+    if (!raw) return;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 18 && n <= 72) {
+      document.documentElement.style.setProperty("--stage-note-col", `${n}rem`);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function bindStageSplitter() {
+  const split = els.stageSplitter;
+  const stage = document.getElementById("stage-running");
+  if (!split || !stage) return;
+  let dragging = false;
+  const onMove = (ev) => {
+    if (!dragging) return;
+    const rect = stage.getBoundingClientRect();
+    const x = (ev.clientX ?? ev.touches?.[0]?.clientX ?? 0) - rect.left;
+    const rem = Math.min(72, Math.max(18, x / 16));
+    document.documentElement.style.setProperty("--stage-note-col", `${rem}rem`);
+    try {
+      localStorage.setItem(STORAGE_STAGE_NOTE_COL, String(Math.round(rem * 10) / 10));
+    } catch {
+      /* ignore */
+    }
+  };
+  const stop = () => {
+    dragging = false;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", stop);
+  };
+  split.addEventListener("pointerdown", (ev) => {
+    if (document.body.classList.contains("writing-focus")) return;
+    dragging = true;
+    split.setPointerCapture?.(ev.pointerId);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", stop);
+  });
+}
+
+els.stageWritingFocus?.addEventListener("click", () => {
+  setWritingFocus(!document.body.classList.contains("writing-focus"));
+});
+
 els.stageNoteEdit?.addEventListener("click", async () => {
   if (!stageNoteEditing) {
     stageNoteEditing = true;
@@ -5030,6 +5116,15 @@ document.addEventListener("visibilitychange", () => {
 });
 
 ensureLegacyStatsCaptured();
+loadStageNoteColumn();
+try {
+  if (localStorage.getItem(STORAGE_WRITING_FOCUS) === "1") setWritingFocus(true);
+} catch {
+  /* ignore */
+}
+bindStageSplitter();
+syncWritingFocusButton();
+
 applyTheme();
 applyDomI18n(document);
 els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
@@ -5057,10 +5152,9 @@ document.addEventListener(
   },
   { once: true, passive: true }
 );
-if (localStorage.getItem(STORAGE_NOTES_OPEN) == null && !isMobileNotesDrawer()) {
-  persistNotesOpen(true);
-}
-// Notes are a dedicated view now — do not auto-dock over the study stage.
+// Notes are a dedicated full-page view — never auto-open over Foco.
+persistNotesOpen(false);
+applyNotesOpen(false);
 if (!isMobileNotesDrawer() && window.matchMedia("(min-width: 901px)").matches) {
   openSubjectsRail();
 }
@@ -5170,6 +5264,8 @@ window.__pomodoroTest = {
   fetchExternalProviders,
   consumeAuthRedirectError,
   ensureKatexReady,
+  openPrintHtml,
+  notesToPrintHtml,
   getSettings: () => settings,
   setLatex: async (on) => {
     settings = { ...settings, latex: Boolean(on) };
@@ -5193,6 +5289,8 @@ window.__pomodoroTest = {
   normalizeSessionPlan,
   openAgenda,
   closeAgenda,
+  openNotes,
+  closeNotes,
   openScheduleModal,
   closeScheduleModal,
   renderAgenda,
