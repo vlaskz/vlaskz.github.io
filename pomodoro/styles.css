@@ -2542,6 +2542,12 @@ body.notes-drawer-open {
   min-width: 8rem;
 }
 
+.settings-version {
+  margin: 0.85rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
 .app-footer-links {
   width: 100%;
   margin: var(--space-3) 0 0;

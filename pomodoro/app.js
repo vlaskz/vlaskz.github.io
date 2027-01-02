@@ -229,6 +229,7 @@ import {
 } from "./gcal.js";
 import { uiAlert, uiConfirm, uiPrompt } from "./ui-dialog.js";
 import { bindDadosPanel } from "./dados-panel.js";
+import { APP_BUILD } from "./build-id.js";
 
 const STORAGE_SETTINGS = "pomodoro.settings.v1";
 const STORAGE_STATS = "pomodoro.stats.v1";
@@ -2491,7 +2492,7 @@ async function clearAllHistory() {
 
 /* -------------------- Auth / sync -------------------- */
 
-function showToast(message, { tone = "info", actionLabel = "", onAction = null, duration = 4200 } = {}) {
+function showToast(message, { tone = "info", actionLabel = "", onAction = null, duration = 4200, sticky = false } = {}) {
   if (!els.toastHost || !message) return;
   const el = document.createElement("div");
   el.className = `toast toast-${tone}${actionLabel ? " toast-undo" : ""}`;
@@ -2512,12 +2513,14 @@ function showToast(message, { tone = "info", actionLabel = "", onAction = null, 
   }
   els.toastHost.appendChild(el);
   requestAnimationFrame(() => el.classList.add("is-in"));
+  if (sticky) return el;
   setTimeout(() => {
     if (!el.isConnected) return;
     el.classList.remove("is-in");
     el.classList.add("is-out");
     setTimeout(() => el.remove(), 280);
   }, duration);
+  return el;
 }
 
 function setStatus(el, message, { tone = "info" } = {}) {
@@ -5335,11 +5338,90 @@ function onKeydown(event) {
   }
 }
 
+const SW_RELOAD_FLAG = "pomodoro.swUpdateReload.v1";
+const SW_UPDATE_MS = 30 * 60 * 1000;
+let swRegistration = null;
+let swUpdateToastShown = false;
+let swReloading = false;
+
+function renderAppVersion() {
+  const el = document.getElementById("settings-app-version");
+  if (el) el.textContent = APP_BUILD;
+}
+
+async function applyAppUpdate() {
+  try {
+    await flushAllEditors();
+  } catch (err) {
+    console.error(err);
+  }
+  const waiting = swRegistration?.waiting;
+  const reloadOnce = () => {
+    if (swReloading) return;
+    swReloading = true;
+    if (sessionStorage.getItem(SW_RELOAD_FLAG) === APP_BUILD) return;
+    sessionStorage.setItem(SW_RELOAD_FLAG, APP_BUILD);
+    location.reload();
+  };
+  if (!waiting) {
+    reloadOnce();
+    return;
+  }
+  navigator.serviceWorker.addEventListener("controllerchange", reloadOnce);
+  waiting.postMessage("SKIP_WAITING");
+  window.setTimeout(reloadOnce, 4000);
+}
+
+function offerAppUpdate() {
+  if (!swRegistration?.waiting || !navigator.serviceWorker.controller) return;
+  if (swUpdateToastShown) return;
+  swUpdateToastShown = true;
+  showToast(t("update.available"), {
+    actionLabel: t("update.action"),
+    sticky: true,
+    onAction: () => applyAppUpdate(),
+  });
+}
+
+function watchServiceWorker(registration) {
+  swRegistration = registration;
+  offerAppUpdate();
+  registration.addEventListener("updatefound", () => {
+    const worker = registration.installing;
+    if (!worker) return;
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "installed") offerAppUpdate();
+    });
+  });
+}
+
+async function checkForAppUpdate() {
+  if (!swRegistration) return;
+  try {
+    await swRegistration.update();
+  } catch {
+    /* offline or blocked */
+  }
+  offerAppUpdate();
+}
+
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
+  if (sessionStorage.getItem(SW_RELOAD_FLAG)) sessionStorage.removeItem(SW_RELOAD_FLAG);
+  const start = () => {
+    navigator.serviceWorker
+      .register("./sw.js", { updateViaCache: "none" })
+      .then((registration) => {
+        watchServiceWorker(registration);
+        return checkForAppUpdate();
+      })
+      .catch(() => {});
+  };
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start);
+  window.setInterval(() => {
+    void checkForAppUpdate();
+  }, SW_UPDATE_MS);
 }
 
 /* events */
@@ -7150,6 +7232,7 @@ document.addEventListener("visibilitychange", () => {
     setAmbientTick(true, settings.soundVolume);
   }
   if (document.visibilityState === "visible" && currentUser) scheduleSync();
+  if (document.visibilityState === "visible") void checkForAppUpdate();
 });
 window.addEventListener("pagehide", () => {
   void flushAllEditors();
@@ -7179,6 +7262,7 @@ applyTheme();
 applyLocale(getLocale());
 els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
 resetPhaseTiming();
+renderAppVersion();
 registerServiceWorker();
 renderAccount();
 refreshOAuthButtons({ force: true });
@@ -7397,4 +7481,6 @@ window.__pomodoroTest = {
   deleteDocumentWithUndo,
   openDadosPanel,
   closeDadosPanel,
+  checkForAppUpdate,
+  getAppBuild: () => APP_BUILD,
 };
