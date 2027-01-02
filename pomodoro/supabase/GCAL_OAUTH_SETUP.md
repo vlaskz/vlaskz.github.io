@@ -34,3 +34,9 @@ supabase functions deploy gcal-oauth --project-ref zcfchcuoighgdsajedql
 ```
 
 Or use the Dashboard to create function `gcal-oauth` from `supabase/functions/gcal-oauth/index.ts`.
+
+
+## Issue hygiene
+
+- Code for Calendar permanence shipped in PR https://github.com/vlaskz/vlaskz.github.io/pull/85.
+- Until `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_CLIENT_ID` are set on the Edge Function, issue #76 remains open (refresh returns `SECRET_MISSING`).
