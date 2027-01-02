@@ -7786,3 +7786,16 @@ html {
   .landing-mascot { width: min(100%, 250px); }
   .landing-benefits { display: none; }
 }
+
+
+.save-status {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  color: var(--muted, #6b645c);
+  min-height: 1.1em;
+}
+.save-status[data-status="saving"] { opacity: 0.85; }
+.save-status[data-status="saved"] { color: var(--ok, #2f6b4f); }
+.save-status[data-status="offline"] { color: var(--warn, #8a5a2b); }
+.stage-save-status { margin: 0.4rem 0.75rem 0; }
