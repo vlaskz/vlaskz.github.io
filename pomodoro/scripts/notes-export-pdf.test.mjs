@@ -196,7 +196,7 @@ const pdftotext = requirePdftotext();
 
 try {
   for (const testCase of cases) {
-    const html = notesToPrintHtml(testCase.notes, {
+    const html = await notesToPrintHtml(testCase.notes, {
       timers: testCase.timers || [],
       renderMarkdown: render,
       title: testCase.title,
