@@ -36,6 +36,8 @@ const ASSETS = [
   "./manifest.webmanifest",
   "./icons/logo.svg",
   "./icons/logo-simple.svg",
+  "./icons/pdf-crow.svg",
+  "./icons/pdf-crow.png",
   "./icons/favicon.svg",
   "./icons/icon.svg",
   "./icons/favicon.ico",
