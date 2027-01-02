@@ -5,6 +5,7 @@ import {
   getAllScheduledSessions,
   getAllSessions,
   getAllStudyCycles,
+  getAllStudyReviews,
   getAllStudyPlans,
   getAllStudyTopics,
   getAllTimers,
@@ -14,6 +15,7 @@ import {
   putScheduledSession,
   putSession,
   putStudyCycle,
+  putStudyReview,
   putStudyPlan,
   putStudyTopic,
   putTimer,
@@ -252,7 +254,7 @@ function isMissingStudyTable(error) {
   return (
     code === "42P01" ||
     code === "PGRST205" ||
-    /study_plans|study_topics|study_cycles/i.test(message)
+    /study_plans|study_topics|study_cycles|study_reviews/i.test(message)
   );
 }
 
@@ -531,6 +533,56 @@ export async function pushStudyCycles(locals) {
   return { upserted: payload.length };
 }
 
+export function reviewToRemote(local) {
+  return {
+    id: local.id,
+    topic_id: local.topicId,
+    due_day: local.dueDay,
+    interval_days: Number(local.intervalDays) || 1,
+    step: Number(local.step) || 0,
+    ease: Number(local.ease) || 2.5,
+    status: local.status || "pending",
+    grade: local.grade || null,
+    created_at: local.createdAt,
+    updated_at: local.updatedAt,
+    deleted_at: local.deletedAt,
+  };
+}
+
+export function reviewFromRemote(remote) {
+  return {
+    id: remote.id,
+    topicId: remote.topic_id,
+    dueDay: String(remote.due_day || "").slice(0, 10),
+    intervalDays: Number(remote.interval_days) || 1,
+    step: Number(remote.step) || 0,
+    ease: Number(remote.ease) || 2.5,
+    status: remote.status || "pending",
+    grade: remote.grade || null,
+    createdAt: remote.created_at || remote.updated_at,
+    updatedAt: remote.updated_at || remote.created_at,
+    deletedAt: remote.deleted_at ?? null,
+  };
+}
+
+export async function pullStudyReviewsSince(sinceIso) {
+  const { supabase } = await requireAuthedClient();
+  let query = supabase.from("study_reviews").select("*").order("updated_at", { ascending: true });
+  if (sinceIso) query = query.gt("updated_at", sinceIso);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map(reviewFromRemote);
+}
+
+export async function pushStudyReviews(locals) {
+  if (!locals.length) return { upserted: 0 };
+  const { supabase, session } = await requireAuthedClient();
+  const payload = locals.map((row) => ({ ...reviewToRemote(row), user_id: session.user.id }));
+  const { error } = await supabase.from("study_reviews").upsert(payload, { onConflict: "id" });
+  if (error) throw error;
+  return { upserted: payload.length };
+}
+
 export async function pushStudyTopics(locals) {
   if (!locals.length) return { upserted: 0 };
   const { supabase, session } = await requireAuthedClient();
@@ -569,6 +621,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const localPlans = await getAllStudyPlans({ includeDeleted: true });
     const localTopics = await getAllStudyTopics({ includeDeleted: true });
     const localCycles = await getAllStudyCycles({ includeDeleted: true });
+    const localReviews = await getAllStudyReviews({ includeDeleted: true });
 
     const remoteSessions = await pullSessionsSince(since);
     const remoteNotes = await pullNotesSince(since);
@@ -592,11 +645,13 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     let remotePlans = [];
     let remoteTopics = [];
     let remoteCycles = [];
+    let remoteReviews = [];
     let studySyncOk = true;
     try {
       remotePlans = await pullStudyPlansSince(since);
       remoteTopics = await pullStudyTopicsSince(since);
       remoteCycles = await pullStudyCyclesSince(since);
+      remoteReviews = await pullStudyReviewsSince(since);
     } catch (err) {
       studySyncOk = false;
       if (!isMissingStudyTable(err)) throw err;
@@ -615,6 +670,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
       await mergeRemoteIntoLocal(localPlans, remotePlans, (r) => r.id, putStudyPlan);
       await mergeRemoteIntoLocal(localTopics, remoteTopics, (r) => r.id, putStudyTopic);
       await mergeRemoteIntoLocal(localCycles, remoteCycles, (r) => r.id, putStudyCycle);
+      await mergeRemoteIntoLocal(localReviews, remoteReviews, (r) => r.id, putStudyReview);
     }
 
     const sessionsToPush = localSessions.filter(
@@ -635,6 +691,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const afterPlans = await getAllStudyPlans({ includeDeleted: true });
     const afterTopics = await getAllStudyTopics({ includeDeleted: true });
     const afterCycles = await getAllStudyCycles({ includeDeleted: true });
+    const afterReviews = await getAllStudyReviews({ includeDeleted: true });
     const pushS = afterSessions.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushN = afterNotes.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushT = afterTimers.filter((row) => !since || String(row.updatedAt) > String(since));
@@ -643,6 +700,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const pushPlans = afterPlans.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushTopics = afterTopics.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushCycles = afterCycles.filter((row) => !since || String(row.updatedAt) > String(since));
+    const pushReviews = afterReviews.filter((row) => !since || String(row.updatedAt) > String(since));
 
     await pushTimers(pushT.length ? pushT : timersToPush);
     await pushSessions(pushS.length ? pushS : sessionsToPush);
@@ -666,6 +724,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
         await pushStudyPlans(pushPlans);
         await pushStudyTopics(pushTopics);
         await pushStudyCycles(pushCycles);
+        await pushStudyReviews(pushReviews);
       } catch (err) {
         if (!isMissingStudyTable(err)) throw err;
       }
@@ -717,6 +776,7 @@ export async function uploadAllLocal({ settings } = {}) {
   const plans = await getAllStudyPlans({ includeDeleted: true });
   const topics = await getAllStudyTopics({ includeDeleted: true });
   const cycles = await getAllStudyCycles({ includeDeleted: true });
+  const reviews = await getAllStudyReviews({ includeDeleted: true });
   await pushTimers(timers);
   await pushSessions(sessions);
   await pushNotes(notes);
@@ -734,6 +794,7 @@ export async function uploadAllLocal({ settings } = {}) {
     await pushStudyPlans(plans);
     await pushStudyTopics(topics);
     await pushStudyCycles(cycles);
+    await pushStudyReviews(reviews);
   } catch (err) {
     if (!isMissingStudyTable(err)) throw err;
   }
@@ -750,6 +811,7 @@ export async function uploadAllLocal({ settings } = {}) {
     plans: plans.length,
     topics: topics.length,
     cycles: cycles.length,
+    reviews: reviews.length,
   };
 }
 

@@ -14,13 +14,13 @@
   <meta name="twitter:title" content="StudyOnSteroids" />
   <meta name="twitter:description" content="Precisa de ajuda para estudar?? Study on Steroids! Timer de foco com histórico, notas e sync." />
   <title>StudyOnSteroids</title>
-  <link rel="manifest" href="manifest.webmanifest?v=9816c65818" />
+  <link rel="manifest" href="manifest.webmanifest?v=9a3bb45bbc" />
   <link rel="icon" href="icons/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="fonts.css?v=9816c65818" />
-  <link rel="stylesheet" href="styles.css?v=9816c65818" />
+  <link rel="stylesheet" href="fonts.css?v=9a3bb45bbc" />
+  <link rel="stylesheet" href="styles.css?v=9a3bb45bbc" />
   <script>
     /* Avoid auth CTA flash before modules load */
     (function () {
@@ -531,6 +531,33 @@
               </div>
 
               <div class="foco-idle-cycle neu-inset-panel" id="foco-idle-cycle" hidden data-cycle-hook="82"></div>
+
+              <section class="foco-idle-reviews neu-inset-panel" id="foco-idle-reviews" hidden data-reviews-hook="84">
+                <div class="foco-idle-reviews-head">
+                  <p class="foco-idle-reviews-title" id="foco-idle-reviews-title" data-i18n="revisao.today">Revisões de hoje</p>
+                  <strong id="foco-idle-reviews-count">0</strong>
+                </div>
+                <div id="foco-idle-reviews-list" class="foco-idle-reviews-list"></div>
+                <div class="foco-idle-reviews-settings">
+                  <label>
+                    <span data-i18n="revisao.intervals">Intervalos</span>
+                    <input class="neu-input" id="revisao-intervals" value="1/7/30" />
+                  </label>
+                  <label class="foco-idle-reviews-remind">
+                    <input type="checkbox" id="revisao-reminder" />
+                    <span data-i18n="revisao.reminder">Lembrete</span>
+                  </label>
+                </div>
+              </section>
+
+              <div class="foco-idle-grade neu-inset-panel" id="revisao-grade" hidden>
+                <p data-i18n="revisao.gradePrompt">Como foi esta revisão?</p>
+                <div class="foco-idle-cycle-actions">
+                  <button type="button" class="btn btn-secondary btn-compact" data-review-grade="easy" data-i18n="revisao.easy">Fácil</button>
+                  <button type="button" class="btn btn-secondary btn-compact" data-review-grade="ok" data-i18n="revisao.ok">Ok</button>
+                  <button type="button" class="btn btn-secondary btn-compact" data-review-grade="hard" data-i18n="revisao.hard">Difícil</button>
+                </div>
+              </div>
 
               <section class="stage-next foco-idle-next" id="stage-next" hidden>
                 <div class="stage-next-head">
@@ -1294,6 +1321,10 @@
         <span id="agenda-range-label" data-i18n="agenda.hoursWork">Horas: 06–23</span>
       </button>
     </div>
+    <section class="agenda-reviews" id="agenda-reviews" hidden>
+      <p class="agenda-reviews-title"><span data-i18n="revisao.today">Revisões de hoje</span> <strong id="agenda-reviews-count">0</strong></p>
+      <div id="agenda-reviews-list"></div>
+    </section>
     <p class="agenda-create-hint" data-i18n="agenda.createHint">Clique ou arraste um horário vazio para agendar um bloco de estudo.</p>
     <div class="agenda-gcal-bar glass-surface">
       <label class="switch" title="Mostrar eventos do Google Agenda" data-i18n-title="agenda.gcalShowTitle">
@@ -1480,6 +1511,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=9816c65818"></script>
+  <script type="module" src="app.js?v=9a3bb45bbc"></script>
 </body>
 </html>

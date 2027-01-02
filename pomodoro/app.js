@@ -16,6 +16,7 @@ import {
   getAllSessions,
   getAllScheduled,
   getAllStudyCycles,
+  getAllStudyReviews,
   getAllStudyTopics,
   getAllTimers,
   getDocument,
@@ -35,6 +36,8 @@ import {
   putSession,
   putSessions,
   putStudyCycle,
+  putStudyReview,
+  putStudyReviews,
   putStudyTopic,
   putTimer,
   putTimers,
@@ -253,6 +256,17 @@ import {
   selectCycleItem,
   skipCycle,
 } from "./ciclo.js";
+import {
+  dayKey,
+  dueReviews,
+  gradeReview,
+  isOverdue,
+  loadIntervals,
+  loadReminderEnabled,
+  saveIntervals,
+  saveReminderEnabled,
+  scheduleInitialReviews,
+} from "./revisoes.js";
 import { bindDadosPanel } from "./dados-panel.js";
 import { APP_BUILD } from "./build-id.js";
 
@@ -727,6 +741,8 @@ let documentDraft = { id: null, annotations: [] };
 let timersCache = [];
 let studyTopicsCache = [];
 let studyCycleCache = null;
+let studyReviewsCache = [];
+let activeReviewId = null;
 /** @type {import('./db.js').ScheduledRecord[]} */
 let scheduledCache = [];
 /** @type {string | null} */
@@ -1646,6 +1662,7 @@ function renderFocoIdle({ busy = false } = {}) {
     els.focoIdleTopic.textContent = topicLabel || "";
   }
 
+  renderReviewQueues();
   if (els.focoIdleCycle) {
     const cycle = cycleNow(studyCycleCache, studyTopicsCache) || hooks.cycleNow;
     if (cycle?.subject) {
@@ -2022,6 +2039,8 @@ async function refreshCaches() {
   studyTopicsCache = await getAllStudyTopics();
   const cycles = await getAllStudyCycles();
   studyCycleCache = cycles[0] || null;
+  studyReviewsCache = await getAllStudyReviews();
+  publishReviewHooks();
   if (!timersCache.length) {
     const created = await putTimer(createDefaultTimerRecord());
     timersCache = [created];
@@ -2173,11 +2192,13 @@ async function logPhase(status) {
         studyCycleCache = await putStudyCycle({ ...credited, updatedAt: nowIso() });
       }
     }
+    if (!activeReviewId) await ensureTopicReviews(record.topicId);
   }
   lastLoggedSessionId = record.id;
   await refreshCaches();
   if (!els.historyPanel.hidden) renderHistory();
   if (els.agendaPanel && !els.agendaPanel.hidden) renderAgenda().catch(() => {});
+  renderReviewQueues();
   scheduleSync();
   return record;
 }
@@ -2284,6 +2305,7 @@ async function completePhase() {
   const finished = phaseLabel(finishedPhase);
   const plan = getEffectivePlan();
   await logPhase("concluida");
+  if (finishedPhase === "focus" && activeReviewId) showReviewGrade();
   if (finishedPhase === "focus") {
     await markActiveScheduledDone();
     if (els.taskLabel) els.taskLabel.value = "";
@@ -5451,6 +5473,7 @@ function onAgendaBoardPointerUp() {
 }
 
 async function renderAgenda() {
+  renderReviewQueues();
   if (!els.agendaBoard) return;
   const range = rangeForView(agendaView, agendaAnchor);
   if (els.agendaHeading) els.agendaHeading.textContent = formatAgendaHeading(agendaView, range, getLocale());
@@ -5889,6 +5912,144 @@ function registerServiceWorker() {
 }
 
 /* events */
+function topicTitle(topicId) {
+  return studyTopicsCache.find((row) => row.id === topicId)?.title || t("edital.topic");
+}
+
+function publishReviewHooks() {
+  const pending = dueReviews(studyReviewsCache, dayKey());
+  globalThis.__pomodoroIdleHooks = {
+    ...(globalThis.__pomodoroIdleHooks || {}),
+    pendingReviews: pending,
+  };
+}
+
+function reviewRowsHtml(rows) {
+  const today = dayKey();
+  return rows
+    .slice(0, 4)
+    .map((row) => {
+      const overdue = isOverdue(row, today);
+      return `<div class="foco-idle-review-row${overdue ? " is-overdue" : ""}">
+        <span>${escapeHtml(topicTitle(row.topicId))}${overdue ? ` · ${escapeHtml(t("revisao.overdue"))}` : ""}</span>
+        <button type="button" class="btn btn-secondary btn-compact" data-review-start="${escapeHtml(row.id)}">${escapeHtml(t("revisao.start"))}</button>
+      </div>`;
+    })
+    .join("");
+}
+
+function renderReviewQueues() {
+  publishReviewHooks();
+  const due = dueReviews(studyReviewsCache, dayKey());
+  const intervals = document.getElementById("revisao-intervals");
+  if (intervals && document.activeElement !== intervals) intervals.value = loadIntervals().join("/");
+  const reminder = document.getElementById("revisao-reminder");
+  if (reminder) reminder.checked = loadReminderEnabled();
+  const idle = document.getElementById("foco-idle-reviews");
+  const idleList = document.getElementById("foco-idle-reviews-list");
+  const idleCount = document.getElementById("foco-idle-reviews-count");
+  if (idle && idleList && idleCount) {
+    idle.hidden = due.length === 0;
+    idleCount.textContent = String(due.length);
+    idleList.innerHTML = reviewRowsHtml(due);
+  }
+  const agenda = document.getElementById("agenda-reviews");
+  const agendaList = document.getElementById("agenda-reviews-list");
+  const agendaCount = document.getElementById("agenda-reviews-count");
+  if (agenda && agendaList && agendaCount) {
+    agenda.hidden = due.length === 0;
+    agendaCount.textContent = String(due.length);
+    agendaList.innerHTML = reviewRowsHtml(due);
+  }
+  if (els.idleStatReviews) {
+    els.idleStatReviews.textContent = due.length ? t("idle.stat.reviewsCount", { count: due.length }) : t("idle.stat.reviewsEmpty");
+  }
+  maybeRemindReviews(due.length);
+}
+
+function maybeRemindReviews(count) {
+  if (!count || !loadReminderEnabled() || typeof Notification === "undefined") return;
+  if (Notification.permission !== "granted") return;
+  const stamp = dayKey();
+  try {
+    if (sessionStorage.getItem("pomodoro.revisao.reminded") === stamp) return;
+    sessionStorage.setItem("pomodoro.revisao.reminded", stamp);
+  } catch {
+    /* ignore */
+  }
+  new Notification(t("revisao.today"), { body: t("revisao.reminderBody", { count }) });
+}
+
+async function ensureTopicReviews(topicId) {
+  if (!topicId) return;
+  const existing = (await getAllStudyReviews()).some((row) => row.topicId === topicId && row.status === "pending");
+  if (existing) return;
+  const stamp = nowIso();
+  const rows = scheduleInitialReviews(topicId, dayKey(), loadIntervals()).map((row) => ({
+    ...row,
+    id: createId(),
+    createdAt: stamp,
+    updatedAt: stamp,
+    deletedAt: null,
+  }));
+  if (rows.length) await putStudyReviews(rows);
+}
+
+async function startReview(reviewId) {
+  const review = studyReviewsCache.find((row) => row.id === reviewId) || (await getAllStudyReviews()).find((row) => row.id === reviewId);
+  if (!review || running) return;
+  activeReviewId = review.id;
+  saveActiveTopicId(review.topicId);
+  const topic = studyTopicsCache.find((row) => row.id === review.topicId);
+  const parent = topic?.parentId ? studyTopicsCache.find((row) => row.id === topic.parentId) : topic;
+  const timer = await ensureSubjectTimer(parent?.title || topic?.title || "Geral");
+  await selectIdleSubject(timer.id);
+  applySessionPlan(normalizeSessionPlan({ focus: 15, shortBreak: 5, longBreak: 15, sessionsUntilLong: 4, custom: true }), { reset: true });
+  if (els.taskLabel) els.taskLabel.value = topic?.title || "";
+  const note = notesCache.find((row) => !row.deletedAt && row.topicId === review.topicId);
+  const doc = documentsCache.find((row) => !row.deletedAt && row.topicId === review.topicId);
+  if (note) {
+    await openNotes();
+    await startNoteEditor(note, { reading: true });
+  } else if (doc) {
+    await openDocuments();
+    await startDocumentEditor(doc);
+    document.getElementById("document-mode-read")?.click();
+  }
+  syncChromeNav("foco");
+  start();
+  render(true);
+}
+
+function showReviewGrade() {
+  const box = document.getElementById("revisao-grade");
+  if (box) box.hidden = false;
+}
+
+async function finishReviewGrade(grade) {
+  const review = studyReviewsCache.find((row) => row.id === activeReviewId);
+  const box = document.getElementById("revisao-grade");
+  if (box) box.hidden = true;
+  if (!review) {
+    activeReviewId = null;
+    return;
+  }
+  const graded = gradeReview(review, grade, { today: dayKey(), intervals: loadIntervals() });
+  await putStudyReview({ ...graded.done, updatedAt: nowIso() });
+  await putStudyReview({ ...graded.next, id: createId(), createdAt: nowIso(), updatedAt: nowIso(), deletedAt: null });
+  if (grade !== "hard") {
+    const topic = studyTopicsCache.find((row) => row.id === review.topicId);
+    if (topic && topic.status !== "mastered") {
+      await putStudyTopic({ ...topic, status: grade === "easy" ? "mastered" : "reviewed", updatedAt: nowIso() });
+    }
+  }
+  activeReviewId = null;
+  await refreshCaches();
+  renderReviewQueues();
+  renderFocoIdle();
+  scheduleSync();
+}
+
 async function ensureSubjectTimer(title) {
   const key = normalizeTimerNameKey(title || "");
   let timer = liveTimers().find((row) => normalizeTimerNameKey(row.name || row.subject) === key);
@@ -5936,6 +6097,31 @@ els.focoIdleCycle?.addEventListener("change", async (event) => {
   studyCycleCache = await putStudyCycle({ ...selectCycleItem(studyCycleCache, event.target.value), updatedAt: nowIso() });
   renderFocoIdle();
   scheduleSync();
+});
+
+document.getElementById("foco-idle-reviews")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-review-start]");
+  if (btn) void startReview(btn.getAttribute("data-review-start"));
+});
+document.getElementById("agenda-reviews")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-review-start]");
+  if (btn) void startReview(btn.getAttribute("data-review-start"));
+});
+document.getElementById("revisao-grade")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-review-grade]");
+  if (btn) void finishReviewGrade(btn.getAttribute("data-review-grade"));
+});
+document.getElementById("revisao-intervals")?.addEventListener("change", (event) => {
+  saveIntervals(event.target.value);
+  event.target.value = loadIntervals().join("/");
+});
+document.getElementById("revisao-reminder")?.addEventListener("change", async (event) => {
+  const on = Boolean(event.target.checked);
+  saveReminderEnabled(on);
+  if (on && typeof Notification !== "undefined" && Notification.permission === "default") {
+    await Notification.requestPermission();
+  }
+  renderReviewQueues();
 });
 
 els.btnToggle.addEventListener("click", () => {
@@ -8123,6 +8309,8 @@ window.__pomodoroTest = {
   renderAgenda,
   renderStudyStage,
   renderFocoIdle,
+  completePhase,
+  finishReviewGrade,
   openShortcutsSheet,
   closeShortcutsSheet,
   setSideTab,

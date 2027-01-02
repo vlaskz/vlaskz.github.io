@@ -9563,6 +9563,20 @@ html.ctx-menu-open body {
 .foco-idle-cycle-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 .foco-idle-cycle-actions select { min-height: 2rem; max-width: 12rem; }
 .stage-idle.has-cycle .foco-idle-seq-wrap { display: none; }
+.foco-idle-reviews, .foco-idle-grade, .agenda-reviews {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 14px;
+}
+.foco-idle-reviews[hidden], .foco-idle-grade[hidden], .agenda-reviews[hidden] { display: none !important; }
+.foco-idle-reviews-head, .agenda-reviews-title { display: flex; justify-content: space-between; gap: 0.4rem; margin: 0; }
+.foco-idle-reviews-title { margin: 0; font-weight: 700; }
+.foco-idle-review-row { display: flex; justify-content: space-between; gap: 0.4rem; align-items: center; font-size: 0.8rem; }
+.foco-idle-review-row.is-overdue { color: var(--text-muted); }
+.foco-idle-reviews-settings { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.foco-idle-reviews-settings input[type="text"], .foco-idle-reviews-settings #revisao-intervals { width: 6.5rem; }
+.agenda-reviews { margin: 0 0 0.4rem; }
 .ciclo-list { display: grid; gap: 0.55rem; }
 .ciclo-row { display: grid; gap: 0.25rem; padding: 0.4rem 0; }
 .ciclo-row label { display: flex; justify-content: space-between; gap: 0.4rem; align-items: center; font-size: 0.78rem; }
