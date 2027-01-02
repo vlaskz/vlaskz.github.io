@@ -304,6 +304,13 @@ const els = {
   stageNextStart: document.getElementById("stage-next-start"),
   stageRunSubject: document.getElementById("stage-run-subject"),
   stageRunGoal: document.getElementById("stage-run-goal"),
+  stageRunAsideSubject: document.getElementById("stage-run-aside-subject"),
+  stageRunAsideGoal: document.getElementById("stage-run-aside-goal"),
+  stageRunNext: document.getElementById("stage-run-next"),
+  stageRunNextKicker: document.getElementById("stage-run-next-kicker"),
+  stageRunNextTitle: document.getElementById("stage-run-next-title"),
+  stageRunNextWhen: document.getElementById("stage-run-next-when"),
+  stageRunSubjects: document.getElementById("stage-run-subjects"),
   stageRunNote: document.getElementById("stage-run-note"),
   stageRunNoteTitle: document.getElementById("stage-run-note-title"),
   stageRunNoteBody: document.getElementById("stage-run-note-body"),
@@ -1142,10 +1149,10 @@ function renderStageNotePanel(note, linksExtra = []) {
     els.stageRunNoteBody.hidden = stageNoteEditing || !hasBody;
     els.stageRunNoteBody.innerHTML = hasBody ? renderNoteMarkdown(note.body, { limit: 2400 }) : "";
   }
-  // Empty invite: large click-to-type surface (not a "tap Edit" prompt).
+  // Empty invite fills the note area until the user clicks to type.
   if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = hasBody || stageNoteEditing;
   if (els.stageRunNoteEditor) {
-    const showEditor = stageNoteEditing || !hasBody;
+    const showEditor = stageNoteEditing;
     els.stageRunNoteEditor.hidden = !showEditor;
     if (showEditor && document.activeElement !== els.stageRunNoteEditor) {
       els.stageRunNoteEditor.value = note?.body || "";
@@ -1153,15 +1160,12 @@ function renderStageNotePanel(note, linksExtra = []) {
     }
   }
   if (els.stageNoteEdit) {
-    const editLabel = stageNoteEditing || !hasBody ? t("stage.save") : t("stage.edit");
+    const editLabel = stageNoteEditing ? t("stage.save") : t("stage.edit");
     els.stageNoteEdit.setAttribute("aria-label", editLabel);
     els.stageNoteEdit.setAttribute("title", editLabel);
-    els.stageNoteEdit.setAttribute(
-      "data-i18n-aria-label",
-      stageNoteEditing || !hasBody ? "stage.save" : "stage.edit"
-    );
+    els.stageNoteEdit.setAttribute("data-i18n-aria-label", stageNoteEditing ? "stage.save" : "stage.edit");
     const use = els.stageNoteEdit.querySelector("use");
-    if (use) use.setAttribute("href", stageNoteEditing || !hasBody ? "#i-save" : "#i-edit");
+    if (use) use.setAttribute("href", stageNoteEditing ? "#i-save" : "#i-edit");
   }
   syncWritingFocusButton();
   if (els.stageRunLinks) els.stageRunLinks.innerHTML = formatLinksHtml(links);
@@ -1212,6 +1216,8 @@ function renderStudyStage() {
   const goal = els.taskLabel?.value?.trim() || scheduled?.title || "";
   if (els.stageRunSubject) els.stageRunSubject.textContent = subject;
   if (els.stageRunGoal) els.stageRunGoal.textContent = goal || t("stage.noGoal");
+  if (els.stageRunAsideSubject) els.stageRunAsideSubject.textContent = subject;
+  if (els.stageRunAsideGoal) els.stageRunAsideGoal.textContent = goal || t("stage.noGoal");
 
   if (busy) {
     const note = resolveSessionNote();
@@ -1220,6 +1226,21 @@ function renderStudyStage() {
   if (els.sessionPlanRunning) {
     els.sessionPlanRunning.hidden = !busy;
     if (busy) els.sessionPlanRunning.textContent = planSummary(getEffectivePlan());
+  }
+
+  // Upcoming block preview in the running aside (skip the active scheduled one).
+  if (els.stageRunNext) {
+    const upcoming =
+      busy &&
+      pickNextScheduled(scheduledCache.filter((s) => !activeScheduledId || s.id !== activeScheduledId));
+    if (!upcoming) {
+      els.stageRunNext.hidden = true;
+    } else {
+      els.stageRunNext.hidden = false;
+      if (els.stageRunNextKicker) els.stageRunNextKicker.textContent = t("stage.nextSession");
+      if (els.stageRunNextTitle) els.stageRunNextTitle.textContent = upcoming.title || upcoming.subject || t("stage.studyDefault");
+      if (els.stageRunNextWhen) els.stageRunNextWhen.textContent = formatScheduledWhen(upcoming);
+    }
   }
 }
 
@@ -1513,8 +1534,9 @@ function renderSessionPlan() {
   const plan = getEffectivePlan();
   if (els.sessionPlanSummary) els.sessionPlanSummary.textContent = planSummary(plan);
   if (els.sessionPlanRunning) {
-    els.sessionPlanRunning.hidden = false;
-    els.sessionPlanRunning.textContent = planSummary(plan);
+    const busy = running || (remainingMs > 0 && remainingMs < durationMs && phase === "focus");
+    els.sessionPlanRunning.hidden = !busy;
+    if (busy) els.sessionPlanRunning.textContent = planSummary(plan);
   }
   if (els.sessionPlanPresets) {
     els.sessionPlanPresets.innerHTML = SESSION_PRESETS.map((preset) => {
@@ -4637,6 +4659,7 @@ els.btnPause?.addEventListener("click", () => {
 els.btnReset.addEventListener("click", () => resetPhase());
 els.btnSkip.addEventListener("click", () => skip());
 els.btnPickSubject?.addEventListener("click", () => openSubjectsRail());
+els.stageRunSubjects?.addEventListener("click", () => openSubjectsRail());
 els.stageNextStart?.addEventListener("click", async () => {
   const id = els.stageNext?.dataset.scheduledId;
   if (id) await startScheduledSession(id);
@@ -4971,7 +4994,7 @@ els.stageWritingFocus?.addEventListener("click", () => {
 
 els.stageNoteEdit?.addEventListener("click", async () => {
   const existing = resolveSessionNote();
-  if (stageNoteEditing || !existing?.body?.trim()) {
+  if (stageNoteEditing) {
     // Save inline session note from the stage textarea.
     const body = els.stageRunNoteEditor?.value || "";
     const now = nowIso();
