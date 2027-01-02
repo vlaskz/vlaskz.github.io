@@ -502,18 +502,32 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   await shot(page, "phase-c-documents.png");
 }
 
-// Issue #27: SVG tabbar + appearance accents
+// Issue #27: SVG tabbar + icon-only controls + appearance accents
 {
   const visual = await page.evaluate(() => {
     const svgIcon = document.querySelector("#tabbar-foco .tabbar-ico use");
     const appearanceBtn = document.querySelector('[data-settings-section="appearance"]');
+    const iconControls = ["btn-pause", "btn-reset", "btn-skip", "stage-writing-focus", "stage-note-open-panel", "stage-note-edit", "note-new", "notes-export-pdf"];
+    const icons = Object.fromEntries(
+      iconControls.map((id) => {
+        const el = document.getElementById(id);
+        return [id, Boolean(el?.querySelector("svg use")) && Boolean(el.getAttribute("aria-label") || el.getAttribute("title"))];
+      })
+    );
+    const glyphs = Array.from(document.querySelectorAll("button")).filter((b) => /^[‹›▶▦◈✎]$/.test((b.textContent || "").trim()));
     return {
       tabSvg: Boolean(svgIcon),
       appearance: Boolean(appearanceBtn),
+      icons,
+      glyphButtons: glyphs.map((b) => b.id || b.textContent),
     };
   });
   if (!visual.tabSvg) fail("tabbar SVG icons missing");
   if (!visual.appearance) fail("appearance settings missing");
+  for (const [id, ok] of Object.entries(visual.icons || {})) {
+    if (!ok) fail(`icon control missing svg/tooltip: ${id}`);
+  }
+  if (visual.glyphButtons?.length) fail(`glyph text buttons remain: ${visual.glyphButtons.join(",")}`);
   await page.click("#settings-open");
   await page.waitForTimeout(200);
   await page.locator('[data-settings-section="appearance"]').click({ force: true });
@@ -546,19 +560,25 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
     api.applyLocale("en");
     const enNav = document.querySelector("#tabbar-foco span[data-i18n], #tabbar-foco [data-i18n]")?.textContent
       || document.querySelector("#tabbar-foco")?.innerText;
-    const enPause = document.getElementById("btn-pause")?.textContent || "";
+    const enPause = document.getElementById("btn-pause")?.getAttribute("aria-label")
+      || document.getElementById("btn-pause")?.textContent
+      || "";
     const enSession = document.getElementById("session-meta")?.textContent || "";
     api.applyLocale("pt-BR");
     api.render?.(true);
+    const labelOf = (id) => {
+      const el = document.getElementById(id);
+      return (el?.getAttribute("aria-label") || el?.getAttribute("title") || el?.textContent || "").trim();
+    };
     const pt = {
       foco: document.querySelector("#nav-foco")?.textContent?.trim(),
       notas: document.querySelector("#notes-open")?.textContent?.trim(),
-      pause: document.getElementById("btn-pause")?.textContent?.trim(),
-      panel: document.getElementById("stage-note-open-panel")?.textContent?.trim(),
-      writing: document.getElementById("stage-writing-focus")?.textContent?.trim(),
-      reset: document.getElementById("btn-reset")?.textContent?.trim(),
+      pause: labelOf("btn-pause"),
+      panel: labelOf("stage-note-open-panel"),
+      writing: labelOf("stage-writing-focus"),
+      reset: labelOf("btn-reset"),
       subjects: document.querySelector("#subjects-rail h2, .subjects-rail h2, [data-i18n='subjects.title']")?.textContent?.trim(),
-      newNote: document.getElementById("note-new")?.textContent?.trim(),
+      newNote: labelOf("note-new"),
       lang: document.documentElement.lang,
     };
     return {
