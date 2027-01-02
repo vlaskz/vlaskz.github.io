@@ -1,4 +1,4 @@
-/** Styled confirm / prompt / alert dialogs for the Pomodoro design system. */
+/** Styled confirm / prompt / alert dialogs for the SOS design system. */
 
 let host = null;
 let activeResolve = null;
@@ -132,7 +132,7 @@ function openDialog(opts) {
     document.body.classList.add("ui-dialog-open");
     el.dataset.dismissible = opts.dismissible === false ? "0" : "1";
 
-    el.querySelector("#ui-dialog-title").textContent = opts.title || "Pomodoro";
+    el.querySelector("#ui-dialog-title").textContent = opts.title || "SOS";
     el.querySelector("#ui-dialog-body").textContent = opts.message || "";
     el.querySelector("#ui-dialog-body").hidden = !opts.message;
 

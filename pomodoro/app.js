@@ -783,7 +783,7 @@ function applyTheme() {
   const nextKey = theme === "dark" ? "theme.next.light" : "theme.next.dark";
   els.themeToggle?.setAttribute("aria-label", t("theme.toggle", { next: t(nextKey) }));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dark" ? "#2b2f3a" : "#e6e9ef");
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#2b2f3a" : "#c2a0f4");
   applyAccentVars(themeColors, theme === "dark" ? "dark" : "light");
   updateThemeContrastHint();
 }
@@ -1046,9 +1046,13 @@ function updateDocumentTitle() {
   const clock = formatTime(remainingMs);
   if (!running && remainingMs > 0 && remainingMs < durationMs) {
     document.title = t("app.title.paused", { clock });
-  } else {
-    document.title = t("app.title.running", { clock, phase: phaseLabel() });
+    return;
   }
+  const timer = typeof getActiveTimer === "function" ? getActiveTimer() : null;
+  const scheduled = activeScheduledId ? scheduledCache.find((s) => s.id === activeScheduledId) : null;
+  const subject = scheduled?.subject || timer?.subject || timer?.name || "";
+  const label = phase === "focus" && subject ? subject : phaseLabel();
+  document.title = t("app.title.running", { clock, label, phase: label });
 }
 
 function updateAtmosphere() {
@@ -2049,27 +2053,27 @@ async function exportJson() {
     notes: notesCache,
     timers: timersCache,
   });
-  downloadBlob(JSON.stringify(payload, null, 2), stampFilename("pomodoro-backup", "json"), "application/json;charset=utf-8");
+  downloadBlob(JSON.stringify(payload, null, 2), stampFilename("sos-backup", "json"), "application/json;charset=utf-8");
 }
 
 async function exportCsv() {
   await refreshCaches();
-  downloadBlob(sessionsToCsv(sessionsCache), stampFilename("pomodoro-sessoes", "csv"), "text/csv;charset=utf-8");
+  downloadBlob(sessionsToCsv(sessionsCache), stampFilename("sos-sessoes", "csv"), "text/csv;charset=utf-8");
 }
 
 async function exportNotesCsv() {
   await refreshCaches();
-  downloadBlob(notesToCsv(notesCache), stampFilename("pomodoro-notas", "csv"), "text/csv;charset=utf-8");
+  downloadBlob(notesToCsv(notesCache), stampFilename("sos-notas", "csv"), "text/csv;charset=utf-8");
 }
 
 async function exportNotesPdf() {
   await refreshCaches();
-  await exportNotesAsPdf(notesCache, "Todas as notas — Pomodoro");
+  await exportNotesAsPdf(notesCache, "Todas as notas — SOS");
 }
 
 async function exportAgendaCsv() {
   await refreshCaches();
-  downloadBlob(scheduledToCsv(scheduledCache), stampFilename("pomodoro-agenda", "csv"), "text/csv;charset=utf-8");
+  downloadBlob(scheduledToCsv(scheduledCache), stampFilename("sos-agenda", "csv"), "text/csv;charset=utf-8");
 }
 
 async function exportXlsx() {
@@ -2082,7 +2086,7 @@ async function exportXlsx() {
       notes: notesCache,
       documents: documentsCache,
     });
-    downloadBlob(blob, stampFilename("pomodoro-planilha", "xlsx"));
+    downloadBlob(blob, stampFilename("sos-planilha", "xlsx"));
   } catch (err) {
     showToast(err instanceof Error ? err.message : "Falha ao gerar XLSX.", { tone: "error" });
   }
@@ -2094,7 +2098,7 @@ async function exportDocsPdf() {
   const win = exportNotesDocumentsPdf(documentsCache, {
     timers: timersCache,
     renderMarkdown: (src) => renderNoteMarkdown(src),
-    title: "Documentos — Pomodoro",
+    title: "Documentos — SOS",
     theme: theme === "dark" ? "dark" : "light",
   });
   if (!win) showToast(t("toast.allowPopups"), { tone: "warn" });
@@ -2112,7 +2116,7 @@ async function exportOdt() {
       return;
     }
     const blob = await buildOdtBlob(docs);
-    downloadBlob(blob, stampFilename("pomodoro-texto", "odt"), "application/vnd.oasis.opendocument.text");
+    downloadBlob(blob, stampFilename("sos-texto", "odt"), "application/vnd.oasis.opendocument.text");
   } catch (err) {
     showToast(err instanceof Error ? err.message : "Falha ao gerar ODT.", { tone: "error" });
   }
@@ -2120,7 +2124,7 @@ async function exportOdt() {
 
 async function exportTimersCsv() {
   await refreshCaches();
-  downloadBlob(timersToCsv(timersCache), stampFilename("pomodoro-timers", "csv"), "text/csv;charset=utf-8");
+  downloadBlob(timersToCsv(timersCache), stampFilename("sos-timers", "csv"), "text/csv;charset=utf-8");
 }
 
 function resetImportUi() {
@@ -3040,7 +3044,7 @@ async function exportNotesAsPdf(notes, title) {
   const html = notesToPrintHtml(list, {
     timers: timersCache,
     renderMarkdown: (src) => renderNoteMarkdown(src),
-    title: title || "Notas — Pomodoro",
+    title: title || "Notas — SOS",
     theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
   });
   const win = openPrintHtml(html);
@@ -5250,7 +5254,7 @@ els.documentsEditorBack?.addEventListener("click", () => {
   hideDocumentEditor();
 });
 els.notesExportPdf?.addEventListener("click", async () => {
-  await exportNotesAsPdf(currentFilteredNotes(), "Notas filtradas — Pomodoro");
+  await exportNotesAsPdf(currentFilteredNotes(), "Notas filtradas — SOS");
 });
 els.noteExportPdf?.addEventListener("click", async () => {
   const title = els.noteTitle?.value?.trim() || "Nota";
@@ -5455,7 +5459,7 @@ els.documentsExportZip?.addEventListener("click", async () => {
   await refreshCaches();
   try {
     const blob = await exportObsidianZip(documentsCache, { notes: notesCache, includeNotes: true });
-    downloadBlob(blob, stampFilename("pomodoro-obsidian", "zip"), "application/zip");
+    downloadBlob(blob, stampFilename("sos-obsidian", "zip"), "application/zip");
   } catch (err) {
     showToast(err instanceof Error ? err.message : "Falha ao exportar zip.", { tone: "error" });
   }

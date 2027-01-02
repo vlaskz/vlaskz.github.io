@@ -3,18 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Pomodoro — foque com ciclos clássicos, histórico, notas e sincronização entre aparelhos. Funciona offline e pode ser instalado." />
-  <meta name="theme-color" content="#e6e9ef" />
-  <meta property="og:title" content="Pomodoro — Foque com calma" />
-  <meta property="og:description" content="Timer Pomodoro com histórico, notas e sync. Offline e instalável." />
+  <meta name="description" content="SOS – Study on Steroids: foque com ciclos clássicos, histórico, notas e sincronização entre aparelhos. Funciona offline e pode ser instalado." />
+  <meta name="theme-color" content="#c2a0f4" />
+  <meta property="og:title" content="SOS – Study on Steroids" />
+  <meta property="og:description" content="Precisa de ajuda para estudar?? Study on Steroids! Timer de foco com histórico, notas e sync." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://vlaskz.github.io/pomodoro/" />
   <meta property="og:image" content="https://vlaskz.github.io/pomodoro/icons/icon-512.png" />
   <meta name="twitter:card" content="summary" />
-  <title>Pomodoro — Foque com calma</title>
+  <title>SOS – Study on Steroids</title>
   <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
-  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="fonts.css" />
   <link rel="stylesheet" href="styles.css" />
   <script>
@@ -86,8 +88,11 @@
   <div id="landing" class="landing" hidden>
     <header class="landing-top">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <strong>Pomodoro</strong>
+        <img class="brand-logo" src="icons/brand-crow.png" width="40" height="40" alt="" decoding="async" />
+        <div class="brand-text">
+          <strong data-i18n="app.brand">SOS</strong>
+          <span class="brand-tag" data-i18n="app.tagline">Study on Steroids</span>
+        </div>
       </div>
       <div class="landing-auth-slot">
         <button type="button" class="btn btn-secondary btn-compact auth-when-out" id="landing-login" data-i18n="landing.login">Entrar</button>
@@ -97,30 +102,16 @@
 
     <section class="landing-hero">
       <div class="landing-copy">
-        <p class="landing-eyebrow" data-i18n="landing.eyebrow">Foque. Pause. Repita.</p>
-        <h1 data-i18n="landing.headline">Um Pomodoro limpo para o seu ritmo</h1>
+        <p class="landing-eyebrow" data-i18n="landing.eyebrow">SOS – Study on Steroids</p>
+        <h1 data-i18n="landing.headline">Precisa de ajuda para estudar?? Study on Steroids!</h1>
         <p class="landing-lead" data-i18n="landing.lead">Ciclos clássicos, histórico local, notas ricas e sincronização quando você quiser. Funciona offline e pode ser instalado como app.</p>
         <div class="landing-cta">
           <button type="button" class="btn btn-primary" id="landing-start" data-i18n="landing.cta">Começar agora</button>
           <button type="button" class="btn btn-secondary auth-when-out" id="landing-enter" data-i18n="landing.enter">Já usei — entrar</button>
         </div>
       </div>
-      <div class="landing-visual" aria-hidden="true">
-        <div class="landing-mock">
-          <div class="landing-mock-top">
-            <span class="brand-mark"></span>
-            <strong>Pomodoro</strong>
-          </div>
-          <p class="landing-mock-phase">FOCO</p>
-          <div class="landing-mock-ring">
-            <span>25:00</span>
-          </div>
-          <div class="landing-mock-actions">
-            <span>Reiniciar</span>
-            <span class="is-primary">Iniciar</span>
-            <span>Pular</span>
-          </div>
-        </div>
+      <div class="landing-visual">
+        <img class="landing-mascot" src="icons/brand-crow-512.png" width="512" height="512" alt="Mascote SOS: corvo musculoso de óculos" decoding="async" />
       </div>
     </section>
 
@@ -148,8 +139,8 @@
   <div class="app" id="app-shell" hidden>
     <header class="topbar" id="topbar">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <h1>Pomodoro</h1>
+        <img class="brand-logo brand-logo-app" src="icons/brand-crow.png" width="36" height="36" alt="" decoding="async" />
+        <h1 data-i18n="app.brand">SOS</h1>
       </div>
       <nav class="primary-nav neu-inset-panel" id="primary-nav" data-i18n-aria-label="nav.primary" aria-label="Navegação principal">
         <button type="button" class="nav-seg is-active" id="nav-foco" data-nav="foco" aria-current="page" data-i18n="nav.foco">Foco</button>
@@ -760,8 +751,8 @@
       </button>
 
       <div class="auth-brand">
-        <span class="brand-mark auth-logo" aria-hidden="true"></span>
-        <h2 id="auth-title">Bem-vindo ao Pomodoro</h2>
+        <img class="brand-logo auth-logo" src="icons/brand-crow.png" width="56" height="56" alt="" decoding="async" />
+        <h2 id="auth-title" data-i18n="auth.welcome">Bem-vindo ao SOS</h2>
         <p class="auth-lead" id="auth-lead">Entre para sincronizar sessões e notas entre dispositivos. Sem conta, tudo continua funcionando só neste aparelho.</p>
       </div>
 

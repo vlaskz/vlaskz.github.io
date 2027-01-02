@@ -1,7 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Pomodoro">
-  <rect width="512" height="512" rx="96" fill="#1a1f24"/>
-  <circle cx="256" cy="278" r="150" fill="#e85d4c"/>
-  <ellipse cx="256" cy="150" rx="46" ry="28" fill="#3d8b5a"/>
-  <path d="M256 128c18-42 58-62 96-58-34 18-58 48-72 86-20-8-24-18-24-28z" fill="#2f6f48"/>
-  <circle cx="210" cy="240" r="28" fill="#ff8f7d" opacity="0.45"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SOS">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d4b8f5"/>
+      <stop offset="100%" stop-color="#9ad8e8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <ellipse cx="256" cy="210" rx="120" ry="115" fill="#1a1c2e"/>
+  <path d="M200 120l20-40 20 28 16-36 18 34 22-28 14 42z" fill="#1a1c2e"/>
+  <ellipse cx="214" cy="210" rx="42" ry="48" fill="#f4f6ff"/>
+  <ellipse cx="298" cy="210" rx="42" ry="48" fill="#f4f6ff"/>
+  <ellipse cx="218" cy="218" rx="22" ry="26" fill="#1a1030"/>
+  <ellipse cx="302" cy="218" rx="22" ry="26" fill="#1a1030"/>
+  <circle cx="208" cy="206" r="8" fill="#fff"/>
+  <circle cx="292" cy="206" r="8" fill="#fff"/>
+  <rect x="168" y="176" width="176" height="28" rx="10" fill="#0d0f18" opacity=".92"/>
+  <path d="M236 236h40l-12 34h-16z" fill="#f0a030"/>
+  <path d="M150 300c30-55 80-85 106-85s76 30 106 85c-28 70-70 110-106 110s-78-40-106-110z" fill="#1a1c2e"/>
+  <path d="M120 250c12-55 48-78 78-55 8 42-12 95-48 118-28-12-40-35-30-63z" fill="#22263a"/>
+  <path d="M392 250c-12-55-48-78-78-55-8 42 12 95 48 118 28-12 40-35 30-63z" fill="#22263a"/>
 </svg>

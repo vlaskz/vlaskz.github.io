@@ -1,4 +1,4 @@
-/* Soft UI (neumorphism) lead — Pomodoro study stage
+/* Soft UI (neumorphism) lead — SOS study stage
    Light is the primary Soft UI surface; dark is a Soft UI variant. */
 
 :root,
@@ -446,6 +446,7 @@ html[data-theme="light"] {
 
 html.animations-off .atmosphere-blob,
 html.animations-off .brand-mark,
+html.animations-off .landing-mascot,
 html.animations-off .landing-mock,
 html.animations-off .ring-progress {
   animation: none !important;
@@ -662,6 +663,7 @@ html.animations-off .ring-progress {
   display: flex;
   align-items: center;
   gap: 0.7rem;
+  min-width: 0;
 }
 
 .brand-mark {
@@ -671,6 +673,42 @@ html.animations-off .ring-progress {
   background: var(--accent-btn);
   box-shadow: var(--neu-outset);
   flex-shrink: 0;
+}
+
+.brand-logo {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.72rem;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: var(--neu-outset);
+  background: linear-gradient(135deg, #c2a0f4, #8cd2ec);
+}
+
+.brand-logo-app {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 0.65rem;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.brand-text strong {
+  font-size: 1.2rem;
+  letter-spacing: -0.03em;
+}
+
+.brand-tag {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 @keyframes pulse-mark {
@@ -1504,8 +1542,9 @@ body.notes-drawer-open {
 }
 
 .auth-logo {
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 0.95rem;
   margin-bottom: var(--space-3);
 }
 
@@ -2405,6 +2444,17 @@ body.notes-drawer-open {
   place-items: center;
 }
 
+.landing-mascot {
+  width: min(100%, 300px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 1.6rem;
+  object-fit: cover;
+  animation: mock-float 5.5s ease-in-out infinite;
+  box-shadow: var(--shadow-soft), var(--neu-outset);
+  background: linear-gradient(135deg, #c2a0f4, #8cd2ec);
+}
+
 .landing-mock {
   width: min(100%, 320px);
   padding: var(--space-5) var(--space-5) var(--space-6);
@@ -2725,6 +2775,10 @@ body.notes-drawer-open {
 @media (max-width: 820px) {
   .landing-hero {
     grid-template-columns: 1fr;
+  }
+
+  .landing-mascot {
+    width: min(72vw, 280px);
   }
 
   .landing-benefits {
@@ -7423,4 +7477,43 @@ html {
     overflow: visible;
     white-space: normal;
   }
+}
+
+
+/* sos landing compact */
+.landing {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0.85rem 1.1rem 1rem;
+}
+.landing-top {
+  margin-bottom: 0.85rem;
+  padding: 0.55rem 0.85rem;
+}
+.landing-hero {
+  gap: 1.25rem;
+  margin-bottom: 1.15rem;
+}
+.landing-copy h1,
+.landing-copy h2 {
+  font-size: clamp(1.55rem, 3.2vw, 2.35rem);
+}
+.landing-lead {
+  margin: 0 0 0.9rem;
+  font-size: 0.98rem;
+}
+.landing-benefits {
+  gap: 0.7rem;
+  margin-bottom: 0.85rem;
+}
+.landing-benefits article {
+  padding: 0.7rem 0.85rem;
+}
+.landing-footer {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+}
+@media (min-width: 900px) and (max-height: 760px) {
+  .landing-mascot { width: min(100%, 250px); }
+  .landing-benefits { display: none; }
 }

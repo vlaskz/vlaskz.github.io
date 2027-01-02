@@ -7,7 +7,7 @@ import { escapeHtml } from "./markdown.js";
  * @param {{ title?: string, meta?: string, theme?: 'light' | 'dark' }} [opts]
  */
 export function buildNotesPrintDocument(bodyHtml, opts = {}) {
-  const title = opts.title || "Notas — Pomodoro";
+  const title = opts.title || "Notas — SOS";
   const meta = opts.meta || "";
   const theme = opts.theme === "dark" ? "dark" : "light";
   const bg = theme === "dark" ? "#1a1d24" : "#f7f8fb";
@@ -95,7 +95,7 @@ export function notesToPrintHtml(notes, opts) {
     </article>`;
   });
   return buildNotesPrintDocument(parts.join("\n"), {
-    title: opts.title || "Notas — Pomodoro",
+    title: opts.title || "Notas — SOS",
     meta: `Exportado em ${new Date().toLocaleString("pt-BR")} · ${parts.length} nota(s)`,
     theme: opts.theme,
   });
