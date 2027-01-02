@@ -134,7 +134,7 @@ function openDialog(opts) {
     document.body.classList.add("ui-dialog-open");
     el.dataset.dismissible = opts.dismissible === false ? "0" : "1";
 
-    el.querySelector("#ui-dialog-title").textContent = opts.title || "SOS";
+    el.querySelector("#ui-dialog-title").textContent = opts.title || "StudyOnSteroids";
     el.querySelector("#ui-dialog-body").textContent = opts.message || "";
     el.querySelector("#ui-dialog-body").hidden = !opts.message;
 

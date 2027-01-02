@@ -173,7 +173,7 @@ const cases = [
   },
   {
     name: "subject-group",
-    title: "Notas filtradas — SOS",
+    title: "Notas filtradas — StudyOnSteroids",
     notes: [
       { id: "n-g1", title: "Limites", body: BODY_GROUP, timerId: "t1", links: [] },
       { id: "n-g2", title: "Derivadas", body: longBody, timerId: "t1", links: [] },
@@ -183,7 +183,7 @@ const cases = [
   },
   {
     name: "documents",
-    title: "Documentos — SOS",
+    title: "Documentos — StudyOnSteroids",
     notes: [{ id: "d1", title: "Resumo", body: `${BODY_DOC}\n\n${longBody}`, timerId: "t1", links: [] }],
     timers: [{ id: "t1", name: "Cálculo", subject: "Limites" }],
     bodyMarker: BODY_DOC,
