@@ -4,7 +4,15 @@
  */
 
 import { renderMarkdown } from "./markdown.js";
-import { loadKatex, renderTex } from "./katex-runtime.js";
+import {
+  findLatexAround,
+  getLoadedKatex,
+  latexShortcutLabel,
+  loadKatex,
+  renderTex,
+  scanLatexSpans,
+  validateTex,
+} from "./katex-runtime.js";
 import { t } from "./i18n.js";
 
 // esm.sh dedupes ProseMirror deps (jsDelivr +esm can load multiple model copies).
@@ -15,6 +23,8 @@ const TIPTAP_TASK_LIST = "https://esm.sh/@tiptap/extension-task-list@2.11.7";
 const TIPTAP_TASK_ITEM = "https://esm.sh/@tiptap/extension-task-item@2.11.7";
 const TIPTAP_PLACEHOLDER = "https://esm.sh/@tiptap/extension-placeholder@2.11.7";
 const TIPTAP_TYPOGRAPHY = "https://esm.sh/@tiptap/extension-typography@2.11.7";
+const TIPTAP_PM_STATE = "https://esm.sh/@tiptap/pm@2.11.7/state";
+const TIPTAP_PM_VIEW = "https://esm.sh/@tiptap/pm@2.11.7/view";
 const MARKED = "https://esm.sh/marked@15.0.7";
 const TURNDOWN = "https://esm.sh/turndown@7.2.0";
 
@@ -27,6 +37,10 @@ let markedParse = null;
 let rawMode = false;
 let onChangeCb = null;
 let mathEnabled = false;
+let rawAreaEl = null;
+let latexHintEl = null;
+let latexErrorEl = null;
+let latexChromeRoot = null;
 
 function escapeAttr(value) {
   return String(value || "")
@@ -80,7 +94,43 @@ export function mathMarkdownToHtml(md, opts = {}) {
   return html;
 }
 
-function createMathExtensions(Node, nodeInputRule) {
+function latexErrorMessage(error) {
+  const detail = String(error || "").trim() || t("latex.invalidUnknown");
+  return t("latex.invalid", { error: detail });
+}
+
+function currentShortcutLabel() {
+  const mac = latexShortcutLabel() === "Cmd+Enter";
+  return t(mac ? "latex.shortcutMac" : "latex.shortcut");
+}
+
+function markMathDom(dom, tex, displayMode, check) {
+  const source = String(tex || "");
+  if (!check?.ok) {
+    const message = latexErrorMessage(check?.error);
+    dom.classList.add("math-invalid");
+    dom.setAttribute("title", message);
+    dom.setAttribute("aria-label", message);
+    dom.setAttribute("aria-invalid", "true");
+    const tag = displayMode ? "pre" : "code";
+    dom.innerHTML = `<${tag} class="latex-invalid-source">${escapeAttr(source)}</${tag}>`;
+    return;
+  }
+  dom.classList.remove("math-invalid");
+  dom.removeAttribute("aria-invalid");
+  const katex = getLoadedKatex();
+  const html = katex ? renderTex(source, katex, displayMode) : null;
+  if (html) {
+    dom.innerHTML = html;
+    const label = source;
+    dom.setAttribute("title", label);
+    dom.setAttribute("aria-label", label);
+    return;
+  }
+  dom.innerHTML = `<code>${escapeAttr(source)}</code>`;
+}
+
+function createMathExtensions(Node, InputRule) {
   const makeView = (displayMode) => {
     return ({ node, getPos, editor: ed }) => {
       const dom = document.createElement(displayMode ? "div" : "span");
@@ -91,22 +141,39 @@ function createMathExtensions(Node, nodeInputRule) {
       const paint = async () => {
         try {
           const katex = await loadKatex();
-          const html = renderTex(current.attrs.tex || "", katex, displayMode);
-          dom.innerHTML = html || `<code>${escapeAttr(current.attrs.tex || "")}</code>`;
+          const check = validateTex(current.attrs.tex || "", katex, displayMode);
+          markMathDom(dom, current.attrs.tex || "", displayMode, check);
         } catch {
-          dom.textContent = current.attrs.tex || "";
+          markMathDom(dom, current.attrs.tex || "", displayMode, {
+            ok: false,
+            error: t("latex.invalidUnknown"),
+          });
         }
       };
       paint();
 
+      const showInvalid = (event) => {
+        if (!dom.classList.contains("math-invalid")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        showLatexError(dom, dom.getAttribute("title") || t("latex.invalidUnknown"));
+      };
+      dom.addEventListener("mouseenter", (event) => {
+        if (!dom.classList.contains("math-invalid")) return;
+        showLatexError(dom, dom.getAttribute("title") || t("latex.invalidUnknown"));
+        event.stopPropagation();
+      });
       dom.addEventListener("click", async (event) => {
+        if (dom.classList.contains("math-invalid") && (event.detail === 0 || event.pointerType === "touch")) {
+          showInvalid(event);
+        }
         event.preventDefault();
         event.stopPropagation();
         const { uiPrompt } = await import("./ui-dialog.js");
         const next = await uiPrompt({
           title: displayMode ? t("notes.latexBlockTitle") : t("notes.latexInlineTitle"),
           message: t("notes.editTex"),
-          label: "TeX",
+          label: t("latex.texLabel"),
           defaultValue: current.attrs.tex || "",
         });
         if (next == null || typeof getPos !== "function") return;
@@ -133,6 +200,13 @@ function createMathExtensions(Node, nodeInputRule) {
     };
   };
 
+  const convertIfValid = (type, displayMode) => (match) => {
+    const tex = String(match[1] || "").trim();
+    const katex = getLoadedKatex();
+    if (katex && !validateTex(tex, katex, displayMode).ok) return false;
+    return { tex };
+  };
+
   const MathInline = Node.create({
     name: "mathInline",
     group: "inline",
@@ -152,13 +226,22 @@ function createMathExtensions(Node, nodeInputRule) {
       return makeView(false);
     },
     addInputRules() {
-      if (!nodeInputRule) return [];
+      if (!InputRule) return [];
       // Convert `$E=mc^2$` to a math node as soon as the closing $ is typed.
       return [
-        nodeInputRule({
+        new InputRule({
           find: /\$([^\n$]+)\$$/,
-          type: this.type,
-          getAttributes: (match) => ({ tex: String(match[1] || "").trim() }),
+          handler: ({ state, range, match }) => {
+            const before = range.from > 0 ? state.doc.textBetween(Math.max(0, range.from - 1), range.from) : "";
+            const afterPos = Math.min(state.doc.content.size, range.to + 1);
+            const after = range.to < state.doc.content.size ? state.doc.textBetween(range.to, afterPos) : "";
+            // `$$...$$` must stay a display expression, not an inline `$...$` match.
+            if (before === "$" || after === "$" || String(match[0] || "").startsWith("$$")) return null;
+            const attrs = convertIfValid(this.type, false)(match);
+            if (!attrs) return null;
+            const node = this.type.create(attrs);
+            state.tr.replaceWith(range.from, range.to, node);
+          },
         }),
       ];
     },
@@ -182,18 +265,334 @@ function createMathExtensions(Node, nodeInputRule) {
       return makeView(true);
     },
     addInputRules() {
-      if (!nodeInputRule) return [];
+      if (!InputRule) return [];
       return [
-        nodeInputRule({
+        new InputRule({
           find: /\$\$([\s\S]+?)\$\$$/,
-          type: this.type,
-          getAttributes: (match) => ({ tex: String(match[1] || "").trim() }),
+          handler: ({ state, range, match }) => {
+            const attrs = convertIfValid(this.type, true)(match);
+            if (!attrs) return null;
+            const node = this.type.create(attrs);
+            const $from = state.doc.resolve(range.from);
+            if ($from.parent.isTextblock && $from.parent.textContent === match[0]) {
+              const from = $from.before();
+              const to = $from.after();
+              state.tr.replaceWith(from, to, node);
+              return;
+            }
+            state.tr.replaceWith(range.from, range.to, node);
+          },
         }),
       ];
     },
   });
 
   return [MathInline, MathBlock];
+}
+
+function textblockPlain(node) {
+  let text = "";
+  const map = [];
+  node.forEach((child, offset) => {
+    if (child.isText) {
+      const value = child.text || "";
+      for (let i = 0; i < value.length; i += 1) {
+        map.push(offset + i);
+        text += value[i];
+      }
+      return;
+    }
+    map.push(offset);
+    text += "\ufffc";
+  });
+  return { text, map };
+}
+
+function posFromTextIndex(blockPos, map, index) {
+  if (index <= 0) return blockPos + 1;
+  if (index >= map.length) return blockPos + 1 + (map.length ? map[map.length - 1] + 1 : 0);
+  return blockPos + 1 + map[index];
+}
+
+function collectLatexRanges(doc) {
+  const ranges = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return;
+    if (node.type.spec.code) return false;
+    const { text, map } = textblockPlain(node);
+    for (const span of scanLatexSpans(text)) {
+      const from = posFromTextIndex(pos, map, span.start);
+      const to = posFromTextIndex(pos, map, span.end);
+      ranges.push({ ...span, from, to, blockPos: pos });
+    }
+    return false;
+  });
+  return ranges;
+}
+
+function convertClosedLatex(state, { onlyAroundSelection = false, allowInvalid = false } = {}) {
+  const inlineType = state.schema.nodes.mathInline;
+  const blockType = state.schema.nodes.mathBlock;
+  if (!inlineType || !blockType) return null;
+  const katex = getLoadedKatex();
+  const { from, to } = state.selection;
+  const ranges = collectLatexRanges(state.doc).filter((span) => span.closed && span.tex);
+  const selected = onlyAroundSelection
+    ? ranges.filter((span) => span.from <= to && span.to >= from)
+    : ranges;
+  const targets = selected.length ? selected : onlyAroundSelection ? [] : ranges;
+  if (!targets.length) return null;
+
+  let tr = state.tr;
+  let changed = false;
+  for (const span of [...targets].sort((a, b) => b.from - a.from)) {
+    const display = Boolean(span.display);
+    if (katex && !allowInvalid && !validateTex(span.tex, katex, display).ok) continue;
+    const type = display ? blockType : inlineType;
+    const node = type.create({ tex: span.tex });
+    const mappedFrom = tr.mapping.map(span.from);
+    const mappedTo = tr.mapping.map(span.to);
+    if (display) {
+      const $from = tr.doc.resolve(mappedFrom);
+      if ($from.parent.isTextblock && $from.parent.textContent.trim() === span.raw.trim()) {
+        tr = tr.replaceWith($from.before(), $from.after(), node);
+        changed = true;
+      }
+      continue;
+    }
+    try {
+      tr = tr.replaceWith(mappedFrom, mappedTo, node);
+      changed = true;
+    } catch {
+      /* keep the source text if the range cannot accept a math node */
+    }
+  }
+  return changed ? tr : null;
+}
+
+function renderLatexAroundCursor() {
+  if (!editor || !mathEnabled) return false;
+  const { state } = editor;
+  const converted = convertClosedLatex(state, { onlyAroundSelection: true, allowInvalid: true });
+  if (converted) {
+    editor.view.dispatch(converted);
+    hideLatexHint();
+    return true;
+  }
+
+  const { $from } = state.selection;
+  if (!$from.parent.isTextblock) return false;
+  const { text, map } = textblockPlain($from.parent);
+  const cursor = $from.parentOffset;
+  let index = 0;
+  for (let i = 0; i < map.length; i += 1) {
+    if (map[i] >= cursor) {
+      index = i;
+      break;
+    }
+    index = i + 1;
+  }
+  const span = findLatexAround(text, index, index);
+  if (!span) return false;
+  const blockPos = $from.before();
+  const from = posFromTextIndex(blockPos, map, span.start);
+  const to = posFromTextIndex(blockPos, map, span.end);
+  let raw = span.raw;
+  let tex = span.tex;
+  if (!span.closed) {
+    raw = `${span.raw}${span.display ? "$$" : "$"}`;
+    tex = span.tex;
+  }
+  if (!tex) return false;
+  const type = span.display ? state.schema.nodes.mathBlock : state.schema.nodes.mathInline;
+  if (!type) return false;
+  const node = type.create({ tex });
+  let tr = state.tr;
+  if (span.display && $from.parent.textContent.trim() === span.raw.trim()) {
+    tr = tr.replaceWith($from.before(), $from.after(), node);
+  } else {
+    tr = tr.replaceWith(from, to, node);
+  }
+  editor.view.dispatch(tr);
+  hideLatexHint();
+  return true;
+}
+
+function createLatexUxExtension(Extension, Plugin, PluginKey, Decoration, DecorationSet) {
+  const key = new PluginKey("latexUx");
+  return Extension.create({
+    name: "latexUx",
+    addKeyboardShortcuts() {
+      return {
+        "Mod-Enter": () => renderLatexAroundCursor(),
+      };
+    },
+    addProseMirrorPlugins() {
+      if (!Plugin || !Decoration || !DecorationSet) return [];
+      return [
+        new Plugin({
+          key,
+          state: {
+            init: (_, state) => buildLatexDecorations(state.doc, Decoration, DecorationSet),
+            apply: (tr, old, _oldState, newState) => {
+              if (!tr.docChanged && !tr.getMeta(key)) return old.map(tr.mapping, tr.doc);
+              return buildLatexDecorations(newState.doc, Decoration, DecorationSet);
+            },
+          },
+          props: {
+            decorations(state) {
+              return key.getState(state);
+            },
+            handleClick(view, _pos, event) {
+              const target = event.target;
+              if (!(target instanceof Element)) return false;
+              const invalid = target.closest(".latex-invalid, .math-invalid");
+              if (!invalid) {
+                hideLatexError();
+                return false;
+              }
+              const message = invalid.getAttribute("title") || invalid.getAttribute("data-latex-error") || "";
+              if (message) showLatexError(invalid, message);
+              return false;
+            },
+          },
+          appendTransaction(transactions, _oldState, newState) {
+            if (!mathEnabled) return null;
+            if (!transactions.some((tr) => tr.docChanged)) return null;
+            if (transactions.some((tr) => tr.getMeta(key))) return null;
+            const tr = convertClosedLatex(newState, { allowInvalid: false });
+            if (!tr) return null;
+            tr.setMeta(key, { convert: true });
+            return tr;
+          },
+          view() {
+            return {
+              update(view) {
+                syncLatexHint(view);
+              },
+              destroy() {
+                hideLatexHint();
+                hideLatexError();
+              },
+            };
+          },
+        }),
+      ];
+    },
+  });
+}
+
+function buildLatexDecorations(doc, Decoration, DecorationSet) {
+  const katex = getLoadedKatex();
+  const decorations = [];
+  if (!katex) return DecorationSet.create(doc, decorations);
+  for (const span of collectLatexRanges(doc)) {
+    if (!span.tex) continue;
+    const check = validateTex(span.tex, katex, span.display);
+    if (check.ok) continue;
+    const message = latexErrorMessage(check.error);
+    decorations.push(
+      Decoration.inline(span.from, span.to, {
+        class: "latex-invalid",
+        title: message,
+        "data-latex-error": message,
+        "aria-invalid": "true",
+      })
+    );
+  }
+  return DecorationSet.create(doc, decorations);
+}
+
+function ensureLatexChrome(root) {
+  latexChromeRoot = root;
+  if (!root) return;
+  latexHintEl = root.querySelector(".latex-render-hint");
+  if (!latexHintEl) {
+    latexHintEl = document.createElement("div");
+    latexHintEl.className = "latex-render-hint";
+    latexHintEl.hidden = true;
+    latexHintEl.setAttribute("role", "status");
+    root.appendChild(latexHintEl);
+  }
+  latexErrorEl = root.querySelector(".latex-error-pop");
+  if (!latexErrorEl) {
+    latexErrorEl = document.createElement("div");
+    latexErrorEl.className = "latex-error-pop";
+    latexErrorEl.hidden = true;
+    latexErrorEl.setAttribute("role", "tooltip");
+    root.appendChild(latexErrorEl);
+  }
+}
+
+function hideLatexHint() {
+  if (latexHintEl) latexHintEl.hidden = true;
+}
+
+function hideLatexError() {
+  if (latexErrorEl) latexErrorEl.hidden = true;
+}
+
+function showLatexError(anchor, message) {
+  if (!latexErrorEl || !latexChromeRoot) return;
+  latexErrorEl.textContent = message;
+  latexErrorEl.hidden = false;
+  const rootRect = latexChromeRoot.getBoundingClientRect();
+  const rect = anchor.getBoundingClientRect();
+  latexErrorEl.style.left = `${Math.max(8, rect.left - rootRect.left)}px`;
+  latexErrorEl.style.top = `${rect.bottom - rootRect.top + latexChromeRoot.scrollTop + 6}px`;
+}
+
+function syncLatexHint(view) {
+  if (!latexHintEl || !mathEnabled || rawMode) {
+    hideLatexHint();
+    return;
+  }
+  const { $from } = view.state.selection;
+  if (!$from.parent.isTextblock) {
+    hideLatexHint();
+    return;
+  }
+  const { text, map } = textblockPlain($from.parent);
+  const cursor = $from.parentOffset;
+  let index = 0;
+  for (let i = 0; i < map.length; i += 1) {
+    if (map[i] >= cursor) {
+      index = i;
+      break;
+    }
+    index = i + 1;
+  }
+  const span = findLatexAround(text, index, index);
+  if (!span || !span.raw.includes("$")) {
+    hideLatexHint();
+    return;
+  }
+  const katex = getLoadedKatex();
+  const validClosed = span.closed && span.tex && katex && validateTex(span.tex, katex, span.display).ok;
+  if (validClosed) {
+    // appendTransaction should convert; if it is still text, offer the shortcut.
+  } else if (span.closed && span.tex && katex && !validateTex(span.tex, katex, span.display).ok) {
+    hideLatexHint();
+    return;
+  } else if (!span.tex) {
+    hideLatexHint();
+    return;
+  }
+  const shortcut = currentShortcutLabel();
+  latexHintEl.hidden = false;
+  latexHintEl.innerHTML = "";
+  const textEl = document.createElement("span");
+  textEl.textContent = t("latex.renderHint", { shortcut });
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn btn-secondary btn-compact latex-render-hint-btn";
+  btn.textContent = t("latex.renderAction");
+  btn.addEventListener("mousedown", (event) => event.preventDefault());
+  btn.addEventListener("click", (event) => {
+    event.preventDefault();
+    renderLatexAroundCursor();
+  });
+  latexHintEl.append(textEl, btn);
 }
 
 async function loadDeps() {
@@ -208,6 +607,8 @@ async function loadDeps() {
     import(TIPTAP_TYPOGRAPHY),
     import(MARKED),
     import(TURNDOWN),
+    import(TIPTAP_PM_STATE),
+    import(TIPTAP_PM_VIEW),
   ]).then(
     ([
       core,
@@ -219,6 +620,8 @@ async function loadDeps() {
       typography,
       markedMod,
       turndownMod,
+      pmState,
+      pmView,
     ]) => {
       const TurndownService = turndownMod.default || turndownMod.TurndownService;
       turndownService = new TurndownService({
@@ -281,8 +684,11 @@ async function loadDeps() {
         Typography: typography.default || typography.Typography,
         Extension: core.Extension,
         Node: core.Node,
-        Plugin: core.Plugin || null,
-        nodeInputRule: core.nodeInputRule || null,
+        InputRule: core.InputRule || null,
+        Plugin: pmState.Plugin || core.Plugin || null,
+        PluginKey: pmState.PluginKey || null,
+        Decoration: pmView.Decoration || null,
+        DecorationSet: pmView.DecorationSet || null,
       };
     }
   );
@@ -668,10 +1074,19 @@ export async function mountNotesEditor(opts) {
   onChangeCb = opts.onChange || null;
   rawMode = false;
   mathEnabled = Boolean(opts.enableMath);
+  rawAreaEl = opts.rawArea || null;
 
   if (editor) {
     editor.destroy();
     editor = null;
+  }
+
+  if (mathEnabled) {
+    try {
+      await loadKatex();
+    } catch {
+      /* decorations wait until KaTeX is available */
+    }
   }
 
   const extensions = [
@@ -688,14 +1103,21 @@ export async function mountNotesEditor(opts) {
     deps.TaskList,
     deps.TaskItem.configure({ nested: true }),
     deps.Placeholder.configure({ placeholder: t("notes.placeholder") }),
-    deps.Typography,
     createBlockMoveExtension(deps.Extension),
   ];
   if (deps.Node) {
     extensions.push(createImageExtension(deps.Node));
   }
+  if (!mathEnabled) {
+    extensions.push(deps.Typography);
+  }
   if (mathEnabled && deps.Node) {
-    extensions.push(...createMathExtensions(deps.Node, deps.nodeInputRule));
+    extensions.push(...createMathExtensions(deps.Node, deps.InputRule));
+    if (deps.Extension && deps.Plugin && deps.PluginKey && deps.Decoration && deps.DecorationSet) {
+      extensions.push(
+        createLatexUxExtension(deps.Extension, deps.Plugin, deps.PluginKey, deps.Decoration, deps.DecorationSet)
+      );
+    }
   }
 
   const initialHtml = markdownToHtml(opts.initialMarkdown || "");
@@ -787,40 +1209,62 @@ export async function mountNotesEditor(opts) {
     onSelectionUpdate: () => syncToolbar(opts.toolbar),
   });
 
-  wireToolbar(opts.toolbar, opts);
-  setupDragHandle(opts.element.parentElement || opts.element);
+  if (opts.toolbar) wireToolbar(opts.toolbar, opts);
+  const chromeRoot = opts.element.parentElement || opts.element;
+  setupDragHandle(chromeRoot);
   void hydrateEditorImages();
+  ensureLatexChrome(chromeRoot);
+  if (chromeRoot.dataset.latexWired !== "1") {
+    chromeRoot.dataset.latexWired = "1";
+    chromeRoot.addEventListener("mouseover", onLatexPointer);
+    chromeRoot.addEventListener("click", onLatexPointer);
+  }
 
-  opts.rawToggle.onclick = () => {
-    rawMode = !rawMode;
-    opts.rawToggle.setAttribute("aria-pressed", String(rawMode));
-    opts.rawToggle.title = rawMode ? "Ver editor" : "Alternar Markdown";
-    if (rawMode) {
-      opts.rawArea.value = getMarkdown();
-      opts.rawArea.hidden = false;
-      opts.element.hidden = true;
-      opts.toolbar.setAttribute("aria-hidden", "true");
-      opts.rawArea.focus();
-    } else {
-      const md = opts.rawArea.value;
-      editor?.commands.setContent(markdownToHtml(md), false);
-      opts.rawArea.hidden = true;
-      opts.element.hidden = false;
-      opts.toolbar.removeAttribute("aria-hidden");
-      emitChange();
-      editor?.commands.focus();
-      void hydrateEditorImages();
-    }
-  };
+  if (opts.rawToggle && opts.rawArea) {
+    opts.rawToggle.onclick = () => {
+      rawMode = !rawMode;
+      opts.rawToggle.setAttribute("aria-pressed", String(rawMode));
+      opts.rawToggle.title = rawMode ? "Ver editor" : "Alternar Markdown";
+      if (rawMode) {
+        opts.rawArea.value = getMarkdown();
+        opts.rawArea.hidden = false;
+        opts.element.hidden = true;
+        opts.toolbar?.setAttribute("aria-hidden", "true");
+        hideLatexHint();
+        opts.rawArea.focus();
+      } else {
+        const md = opts.rawArea.value;
+        editor?.commands.setContent(markdownToHtml(md), false);
+        opts.rawArea.hidden = true;
+        opts.element.hidden = false;
+        opts.toolbar?.removeAttribute("aria-hidden");
+        emitChange();
+        editor?.commands.focus();
+        void hydrateEditorImages();
+      }
+    };
 
-  opts.rawArea.oninput = () => {
-    if (rawMode) emitChange();
-  };
+    opts.rawArea.oninput = () => {
+      if (rawMode) emitChange();
+    };
 
-  opts.rawArea.hidden = true;
+    opts.rawArea.hidden = true;
+  }
   opts.element.hidden = false;
-  syncToolbar(opts.toolbar);
+  if (opts.toolbar) syncToolbar(opts.toolbar);
   return editor;
+}
+
+function onLatexPointer(event) {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const invalid = target.closest(".latex-invalid, .math-invalid");
+  if (!invalid) {
+    if (event.type === "click") hideLatexError();
+    return;
+  }
+  const message = invalid.getAttribute("title") || invalid.getAttribute("data-latex-error") || "";
+  if (message) showLatexError(invalid, message);
 }
 
 export function destroyNotesEditor() {
@@ -828,14 +1272,16 @@ export function destroyNotesEditor() {
     editor.destroy();
     editor = null;
   }
+  hideLatexHint();
+  hideLatexError();
   onChangeCb = null;
+  rawAreaEl = null;
 }
 
 export function getMarkdown() {
   if (!editor) return "";
   if (rawMode) {
-    const raw = document.getElementById("note-raw-markdown");
-    return raw ? raw.value : "";
+    return rawAreaEl ? rawAreaEl.value : "";
   }
   return htmlToMarkdown(editor.getHTML());
 }
@@ -843,12 +1289,42 @@ export function getMarkdown() {
 export function setMarkdown(md) {
   if (!editor) return;
   if (rawMode) {
-    const raw = document.getElementById("note-raw-markdown");
-    if (raw) raw.value = md || "";
+    if (rawAreaEl) rawAreaEl.value = md || "";
     return;
   }
   editor.commands.setContent(markdownToHtml(md || ""), false);
   void hydrateEditorImages();
+}
+
+export function getNotesEditor() {
+  return editor;
+}
+
+export function getEditorSelectedText() {
+  if (!editor) return "";
+  const { from, to } = editor.state.selection;
+  return editor.state.doc.textBetween(from, to, "\n");
+}
+
+export function getEditorTextBeforeCursor() {
+  if (!editor) return "";
+  const { $from } = editor.state.selection;
+  return $from.parent.textBetween(0, $from.parentOffset, "\n", "\ufffc");
+}
+
+export function insertEditorText(text) {
+  if (!editor) return false;
+  editor.chain().focus().insertContent(String(text || "")).run();
+  return true;
+}
+
+export function replaceTextBeforeCursor(charCount, text) {
+  if (!editor) return false;
+  const count = Math.max(0, Number(charCount) || 0);
+  const { from } = editor.state.selection;
+  const start = Math.max(1, from - count);
+  editor.chain().focus().insertContentAt({ from: start, to: from }, String(text || "")).run();
+  return true;
 }
 
 function syncToolbar(toolbar) {
@@ -974,8 +1450,8 @@ function wireToolbar(toolbar, mountOpts = {}) {
         const { uiPrompt } = await import("./ui-dialog.js");
         const tex = await uiPrompt({
           title: t("notes.latexInline"),
-          message: "Ex.: E=mc^2",
-          label: "TeX",
+          message: t("latex.inlineExample"),
+          label: t("latex.texLabel"),
           defaultValue: "E=mc^2",
         });
         if (!tex) break;
@@ -987,8 +1463,8 @@ function wireToolbar(toolbar, mountOpts = {}) {
         const { uiPrompt } = await import("./ui-dialog.js");
         const tex = await uiPrompt({
           title: t("notes.latexBlock"),
-          message: "Ex.: \\int x\\,dx",
-          label: "TeX",
+          message: t("latex.blockExample"),
+          label: t("latex.texLabel"),
           defaultValue: "\\int x\\,dx",
         });
         if (!tex) break;
@@ -1017,6 +1493,8 @@ export const EDITOR_CDN_ASSETS = [
   TIPTAP_TASK_ITEM,
   TIPTAP_PLACEHOLDER,
   TIPTAP_TYPOGRAPHY,
+  TIPTAP_PM_STATE,
+  TIPTAP_PM_VIEW,
   MARKED,
   TURNDOWN,
 ];
