@@ -226,7 +226,7 @@ const DEFAULT_SETTINGS = {
   notifications: false,
   animations: true,
   zenFullscreen: true,
-  latex: false,
+  latex: true,
 };
 
 const STORAGE_NOTES_OPEN = "pomodoro.notesOpen.v1";
@@ -455,6 +455,10 @@ const els = {
   timersList: document.getElementById("timers-list"),
   notesSearch: document.getElementById("notes-search"),
   notesTimerFilter: document.getElementById("notes-timer-filter"),
+  notesTimerFilterBtn: document.getElementById("notes-timer-filter-btn"),
+  notesTimerFilterMenu: document.getElementById("notes-timer-filter-menu"),
+  notesEditorBack: document.getElementById("notes-editor-back"),
+  notesEditorEmpty: document.getElementById("notes-editor-empty"),
   notesExportPdf: document.getElementById("notes-export-pdf"),
   noteNew: document.getElementById("note-new"),
   noteEditor: document.getElementById("note-editor"),
@@ -2530,9 +2534,9 @@ async function openNotes({ preferActiveTimer = false } = {}) {
   if (settings.latex) await ensureKatexReady();
   renderTimersList();
   renderNotesList();
-  renderDocumentsList();
   updateNoteEditorHint();
   applyNotesOpen(true);
+  setSideTab("notes");
   setPrimaryNav("notas");
 }
 
@@ -2566,6 +2570,11 @@ async function toggleNotes() {
   else closeNotes();
 }
 
+function setNotesEditing(on) {
+  document.body.classList.toggle("notes-editing", Boolean(on));
+  if (els.notesEditorBack) els.notesEditorBack.hidden = !on || !isMobileNotesDrawer();
+}
+
 function hideNoteEditor() {
   destroyNotesEditor();
   if (els.noteRawMarkdown) {
@@ -2575,11 +2584,13 @@ function hideNoteEditor() {
   if (els.noteEditorMount) els.noteEditorMount.hidden = false;
   if (els.noteRawToggle) {
     els.noteRawToggle.setAttribute("aria-pressed", "false");
-    els.noteRawToggle.textContent = t("notes.markdown");
+    const icon = els.noteRawToggle.querySelector("svg");
+    if (!icon) els.noteRawToggle.textContent = t("notes.markdown");
   }
   els.noteEditor.hidden = true;
   noteDraft = { id: null, links: [] };
   els.noteDelete.hidden = true;
+  setNotesEditing(false);
 }
 
 function fillNoteSessionOptions(selectedId = "") {
@@ -2631,6 +2642,7 @@ async function startNoteEditor(note = {}) {
     links: normalizeLinks(note.links || []),
   };
   els.noteEditor.hidden = false;
+  setNotesEditing(true);
   els.noteTitle.value = note.title || "";
   els.notePinned.checked = Boolean(note.pinned);
   fillNoteSessionOptions(note.sessionId || lastLoggedSessionId || "");
@@ -2646,7 +2658,6 @@ async function startNoteEditor(note = {}) {
   els.noteRawMarkdown.hidden = true;
   els.noteEditorMount.hidden = false;
   els.noteRawToggle.setAttribute("aria-pressed", "false");
-  els.noteRawToggle.textContent = t("notes.markdown");
   updateNoteEditorHint();
   if (settings.latex) await ensureKatexReady();
   try {
@@ -2656,6 +2667,7 @@ async function startNoteEditor(note = {}) {
       rawToggle: els.noteRawToggle,
       rawArea: els.noteRawMarkdown,
       initialMarkdown: note.body || "",
+      enableMath: Boolean(settings.latex),
     });
   } catch (err) {
     console.error(err);
@@ -2677,21 +2689,42 @@ function persistNotesTimerFilter(value) {
   }
 }
 
+function notesFilterLabelFor(value) {
+  if (!value) return t("notes.filter.all");
+  if (value === "__active__") return t("notes.filter.active");
+  if (value === "__none__") return t("notes.filter.none");
+  const timer = timersCache.find((x) => x.id === value);
+  if (!timer) return t("notes.filter.all");
+  return timer.subject ? `${timer.name} · ${timer.subject}` : timer.name;
+}
+
 function fillNotesTimerFilterOptions() {
   if (!els.notesTimerFilter) return;
   const current = notesTimerFilter;
-  const options = [
-    `<option value="">${escapeHtml(t("notes.filter.all"))}</option>`,
-    `<option value="__active__"${current === "__active__" ? " selected" : ""}>${escapeHtml(t("notes.filter.active"))}</option>`,
-    `<option value="__none__"${current === "__none__" ? " selected" : ""}>${escapeHtml(t("notes.filter.none"))}</option>`,
-  ];
-  for (const t of timersCache.filter((x) => !x.archived && !x.deletedAt)) {
-    const label = t.subject ? `${t.name} · ${t.subject}` : t.name;
-    options.push(
-      `<option value="${escapeHtml(t.id)}"${current === t.id ? " selected" : ""}>${escapeHtml(label)}</option>`
-    );
+  els.notesTimerFilter.value = current || "";
+  if (els.notesTimerFilterBtn) {
+    els.notesTimerFilterBtn.textContent = notesFilterLabelFor(current);
+    els.notesTimerFilterBtn.setAttribute("aria-expanded", "false");
   }
-  els.notesTimerFilter.innerHTML = options.join("");
+  if (!els.notesTimerFilterMenu) return;
+  const items = [
+    { value: "", label: t("notes.filter.all") },
+    { value: "__active__", label: t("notes.filter.active") },
+    { value: "__none__", label: t("notes.filter.none") },
+    ...timersCache
+      .filter((x) => !x.archived && !x.deletedAt)
+      .map((timer) => ({
+        value: timer.id,
+        label: timer.subject ? `${timer.name} · ${timer.subject}` : timer.name,
+      })),
+  ];
+  els.notesTimerFilterMenu.innerHTML = items
+    .map(
+      (item) =>
+        `<li role="option"><button type="button" data-filter-value="${escapeHtml(item.value)}" aria-selected="${item.value === (current || "") ? "true" : "false"}">${escapeHtml(item.label)}</button></li>`
+    )
+    .join("");
+  els.notesTimerFilterMenu.hidden = true;
 }
 
 function resolvedNotesFilterTimerId() {
@@ -4456,7 +4489,7 @@ function syncWritingFocusButton() {
     els.stageWritingFocus.setAttribute("aria-pressed", String(on));
     els.stageWritingFocus.textContent = on ? t("stage.writingFocusExit") : t("stage.writingFocus");
   }
-  if (els.stageSplitter) els.stageSplitter.hidden = on || window.matchMedia("(max-width: 900px)").matches;
+  if (els.stageSplitter) els.stageSplitter.hidden = on || window.matchMedia("(max-width: 1099px)").matches;
 }
 
 function setWritingFocus(on) {
@@ -4518,37 +4551,18 @@ els.stageWritingFocus?.addEventListener("click", () => {
 });
 
 els.stageNoteEdit?.addEventListener("click", async () => {
-  if (!stageNoteEditing) {
-    stageNoteEditing = true;
-    renderStageNotePanel(resolveSessionNote(), scheduledCache.find((s) => s.id === activeScheduledId)?.links || []);
-    els.stageRunNoteEditor?.focus();
-    return;
-  }
-  const body = String(els.stageRunNoteEditor?.value || "");
+  // Open the TipTap notes editor (WYSIWYG) instead of a raw textarea.
   const existing = resolveSessionNote();
-  const saved = await putNote({
-    ...(existing || {}),
-    id: existing?.id || createId(),
-    title: existing?.title || els.stageRunSubject?.textContent || "Nota da sessão",
-    body,
-    timerId: existing?.timerId || activeTimerId,
-    sessionId: existing?.sessionId || null,
-    links: existing?.links || [],
-    pinned: existing?.pinned ?? true,
-    createdAt: existing?.createdAt || nowIso(),
-    updatedAt: nowIso(),
-    deletedAt: null,
-  });
-  if (activeScheduledId) {
-    const block = scheduledCache.find((s) => s.id === activeScheduledId);
-    if (block && !block.noteId) {
-      await putScheduled({ ...block, noteId: saved.id, updatedAt: nowIso() });
-      scheduledCache = await getAllScheduled();
-    }
+  await openNotes({ preferActiveTimer: true });
+  if (existing) await startNoteEditor(existing);
+  else {
+    await startNoteEditor({
+      title: els.stageRunSubject?.textContent || t("stage.note"),
+      body: "",
+      timerId: activeTimerId,
+      pinned: true,
+    });
   }
-  notesCache = await getAllNotes();
-  stageNoteEditing = false;
-  renderStudyStage();
 });
 els.accountOpen.addEventListener("click", () => openAuthModal());
 els.accountMenuBtn.addEventListener("click", () => {
@@ -4742,9 +4756,28 @@ els.noteCancel.addEventListener("click", hideNoteEditor);
 els.noteEditor.addEventListener("submit", (event) => saveNote(event));
 els.noteDelete.addEventListener("click", () => deleteCurrentNote());
 els.notesSearch.addEventListener("input", renderNotesList);
-els.notesTimerFilter?.addEventListener("change", () => {
-  persistNotesTimerFilter(els.notesTimerFilter.value || "");
+els.notesTimerFilterBtn?.addEventListener("click", () => {
+  if (!els.notesTimerFilterMenu) return;
+  const open = els.notesTimerFilterMenu.hidden;
+  fillNotesTimerFilterOptions();
+  els.notesTimerFilterMenu.hidden = !open;
+  els.notesTimerFilterBtn.setAttribute("aria-expanded", String(open));
+});
+els.notesTimerFilterMenu?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-filter-value]");
+  if (!btn) return;
+  persistNotesTimerFilter(btn.getAttribute("data-filter-value") || "");
+  fillNotesTimerFilterOptions();
   renderNotesList();
+});
+document.addEventListener("click", (event) => {
+  if (!els.notesTimerFilterMenu || els.notesTimerFilterMenu.hidden) return;
+  if (event.target.closest("#notes-timer-filter-wrap")) return;
+  els.notesTimerFilterMenu.hidden = true;
+  els.notesTimerFilterBtn?.setAttribute("aria-expanded", "false");
+});
+els.notesEditorBack?.addEventListener("click", () => {
+  hideNoteEditor();
 });
 els.notesExportPdf?.addEventListener("click", async () => {
   await exportNotesAsPdf(currentFilteredNotes(), "Notas filtradas — Pomodoro");
