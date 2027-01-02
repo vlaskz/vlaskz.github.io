@@ -14,13 +14,13 @@
   <meta name="twitter:title" content="StudyOnSteroids" />
   <meta name="twitter:description" content="Precisa de ajuda para estudar?? Study on Steroids! Timer de foco com histórico, notas e sync." />
   <title>StudyOnSteroids</title>
-  <link rel="manifest" href="manifest.webmanifest?v=8258427d5c" />
+  <link rel="manifest" href="manifest.webmanifest?v=ab4e6af151" />
   <link rel="icon" href="icons/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="fonts.css?v=8258427d5c" />
-  <link rel="stylesheet" href="styles.css?v=8258427d5c" />
+  <link rel="stylesheet" href="fonts.css?v=ab4e6af151" />
+  <link rel="stylesheet" href="styles.css?v=ab4e6af151" />
   <script>
     /* Avoid auth CTA flash before modules load */
     (function () {
@@ -403,7 +403,10 @@
           </div>
 
           <div class="foco-idle-drawers" id="foco-idle-drawers">
-            <button type="button" class="btn btn-ghost btn-compact foco-idle-drawer-btn" id="idle-open-subjects" data-i18n="subjects.title">Matérias</button>
+            <button type="button" class="btn btn-ghost btn-compact foco-idle-drawer-btn" id="idle-open-subjects" title="Matérias (L)" data-i18n-title="idle.subjectsTitle">
+              <span data-i18n="subjects.title">Matérias</span>
+              <kbd class="kbd-hint">L</kbd>
+            </button>
             <button type="button" class="btn btn-ghost btn-compact foco-idle-drawer-btn" id="idle-open-library" data-i18n="idle.libraryTitle">Notas e documentos</button>
           </div>
         </div>
@@ -1257,6 +1260,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=8258427d5c"></script>
+  <script type="module" src="app.js?v=ab4e6af151"></script>
 </body>
 </html>

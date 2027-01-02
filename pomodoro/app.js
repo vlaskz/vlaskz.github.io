@@ -1497,8 +1497,8 @@ function renderIdleSequence(plan = getEffectivePlan()) {
   const max = Math.max(1, ...steps.map((s) => s.minutes || 0));
   els.focoIdleSeq.innerHTML = steps
     .map((step) => {
-      const h = Math.max(10, Math.round((step.minutes / max) * 28));
-      const w = Math.max(10, Math.round(step.minutes * 0.7));
+      const h = Math.max(12, Math.round((step.minutes / max) * 36));
+      const w = Math.max(12, Math.round(step.minutes * 0.9));
       const cls = step.kind === "focus" ? "" : step.kind === "long" ? " is-long" : " is-break";
       return `<span class="${cls.trim()}" style="height:${h}px;width:${w}px" title="${step.minutes} min"></span>`;
     })

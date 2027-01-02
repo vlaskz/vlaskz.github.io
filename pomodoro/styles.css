@@ -9166,10 +9166,10 @@ html.ctx-menu-open body {
   margin: 0;
 }
 
-.foco-idle-goal-input {
+.study-stage input.foco-idle-goal-input {
   width: 100%;
   min-height: 2.2rem;
-  padding-right: 2rem;
+  padding-right: 2.35rem;
   font-size: 0.9rem;
 }
 
@@ -9195,7 +9195,10 @@ html.ctx-menu-open body {
 
 .foco-idle-seg {
   display: flex;
-  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  flex: 0 1 auto;
+  width: max-content;
+  max-width: calc(100% - 3.1rem);
   gap: 0.25rem;
   padding: 0.2rem;
   border-radius: 14px;
@@ -9211,10 +9214,10 @@ html.ctx-menu-open body {
 }
 
 .foco-idle-seg .session-plan-chip {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   min-width: 0;
   min-height: 2rem;
-  padding: 0.2rem 0.4rem;
+  padding: 0.2rem 0.7rem;
   box-shadow: none;
   border-radius: 11px;
   display: inline-flex;
@@ -9289,8 +9292,8 @@ html.ctx-menu-open body {
 .foco-idle-seq {
   display: flex;
   align-items: flex-end;
-  gap: 0.22rem;
-  min-height: 1.85rem;
+  gap: 0.32rem;
+  min-height: 2.35rem;
   padding: 0 0.05rem;
 }
 
@@ -9585,7 +9588,14 @@ html.ctx-menu-open body {
     display: none;
   }
 
+  .foco-idle-seg {
+    width: 100%;
+    flex: 1 1 auto;
+    max-width: none;
+  }
+
   .foco-idle-seg .session-plan-chip {
+    flex: 1 1 0;
     font-size: 0.68rem;
     padding: 0.18rem 0.28rem;
     gap: 0.15rem;
@@ -9593,6 +9603,17 @@ html.ctx-menu-open body {
 
   .foco-idle-seg .session-plan-chip .kbd-hint {
     display: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .stage-idle {
+    align-items: center;
+  }
+
+  .foco-idle-strip,
+  .foco-idle-grid {
+    width: min(100%, 74rem);
   }
 }
 
