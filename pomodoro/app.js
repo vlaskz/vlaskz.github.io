@@ -61,6 +61,19 @@ import {
   saveSessionPlan,
 } from "./session-plan.js";
 import {
+  currentStreak,
+  focusMinutesInRange,
+  formatHoursMinutes,
+  lastCompletedFocus,
+  lastStudiedAt,
+  libraryForTimer,
+  localDayKey,
+  oneLinePreview,
+  readIdleHooks,
+  sequencePreview,
+  subjectWeekMinutes,
+} from "./foco-idle.js";
+import {
   cachedExternalProviders,
   consumeAuthRedirectError,
   fetchExternalProviders,
@@ -307,6 +320,32 @@ const els = {
   btnReset: document.getElementById("btn-reset"),
   btnSkip: document.getElementById("btn-skip"),
   btnPickSubject: document.getElementById("btn-pick-subject"),
+  stageAvulso: document.getElementById("stage-avulso"),
+  focoIdleGrid: document.getElementById("foco-idle-grid"),
+  focoIdleSubjects: document.getElementById("foco-idle-subjects"),
+  focoIdleSubjectList: document.getElementById("foco-idle-subject-list"),
+  focoIdleTopics: document.getElementById("foco-idle-topics"),
+  focoIdleSelectedName: document.getElementById("foco-idle-selected-name"),
+  focoIdleSelectedSwatch: document.getElementById("foco-idle-selected-swatch"),
+  focoIdleTopic: document.getElementById("foco-idle-topic"),
+  focoIdleSeq: document.getElementById("foco-idle-seq"),
+  focoIdleSeqLabel: document.getElementById("foco-idle-seq-label"),
+  focoIdleCycle: document.getElementById("foco-idle-cycle"),
+  focoIdleLibraryList: document.getElementById("foco-idle-library-list"),
+  idleNoteNew: document.getElementById("idle-note-new"),
+  idleDocNew: document.getElementById("idle-doc-new"),
+  idleStatToday: document.getElementById("idle-stat-today-value"),
+  idleStatWeek: document.getElementById("idle-stat-week-value"),
+  idleStatStreak: document.getElementById("idle-stat-streak-value"),
+  idleStatSessions: document.getElementById("idle-stat-sessions-value"),
+  idleStatReviews: document.getElementById("idle-stat-reviews-value"),
+  idleStatLast: document.getElementById("idle-stat-last-value"),
+  shortcutsOpen: document.getElementById("shortcuts-open"),
+  shortcutsSheet: document.getElementById("shortcuts-sheet"),
+  shortcutsClose: document.getElementById("shortcuts-close"),
+  shortcutsBody: document.getElementById("shortcuts-body"),
+  idleOpenSubjects: document.getElementById("idle-open-subjects"),
+  idleOpenLibrary: document.getElementById("idle-open-library"),
   sessionMeta: document.getElementById("session-meta"),
   syncStatus: document.getElementById("sync-status"),
   statSessions: document.getElementById("stat-sessions"),
@@ -963,6 +1002,7 @@ function applyLocale(locale) {
   ensureTimerEditorChrome();
   renderTimersList();
   renderSubjectsRail();
+  renderFocoIdle();
   renderHistory();
   if (dadosPanel?.isOpen()) dadosPanel.renderGroups();
   updateGcalChrome();
@@ -1268,7 +1308,11 @@ function render(announce = false) {
     els.timerWrap.classList.toggle("is-expanded", ambientExpanded || !running);
   }
   updateDocumentTitle();
-  if (els.btnToggle) els.btnToggle.textContent = t("stage.startFocus");
+  if (els.btnToggle) {
+    const label = els.btnToggle.querySelector("span");
+    if (label) label.textContent = t("stage.startFocus");
+    else els.btnToggle.textContent = t("stage.startFocus");
+  }
   if (els.btnPause) {
     const pauseLabel = running ? t("stage.pause") : t("stage.resume");
     els.btnPause.setAttribute("aria-label", pauseLabel);
@@ -1436,6 +1480,259 @@ function renderStudyStage() {
       if (els.stageRunNextWhen) els.stageRunNextWhen.textContent = formatScheduledWhen(upcoming);
     }
   }
+
+  renderFocoIdle({ busy });
+}
+
+function formatIdleWhen(iso) {
+  if (!iso) return t("idle.neverStudied");
+  const date = new Date(iso);
+  if (localDayKey(date) === localDayKey()) return t("history.todayLabel");
+  return new Intl.DateTimeFormat(getLocale(), { day: "2-digit", month: "short" }).format(date);
+}
+
+function renderIdleSequence(plan = getEffectivePlan()) {
+  if (!els.focoIdleSeq) return;
+  const steps = sequencePreview(plan);
+  const max = Math.max(1, ...steps.map((s) => s.minutes || 0));
+  els.focoIdleSeq.innerHTML = steps
+    .map((step) => {
+      const h = Math.max(12, Math.round((step.minutes / max) * 36));
+      const w = Math.max(12, Math.round(step.minutes * 0.9));
+      const cls = step.kind === "focus" ? "" : step.kind === "long" ? " is-long" : " is-break";
+      return `<span class="${cls.trim()}" style="height:${h}px;width:${w}px" title="${step.minutes} min"></span>`;
+    })
+    .join("");
+  if (els.focoIdleSeqLabel) {
+    els.focoIdleSeqLabel.textContent = steps.map((step) => String(step.minutes)).join(" · ");
+  }
+}
+
+function liveTimers() {
+  return timersCache.filter((row) => !row.deletedAt && !row.archived);
+}
+
+function syncIdleChrome(busy) {
+  const idle = !busy && els.stageIdle && !els.stageIdle.hidden;
+  els.appLayout?.classList.toggle("foco-idle-wide", Boolean(idle));
+  if (idle && els.subjectsRail && getActivePrimaryView() === "foco") {
+    els.subjectsRail.hidden = true;
+    els.appLayout?.classList.remove("rail-open");
+  }
+}
+
+function renderFocoIdle({ busy = false } = {}) {
+  syncIdleChrome(busy);
+  if (busy || !els.focoIdleSubjectList) return;
+
+  const hooks = readIdleHooks();
+  const today = localDayKey();
+  const weekFrom = startOfWeekKey();
+  const todayTotals = focusMinutesInRange(sessionsCache, today, today);
+  const weekTotals = focusMinutesInRange(sessionsCache, weekFrom, today);
+  const streak = currentStreak(sessionsCache, today);
+  const last = lastCompletedFocus(sessionsCache);
+  const lastTimer = last?.timerId ? timersCache.find((row) => row.id === last.timerId) : null;
+  const lastName = last
+    ? localizedUserLabel(last.subject || lastTimer?.name || lastTimer?.subject || "")
+    : t("idle.stat.lastEmpty");
+
+  const todayText = formatHoursMinutes(todayTotals.minutes);
+  const weekText = formatHoursMinutes(weekTotals.minutes);
+  if (els.idleStatToday) {
+    els.idleStatToday.textContent = hooks.dailyGoalMinutes
+      ? t("idle.stat.vsGoal", { done: todayText, goal: formatHoursMinutes(hooks.dailyGoalMinutes) })
+      : todayText;
+  }
+  if (els.idleStatWeek) {
+    els.idleStatWeek.textContent = hooks.weeklyGoalMinutes
+      ? t("idle.stat.vsGoal", { done: weekText, goal: formatHoursMinutes(hooks.weeklyGoalMinutes) })
+      : weekText;
+  }
+  if (els.idleStatStreak) {
+    els.idleStatStreak.textContent =
+      streak === 1 ? t("idle.stat.streakOne") : streak ? t("idle.stat.streakMany", { count: streak }) : t("idle.stat.streakNone");
+  }
+  if (els.idleStatSessions) els.idleStatSessions.textContent = String(todayTotals.count);
+  if (els.idleStatReviews) {
+    const pending = hooks.pendingReviews;
+    els.idleStatReviews.textContent =
+      pending && pending.length ? t("idle.stat.reviewsCount", { count: pending.length }) : t("idle.stat.reviewsEmpty");
+  }
+  if (els.idleStatLast) els.idleStatLast.textContent = lastName;
+
+  const timers = liveTimers();
+  const weekMinutes = timers.map((timer) => subjectWeekMinutes(sessionsCache, timer.id, weekFrom, today));
+  const maxWeek = Math.max(1, ...weekMinutes, 1);
+  els.focoIdleSubjectList.innerHTML =
+    timers
+      .map((timer, index) => {
+        const active = timer.id === activeTimerId;
+        const minutes = weekMinutes[index];
+        const pct = Math.round((minutes / maxWeek) * 100);
+        const studied = lastStudiedAt(sessionsCache, timer.id);
+        const name = localizedUserLabel(timer.name || timer.subject, "subjects.title");
+        return `<button type="button" class="foco-idle-subject${active ? " is-active" : ""}" role="option" aria-selected="${active ? "true" : "false"}" data-idle-timer="${escapeHtml(timer.id)}" style="--timer-color:${escapeHtml(timer.color || TIMER_COLORS[0])}">
+          <span class="foco-idle-subject-swatch" aria-hidden="true"></span>
+          <strong>${escapeHtml(name)}</strong>
+          <span class="foco-idle-subject-meta">${escapeHtml(t("idle.weekHours", { hours: formatHoursMinutes(minutes) }))}</span>
+          <span class="foco-idle-subject-meta">${escapeHtml(studied ? t("idle.lastStudied", { when: formatIdleWhen(studied) }) : t("idle.neverStudied"))}</span>
+          <span class="foco-idle-hours" aria-hidden="true"><span style="--hours:${pct}%"></span></span>
+        </button>`;
+      })
+      .join("") || `<p class="foco-idle-empty">${escapeHtml(t("idle.subjectsEmpty"))}</p>`;
+
+  const timer = getActiveTimer();
+  const accent = timer?.color || TIMER_COLORS[0];
+  els.stageAvulso?.style.setProperty("--idle-accent", accent);
+  document.getElementById("foco-idle-strip")?.style.setProperty("--idle-accent", accent);
+  els.focoIdleLibraryList?.style.setProperty("--idle-accent", accent);
+  if (els.focoIdleSelectedName) els.focoIdleSelectedName.textContent = localizedUserLabel(timer?.name || timer?.subject || "");
+  if (els.focoIdleSelectedSwatch) els.focoIdleSelectedSwatch.style.background = accent;
+
+  const topics = hooks.topicsForTimer && timer ? hooks.topicsForTimer(timer.id) : null;
+  if (els.focoIdleTopics) {
+    if (topics && topics.length) {
+      els.focoIdleTopics.hidden = false;
+      els.focoIdleTopics.innerHTML = topics
+        .map((topic) => `<div class="foco-idle-topic-row">${escapeHtml(topic.title || topic.name || "")}</div>`)
+        .join("");
+    } else {
+      els.focoIdleTopics.hidden = true;
+      els.focoIdleTopics.innerHTML = "";
+    }
+  }
+  if (els.focoIdleTopic) {
+    const topicLabel = topics?.find((topic) => topic.selected)?.title;
+    els.focoIdleTopic.hidden = !topicLabel;
+    els.focoIdleTopic.textContent = topicLabel || "";
+  }
+
+  if (els.focoIdleCycle) {
+    const cycle = hooks.cycleNow;
+    if (cycle?.subject) {
+      els.focoIdleCycle.hidden = false;
+      els.focoIdleCycle.textContent = cycle.label || cycle.subject;
+    } else {
+      els.focoIdleCycle.hidden = true;
+      els.focoIdleCycle.textContent = "";
+    }
+  }
+
+  if (els.focoIdleLibraryList) {
+    const notes = libraryForTimer(notesCache, activeTimerId).slice(0, 8);
+    const docs = libraryForTimer(documentsCache, activeTimerId).slice(0, 8);
+    const rows = [
+      ...notes.map((note) => ({ kind: "note", row: note })),
+      ...docs.map((doc) => ({ kind: "doc", row: doc })),
+    ].sort((a, b) => {
+      if (Boolean(a.row.pinned) !== Boolean(b.row.pinned)) return a.row.pinned ? -1 : 1;
+      return String(b.row.updatedAt || "").localeCompare(String(a.row.updatedAt || ""));
+    });
+    els.focoIdleLibraryList.innerHTML =
+      rows
+        .map(({ kind, row }) => {
+          const title = row.title || (kind === "note" ? t("notes.untitled") : t("docs.untitled"));
+          const preview = oneLinePreview(row.body) || t(kind === "note" ? "idle.noteKind" : "idle.docKind");
+          const pin = row.pinned ? `<span class="foco-idle-pin">${escapeHtml(t("idle.pinned"))}</span>` : "";
+          const idAttr = kind === "note" ? `data-idle-note-id="${escapeHtml(row.id)}"` : `data-idle-document-id="${escapeHtml(row.id)}"`;
+          const icon = kind === "note" ? "#i-notas" : "#i-docs";
+          return `<article class="foco-idle-item" ${idAttr} tabindex="0">
+            <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="${icon}"/></svg>
+            <span class="foco-idle-item-copy">
+              <span class="foco-idle-item-title"><strong>${escapeHtml(title)}</strong>${pin}</span>
+              <span class="foco-idle-item-preview">${escapeHtml(preview)}</span>
+            </span>
+            ${ctxMenuTriggerButton(t("ctx.more"))}
+          </article>`;
+        })
+        .join("") || `<p class="foco-idle-empty">${escapeHtml(t("idle.libraryEmpty"))}</p>`;
+  }
+
+  renderIdleSequence();
+}
+
+function renderShortcutsSheet() {
+  if (!els.shortcutsBody) return;
+  const rows = [
+    [t("shortcut.space"), t("shortcuts.start")],
+    ["1–4", t("shortcuts.durations")],
+    ["C", t("shortcuts.customize")],
+    ["N", t("shortcuts.newNote")],
+    ["D", t("shortcuts.newDoc")],
+    ["[ / ]", `${t("shortcuts.prevSubject")} / ${t("shortcuts.nextSubject")}`],
+    ["G", t("shortcuts.goal")],
+    ["L", t("shortcuts.subjects")],
+    ["R", t("shortcuts.reset")],
+    ["S", t("shortcuts.skip")],
+    ["A", t("shortcuts.agenda")],
+    ["Z", t("shortcuts.zen")],
+    ["?", t("shortcuts.help")],
+    ["Esc", t("shortcuts.closeEsc")],
+    ["Alt+↑", t("shortcuts.moveUp")],
+    ["Alt+↓", t("shortcuts.moveDown")],
+  ];
+  els.shortcutsBody.innerHTML = rows
+    .map(([key, label]) => `<div class="shortcuts-row"><kbd class="kbd-hint">${escapeHtml(key)}</kbd><span>${escapeHtml(label)}</span></div>`)
+    .join("");
+}
+
+function openShortcutsSheet() {
+  if (!els.shortcutsSheet) return;
+  renderShortcutsSheet();
+  els.shortcutsSheet.hidden = false;
+  if (els.panelOverlay) els.panelOverlay.hidden = false;
+  els.shortcutsOpen?.setAttribute("aria-expanded", "true");
+  els.shortcutsClose?.focus();
+}
+
+function closeShortcutsSheet() {
+  if (!els.shortcutsSheet || els.shortcutsSheet.hidden) return;
+  els.shortcutsSheet.hidden = true;
+  els.shortcutsOpen?.setAttribute("aria-expanded", "false");
+  if (els.panelOverlay && !shouldKeepOverlay()) els.panelOverlay.hidden = true;
+}
+
+function idleIsVisible() {
+  return Boolean(els.stageIdle && !els.stageIdle.hidden);
+}
+
+async function selectIdleSubject(id) {
+  if (!id) return;
+  await selectActiveTimer(id, { reset: true, applySettings: true });
+  renderSubjectsRail();
+  renderStudyStage();
+}
+
+async function cycleIdleSubject(delta) {
+  const timers = liveTimers();
+  if (!timers.length) return;
+  const index = Math.max(0, timers.findIndex((row) => row.id === activeTimerId));
+  const next = timers[(index + delta + timers.length) % timers.length];
+  await selectIdleSubject(next.id);
+  const btn = els.focoIdleSubjectList?.querySelector(`[data-idle-timer="${CSS.escape(next.id)}"]`);
+  btn?.focus();
+}
+
+async function startIdleNote() {
+  await openNotes({ preferActiveTimer: true });
+  await startNoteEditor({ sessionId: lastLoggedSessionId, timerId: activeTimerId || null });
+}
+
+async function startIdleDocument() {
+  await openDocuments();
+  await startDocumentEditor({ timerId: activeTimerId || null });
+}
+
+function setIdlePane(pane) {
+  if (!els.focoIdleGrid) return;
+  const next = pane === "subjects" || pane === "library" ? pane : "start";
+  els.focoIdleGrid.dataset.pane = next;
+  document.querySelectorAll("[data-idle-pane]").forEach((btn) => {
+    const on = btn.getAttribute("data-idle-pane") === next;
+    btn.classList.toggle("is-active", on);
+    btn.setAttribute("aria-selected", on ? "true" : "false");
+  });
 }
 
 function renderSubjectsRail() {
@@ -1733,11 +2030,14 @@ function renderSessionPlan() {
     if (busy) els.sessionPlanRunning.textContent = localizedPlanSummary(plan);
   }
   if (els.sessionPlanPresets) {
-    els.sessionPlanPresets.innerHTML = SESSION_PRESETS.map((preset) => {
+    els.sessionPlanPresets.innerHTML = SESSION_PRESETS.map((preset, index) => {
       const active = plan.id === preset.id;
-      return `<button type="button" class="session-plan-chip${active ? " is-active" : ""}" data-session-preset="${preset.id}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(t(`session.preset.${preset.id}`))}</button>`;
+      const shortKey = `session.preset.short.${preset.id}`;
+      const label = t(shortKey) === shortKey ? t(`session.preset.${preset.id}`) : t(shortKey);
+      return `<button type="button" class="session-plan-chip${active ? " is-active" : ""}" data-session-preset="${preset.id}" aria-pressed="${active ? "true" : "false"}" title="${escapeHtml(t(`session.preset.${preset.id}`))} (${index + 1})"><span>${escapeHtml(label)}</span><kbd class="kbd-hint">${index + 1}</kbd></button>`;
     }).join("");
   }
+  renderIdleSequence(plan);
   const recent = loadRecentPlans().filter((p) => p.custom);
   if (els.sessionPlanRecent) {
     if (!recent.length) {
@@ -1756,7 +2056,7 @@ function renderSessionPlan() {
   if (els.sessionPlanCustom) els.sessionPlanCustom.hidden = !sessionPlanCustomOpen;
   if (els.sessionPlanCustomToggle) {
     els.sessionPlanCustomToggle.setAttribute("aria-expanded", sessionPlanCustomOpen ? "true" : "false");
-    els.sessionPlanCustomToggle.textContent = sessionPlanCustomOpen ? t("session.hideCustomize") : t("session.customize");
+    els.sessionPlanCustomToggle.setAttribute("title", t("idle.customizeTitle"));
   }
   fillSessionPlanCustomForm(plan);
 }
@@ -1977,6 +2277,7 @@ function anyPanelOpen() {
   return (
     !els.settingsPanel.hidden ||
     !els.historyPanel.hidden ||
+    (els.shortcutsSheet && !els.shortcutsSheet.hidden) ||
     !els.dadosModal.hidden ||
     !els.authModal.hidden ||
     notesBlocking ||
@@ -2028,7 +2329,8 @@ function shouldKeepOverlay() {
     !els.dadosModal.hidden ||
     !els.authModal.hidden ||
     !els.privacyModal.hidden ||
-    (els.scheduleModal && !els.scheduleModal.hidden)
+    (els.scheduleModal && !els.scheduleModal.hidden) ||
+    (els.shortcutsSheet && !els.shortcutsSheet.hidden)
   );
 }
 
@@ -5270,6 +5572,17 @@ function onKeydown(event) {
       closeSettings();
       return;
     }
+    if (els.shortcutsSheet && !els.shortcutsSheet.hidden) {
+      event.preventDefault();
+      closeShortcutsSheet();
+      return;
+    }
+    if (sessionPlanCustomOpen) {
+      event.preventDefault();
+      sessionPlanCustomOpen = false;
+      renderSessionPlan();
+      return;
+    }
     if (!els.notesPanel.hidden) {
       event.preventDefault();
       closeNotes();
@@ -5312,6 +5625,62 @@ function onKeydown(event) {
   // (Ctrl+R, Ctrl+Shift+R, Ctrl+F, Ctrl+L, Ctrl+T, and the same with Meta).
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (anyPanelOpen() && !(zenMode && (event.key === "z" || event.key === "Z" || event.code === "Space"))) return;
+  if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
+    event.preventDefault();
+    if (els.shortcutsSheet && !els.shortcutsSheet.hidden) closeShortcutsSheet();
+    else openShortcutsSheet();
+    return;
+  }
+  if (idleIsVisible() && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (event.key === "1" || event.key === "2" || event.key === "3" || event.key === "4") {
+      event.preventDefault();
+      const preset = SESSION_PRESETS[Number(event.key) - 1];
+      if (preset) applySessionPlan(preset, { reset: true });
+      return;
+    }
+    if (event.key === "c" || event.key === "C") {
+      event.preventDefault();
+      sessionPlanCustomOpen = !sessionPlanCustomOpen;
+      renderSessionPlan();
+      return;
+    }
+    if (event.key === "n" || event.key === "N") {
+      event.preventDefault();
+      void startIdleNote();
+      return;
+    }
+    if (event.key === "d" || event.key === "D") {
+      event.preventDefault();
+      void startIdleDocument();
+      return;
+    }
+    if (event.key === "g" || event.key === "G") {
+      event.preventDefault();
+      els.taskLabel?.focus();
+      return;
+    }
+    if (event.key === "l" || event.key === "L") {
+      event.preventDefault();
+      els.focoIdleSubjects?.classList.add("is-open");
+      setIdlePane("subjects");
+      const active = els.focoIdleSubjectList?.querySelector(".foco-idle-subject.is-active");
+      (active || els.focoIdleSubjectList)?.focus?.();
+      return;
+    }
+    if (event.key === "[" || event.key === "]") {
+      event.preventDefault();
+      void cycleIdleSubject(event.key === "]" ? 1 : -1);
+      return;
+    }
+    if (
+      (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+      els.focoIdleSubjectList?.contains(document.activeElement)
+    ) {
+      event.preventDefault();
+      void cycleIdleSubject(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+  }
   if (event.code === "Space" || event.key === " ") {
     event.preventDefault();
     ensureAudio();
@@ -5440,6 +5809,52 @@ els.btnPause?.addEventListener("click", () => {
 els.btnReset.addEventListener("click", () => resetPhase());
 els.btnSkip.addEventListener("click", () => skip());
 els.btnPickSubject?.addEventListener("click", () => openSubjectsRail());
+els.shortcutsOpen?.addEventListener("click", () => {
+  if (els.shortcutsSheet && !els.shortcutsSheet.hidden) closeShortcutsSheet();
+  else openShortcutsSheet();
+});
+els.shortcutsClose?.addEventListener("click", () => closeShortcutsSheet());
+els.idleNoteNew?.addEventListener("click", () => void startIdleNote());
+els.idleDocNew?.addEventListener("click", () => void startIdleDocument());
+els.idleOpenSubjects?.addEventListener("click", () => {
+  els.focoIdleSubjects?.classList.toggle("is-open");
+});
+els.idleOpenLibrary?.addEventListener("click", () => setIdlePane("library"));
+document.getElementById("foco-idle-mobile-tabs")?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-idle-pane]");
+  if (!btn) return;
+  setIdlePane(btn.getAttribute("data-idle-pane"));
+});
+els.focoIdleSubjectList?.addEventListener("click", (event) => {
+  const id = event.target.closest("[data-idle-timer]")?.getAttribute("data-idle-timer");
+  if (id) void selectIdleSubject(id);
+});
+els.focoIdleLibraryList?.addEventListener("click", async (event) => {
+  if (consumeContextClick(event)) return;
+  if (event.target.closest(".ctx-menu-trigger")) return;
+  const noteId = event.target.closest("[data-idle-note-id]")?.getAttribute("data-idle-note-id");
+  if (noteId) {
+    const note = notesCache.find((row) => row.id === noteId);
+    if (!note) return;
+    await openNotes({ preferActiveTimer: true });
+    await startNoteEditor(note);
+    return;
+  }
+  const docId = event.target.closest("[data-idle-document-id]")?.getAttribute("data-idle-document-id");
+  if (docId) {
+    const doc = documentsCache.find((row) => row.id === docId);
+    if (!doc) return;
+    await openDocuments();
+    await startDocumentEditor(doc);
+  }
+});
+document.addEventListener("click", (event) => {
+  if (!sessionPlanCustomOpen) return;
+  const wrap = document.querySelector(".foco-idle-custom-wrap");
+  if (wrap && event.target instanceof Node && wrap.contains(event.target)) return;
+  sessionPlanCustomOpen = false;
+  renderSessionPlan();
+});
 els.stageRunSubjects?.addEventListener("click", () => openSubjectsRail());
 els.stageNextStart?.addEventListener("click", async () => {
   const id = els.stageNext?.dataset.scheduledId;
@@ -6609,6 +7024,22 @@ function openEditorOrLinkMenu({ x, y, event, target }) {
 }
 
 function bindContextMenus() {
+  if (els.focoIdleLibraryList) {
+    attachContextOpeners(els.focoIdleLibraryList, {
+      selector: "[data-idle-note-id], [data-idle-document-id]",
+      onOpen: ({ x, y, target }) => {
+        const noteId = target.closest("[data-idle-note-id]")?.getAttribute("data-idle-note-id");
+        if (noteId) {
+          const note = notesCache.find((n) => n.id === noteId);
+          if (note) openNoteLikeMenu("note", note, x, y);
+          return;
+        }
+        const docId = target.closest("[data-idle-document-id]")?.getAttribute("data-idle-document-id");
+        const doc = documentsCache.find((d) => d.id === docId);
+        if (doc) openNoteLikeMenu("document", doc, x, y);
+      },
+    });
+  }
   if (els.notesList) {
     attachContextOpeners(els.notesList, {
       selector: "[data-note-id]",
@@ -6677,15 +7108,17 @@ function bindContextMenus() {
     event.preventDefault();
     event.stopPropagation();
     const rect = trigger.getBoundingClientRect();
-    const noteCard = trigger.closest("[data-note-id]");
+    const noteCard = trigger.closest("[data-note-id], [data-idle-note-id]");
     if (noteCard) {
-      const note = notesCache.find((n) => n.id === noteCard.getAttribute("data-note-id"));
+      const noteId = noteCard.getAttribute("data-note-id") || noteCard.getAttribute("data-idle-note-id");
+      const note = notesCache.find((n) => n.id === noteId);
       if (note) openNoteLikeMenu("note", note, rect.left, rect.bottom + 4);
       return;
     }
-    const docCard = trigger.closest("[data-document-id]");
+    const docCard = trigger.closest("[data-document-id], [data-idle-document-id]");
     if (docCard) {
-      const doc = documentsCache.find((d) => d.id === docCard.getAttribute("data-document-id"));
+      const docId = docCard.getAttribute("data-document-id") || docCard.getAttribute("data-idle-document-id");
+      const doc = documentsCache.find((d) => d.id === docId);
       if (doc) openNoteLikeMenu("document", doc, rect.left, rect.bottom + 4);
       return;
     }
@@ -7293,9 +7726,9 @@ document.addEventListener(
 // Notes are a dedicated full-page view — never auto-open over Foco.
 persistNotesOpen(false);
 applyNotesOpen(false);
-if (!isMobileNotesDrawer() && window.matchMedia("(min-width: 901px)").matches) {
-  openSubjectsRail();
-}
+/* Idle Foco owns the subject list; the old rail stays available from Matérias. */
+setIdlePane("start");
+renderFocoIdle();
 
 setSideTab("notes");
 setAgendaView("week");
@@ -7453,6 +7886,9 @@ window.__pomodoroTest = {
   closeScheduleModal,
   renderAgenda,
   renderStudyStage,
+  renderFocoIdle,
+  openShortcutsSheet,
+  closeShortcutsSheet,
   setSideTab,
   putScheduled,
   getAllScheduled,
