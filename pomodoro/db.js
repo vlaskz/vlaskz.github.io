@@ -3,7 +3,7 @@
 import { t } from "./i18n.js";
 
 const DB_NAME = "pomodoro-db";
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 const SESSIONS = "sessions";
 const NOTES = "notes";
 const TIMERS = "timers";
@@ -12,8 +12,10 @@ const DOCUMENTS = "documents";
 const NOTE_IMAGES = "noteImages";
 const STUDY_PLANS = "studyPlans";
 const STUDY_TOPICS = "studyTopics";
+const STUDY_CYCLES = "studyCycles";
 const STORAGE_PLANS = "pomodoro.studyPlans.v1";
 const STORAGE_TOPICS = "pomodoro.studyTopics.v1";
+const STORAGE_CYCLES = "pomodoro.studyCycles.v1";
 const STORAGE_SCHEDULED = "pomodoro.scheduled.v1";
 const STORAGE_DOCUMENTS = "pomodoro.documents.v1";
 const SCHEDULED_STATUSES = new Set(["planned", "active", "done", "skipped", "cancelled"]);
@@ -213,6 +215,12 @@ function openDb() {
         const topics = db.createObjectStore(STUDY_TOPICS, { keyPath: "id" });
         topics.createIndex("updatedAt", "updatedAt", { unique: false });
         topics.createIndex("planId", "planId", { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(STUDY_CYCLES)) {
+        const cycles = db.createObjectStore(STUDY_CYCLES, { keyPath: "id" });
+        cycles.createIndex("updatedAt", "updatedAt", { unique: false });
+        cycles.createIndex("planId", "planId", { unique: false });
       }
     };
     req.onsuccess = async () => {
@@ -1255,6 +1263,60 @@ function normalizeTopicLocal(record) {
     updatedAt: record?.updatedAt || record?.updated_at || nowIso(),
     deletedAt: record?.deletedAt ?? record?.deleted_at ?? null,
   };
+}
+
+function normalizeCycleItem(item, index) {
+  return {
+    id: item?.id || item?.subjectId || createId(),
+    subjectId: item?.subjectId || item?.subject_id || item?.id || null,
+    title: String(item?.title || "Matéria").trim().slice(0, 180) || "Matéria",
+    weight: Number(item?.weight) > 0 ? Number(item.weight) : 1,
+    difficulty: Math.max(1, Math.min(5, Math.round(Number(item?.difficulty) || 3))),
+    minutes: Math.max(15, Math.round(Number(item?.minutes) || 50)),
+    doneMinutes: Math.max(0, Math.round(Number(item?.doneMinutes ?? item?.done_minutes) || 0)),
+    order: Number.isFinite(Number(item?.order)) ? Number(item.order) : index,
+  };
+}
+
+function normalizeCycleLocal(record) {
+  const items = Array.isArray(record?.items) ? record.items.map(normalizeCycleItem) : [];
+  const cursor = Math.max(0, Math.min(Math.max(0, items.length - 1), Math.round(Number(record?.cursor) || 0)));
+  return {
+    id: record?.id || createId(),
+    planId: record?.planId || record?.plan_id || null,
+    cursor: items.length ? cursor : 0,
+    lap: Math.max(1, Math.round(Number(record?.lap) || 1)),
+    items,
+    createdAt: record?.createdAt || record?.created_at || nowIso(),
+    updatedAt: record?.updatedAt || record?.updated_at || nowIso(),
+    deletedAt: record?.deletedAt ?? record?.deleted_at ?? null,
+  };
+}
+
+export async function getAllStudyCycles({ includeDeleted = false, planId = null } = {}) {
+  let rows = await readStoreRows(STUDY_CYCLES, STORAGE_CYCLES, normalizeCycleLocal);
+  if (!includeDeleted) rows = rows.filter((row) => !row.deletedAt);
+  if (planId) rows = rows.filter((row) => row.planId === planId);
+  return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+
+export async function putStudyCycle(record) {
+  const existing = record?.id
+    ? (await getAllStudyCycles({ includeDeleted: true })).find((row) => row.id === record.id)
+    : null;
+  const next = normalizeCycleLocal({
+    ...existing,
+    ...record,
+    id: record?.id || existing?.id || createId(),
+    createdAt: existing?.createdAt || record?.createdAt || nowIso(),
+    updatedAt: record?.updatedAt || nowIso(),
+  });
+  await writeStoreRows(STUDY_CYCLES, STORAGE_CYCLES, normalizeCycleLocal, [next]);
+  return next;
+}
+
+export async function replaceStudyCycles(records) {
+  await writeStoreRows(STUDY_CYCLES, STORAGE_CYCLES, normalizeCycleLocal, records || [], { replace: true });
 }
 
 function readJsonFallback(key, normalize) {

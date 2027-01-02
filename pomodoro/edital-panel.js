@@ -2,13 +2,22 @@
 
 import {
   createId,
+  getAllStudyCycles,
   getAllStudyPlans,
   getAllStudyTopics,
   nowIso,
+  putStudyCycle,
   putStudyPlan,
   putStudyTopic,
   putStudyTopics,
 } from "./db.js";
+import {
+  lapProgress,
+  planSubjects,
+  saveActiveCycleId,
+  scheduleCycleWeek,
+  suggestCycleItems,
+} from "./ciclo.js";
 import {
   childrenOf,
   descendantsOf,
@@ -78,6 +87,9 @@ export function createEditalPanel(hooks) {
   let plans = [];
   let topics = [];
   let planId = loadActivePlanId();
+  let cycleMode = false;
+  let cycleDraft = [];
+  let cycleRecord = null;
   let topicId = loadActiveTopicId();
   let previewNodes = [];
   let dragId = null;
@@ -143,7 +155,59 @@ export function createEditalPanel(hooks) {
     els.tree.innerHTML = `<ul class="edital-tree-root">${renderNodes(null, 0)}</ul>`;
   }
 
+  function renderCycle() {
+    if (!els.detail) return;
+    const plan = currentPlan();
+    if (!plan) {
+      els.detail.innerHTML = `<p class="history-hint">${escapeHtml(t("ciclo.needPlan"))}</p>`;
+      return;
+    }
+    const subjects = planSubjects(topics, plan.id);
+    if (!cycleDraft.length) {
+      cycleDraft = (cycleRecord?.items?.length ? cycleRecord.items : suggestCycleItems(topics, plan.id)).map((item) => ({ ...item }));
+    }
+    const progress = cycleRecord ? lapProgress(cycleRecord) : [];
+    const rows = subjects
+      .map((subject) => {
+        const item = cycleDraft.find((row) => row.subjectId === subject.id) || {
+          subjectId: subject.id,
+          title: subject.title,
+          weight: 1,
+          difficulty: 3,
+          minutes: 45,
+        };
+        const done = progress.find((row) => row.subjectId === subject.id);
+        const hours = (Number(item.minutes) || 0) / 60;
+        return `<div class="ciclo-row" data-cycle-subject="${escapeHtml(subject.id)}">
+          <strong>${escapeHtml(subject.title)}</strong>
+          <label>${escapeHtml(t("ciclo.weight"))}<input class="neu-input" type="number" min="1" max="20" step="0.5" data-cycle-field="weight" value="${item.weight}" /></label>
+          <label>${escapeHtml(t("ciclo.hours"))}<input class="neu-input" type="number" min="0" max="40" step="0.25" data-cycle-field="hours" value="${hours}" /></label>
+          <label>${escapeHtml(t("ciclo.difficulty"))}<input class="neu-input" type="number" min="1" max="5" data-cycle-field="difficulty" value="${item.difficulty}" /></label>
+          <span class="edital-detail-meta">${done ? escapeHtml(t("ciclo.lapLine", { done: done.doneMinutes, planned: done.plannedMinutes })) : ""}</span>
+          <span class="ciclo-order">
+            <button type="button" class="btn btn-secondary btn-compact" data-cycle-move="-1">${escapeHtml(t("ciclo.up"))}</button>
+            <button type="button" class="btn btn-secondary btn-compact" data-cycle-move="1">${escapeHtml(t("ciclo.down"))}</button>
+          </span>
+        </div>`;
+      })
+      .join("");
+    els.detail.innerHTML = `
+      <h3>${escapeHtml(t("ciclo.title"))}</h3>
+      <p class="edital-detail-meta">${escapeHtml(cycleRecord ? t("ciclo.lap", { lap: cycleRecord.lap || 1 }) : t("ciclo.empty"))}</p>
+      <div class="ciclo-list">${rows || `<p class="history-hint">${escapeHtml(t("ciclo.needSubjects"))}</p>`}</div>
+      <div class="edital-detail-actions">
+        <button type="button" class="btn btn-secondary btn-compact" id="ciclo-suggest">${escapeHtml(t("ciclo.suggest"))}</button>
+        <button type="button" class="btn btn-primary btn-compact" id="ciclo-save">${escapeHtml(t("ciclo.save"))}</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="ciclo-schedule">${escapeHtml(t("ciclo.schedule"))}</button>
+      </div>
+    `;
+  }
+
   function renderDetail() {
+    if (cycleMode) {
+      renderCycle();
+      return;
+    }
     if (!els.detail) return;
     const rows = planTopics();
     const topic = rows.find((row) => row.id === topicId);
@@ -212,6 +276,9 @@ export function createEditalPanel(hooks) {
 
   async function refresh() {
     await reload();
+    const cycles = planId ? await getAllStudyCycles({ planId }) : [];
+    cycleRecord = cycles[0] || null;
+    if (cycleRecord) saveActiveCycleId(cycleRecord.id);
     render();
     publishIdleHook();
   }
@@ -265,9 +332,77 @@ export function createEditalPanel(hooks) {
     }
     const topicBtn = event.target.closest("[data-select-topic]");
     if (topicBtn) {
+      cycleMode = false;
       topicId = topicBtn.getAttribute("data-select-topic");
       saveActiveTopicId(topicId);
       render();
+      return;
+    }
+    const moveBtn = event.target.closest("[data-cycle-move]");
+    if (moveBtn && cycleMode) {
+      const subjectId = moveBtn.closest("[data-cycle-subject]")?.getAttribute("data-cycle-subject");
+      const delta = Number(moveBtn.getAttribute("data-cycle-move")) || 0;
+      const index = cycleDraft.findIndex((row) => row.subjectId === subjectId);
+      const next = index + delta;
+      if (index < 0 || next < 0 || next >= cycleDraft.length) return;
+      const copy = cycleDraft.slice();
+      const [item] = copy.splice(index, 1);
+      copy.splice(next, 0, item);
+      cycleDraft = copy.map((row, order) => ({ ...row, order }));
+      render();
+      return;
+    }
+    if (event.target.closest("#ciclo-suggest") && cycleMode) {
+      const prefs = {};
+      for (const row of els.detail.querySelectorAll("[data-cycle-subject]")) {
+        const id = row.getAttribute("data-cycle-subject");
+        prefs[id] = {
+          weight: row.querySelector('[data-cycle-field="weight"]')?.value,
+          hours: row.querySelector('[data-cycle-field="hours"]')?.value,
+          difficulty: row.querySelector('[data-cycle-field="difficulty"]')?.value,
+        };
+      }
+      cycleDraft = suggestCycleItems(topics, planId, prefs);
+      render();
+      return;
+    }
+    if (event.target.closest("#ciclo-save") && cycleMode) {
+      const plan = currentPlan();
+      if (!plan) return;
+      const items = [...els.detail.querySelectorAll("[data-cycle-subject]")].map((row, order) => {
+        const id = row.getAttribute("data-cycle-subject");
+        const subject = topics.find((topic) => topic.id === id);
+        const weight = Number(row.querySelector('[data-cycle-field="weight"]')?.value) || 1;
+        const hours = Number(row.querySelector('[data-cycle-field="hours"]')?.value) || 0;
+        const difficulty = Number(row.querySelector('[data-cycle-field="difficulty"]')?.value) || 3;
+        const minutes = hours > 0 ? Math.max(15, Math.round(hours * 60)) : Math.max(15, Math.round(weight * difficulty * 15));
+        const prev = cycleRecord?.items?.find((item) => item.subjectId === id);
+        return { id, subjectId: id, title: subject?.title || "", weight, difficulty, minutes, doneMinutes: prev?.doneMinutes || 0, order };
+      });
+      cycleRecord = await putStudyCycle({
+        id: cycleRecord?.id || createId(),
+        planId: plan.id,
+        cursor: Math.min(cycleRecord?.cursor || 0, Math.max(0, items.length - 1)),
+        lap: cycleRecord?.lap || 1,
+        items,
+        createdAt: cycleRecord?.createdAt || nowIso(),
+        updatedAt: nowIso(),
+        deletedAt: null,
+      });
+      cycleDraft = cycleRecord.items.map((item) => ({ ...item }));
+      saveActiveCycleId(cycleRecord.id);
+      hooks.scheduleSync?.();
+      await hooks.onCycleSaved?.();
+      render();
+      return;
+    }
+    if (event.target.closest("#ciclo-schedule") && cycleMode) {
+      if (!cycleRecord?.items?.length) return;
+      const blocks = scheduleCycleWeek(cycleRecord, hooks.getScheduled?.() || [], {
+        from: new Date(),
+        timerIdFor: (subjectId) => hooks.timerIdForSubject?.(subjectId) || null,
+      });
+      await hooks.scheduleCycle?.(blocks);
       return;
     }
     const statusBtn = event.target.closest("[data-set-status]");
@@ -383,6 +518,12 @@ export function createEditalPanel(hooks) {
     topicId = topic.id;
     await refresh();
     hooks.scheduleSync?.();
+  });
+
+  document.getElementById("edital-cycle-open")?.addEventListener("click", () => {
+    cycleMode = true;
+    cycleDraft = [];
+    render();
   });
 
   document.getElementById("edital-import-open")?.addEventListener("click", () => {

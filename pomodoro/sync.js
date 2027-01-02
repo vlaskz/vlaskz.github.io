@@ -4,6 +4,7 @@ import {
   getAllNotes,
   getAllScheduledSessions,
   getAllSessions,
+  getAllStudyCycles,
   getAllStudyPlans,
   getAllStudyTopics,
   getAllTimers,
@@ -12,6 +13,7 @@ import {
   putNote,
   putScheduledSession,
   putSession,
+  putStudyCycle,
   putStudyPlan,
   putStudyTopic,
   putTimer,
@@ -250,7 +252,7 @@ function isMissingStudyTable(error) {
   return (
     code === "42P01" ||
     code === "PGRST205" ||
-    /study_plans|study_topics/i.test(message)
+    /study_plans|study_topics|study_cycles/i.test(message)
   );
 }
 
@@ -485,6 +487,50 @@ export async function pushStudyPlans(locals) {
   return { upserted: payload.length };
 }
 
+export function cycleToRemote(local) {
+  return {
+    id: local.id,
+    plan_id: local.planId,
+    cursor: Number(local.cursor) || 0,
+    lap: Number(local.lap) || 1,
+    items: Array.isArray(local.items) ? local.items : [],
+    created_at: local.createdAt,
+    updated_at: local.updatedAt,
+    deleted_at: local.deletedAt,
+  };
+}
+
+export function cycleFromRemote(remote) {
+  return {
+    id: remote.id,
+    planId: remote.plan_id,
+    cursor: Number(remote.cursor) || 0,
+    lap: Number(remote.lap) || 1,
+    items: Array.isArray(remote.items) ? remote.items : [],
+    createdAt: remote.created_at || remote.updated_at,
+    updatedAt: remote.updated_at || remote.created_at,
+    deletedAt: remote.deleted_at ?? null,
+  };
+}
+
+export async function pullStudyCyclesSince(sinceIso) {
+  const { supabase } = await requireAuthedClient();
+  let query = supabase.from("study_cycles").select("*").order("updated_at", { ascending: true });
+  if (sinceIso) query = query.gt("updated_at", sinceIso);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map(cycleFromRemote);
+}
+
+export async function pushStudyCycles(locals) {
+  if (!locals.length) return { upserted: 0 };
+  const { supabase, session } = await requireAuthedClient();
+  const payload = locals.map((row) => ({ ...cycleToRemote(row), user_id: session.user.id }));
+  const { error } = await supabase.from("study_cycles").upsert(payload, { onConflict: "id" });
+  if (error) throw error;
+  return { upserted: payload.length };
+}
+
 export async function pushStudyTopics(locals) {
   if (!locals.length) return { upserted: 0 };
   const { supabase, session } = await requireAuthedClient();
@@ -522,6 +568,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const localDocuments = await getAllDocuments({ includeDeleted: true });
     const localPlans = await getAllStudyPlans({ includeDeleted: true });
     const localTopics = await getAllStudyTopics({ includeDeleted: true });
+    const localCycles = await getAllStudyCycles({ includeDeleted: true });
 
     const remoteSessions = await pullSessionsSince(since);
     const remoteNotes = await pullNotesSince(since);
@@ -544,10 +591,12 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     }
     let remotePlans = [];
     let remoteTopics = [];
+    let remoteCycles = [];
     let studySyncOk = true;
     try {
       remotePlans = await pullStudyPlansSince(since);
       remoteTopics = await pullStudyTopicsSince(since);
+      remoteCycles = await pullStudyCyclesSince(since);
     } catch (err) {
       studySyncOk = false;
       if (!isMissingStudyTable(err)) throw err;
@@ -565,6 +614,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     if (studySyncOk) {
       await mergeRemoteIntoLocal(localPlans, remotePlans, (r) => r.id, putStudyPlan);
       await mergeRemoteIntoLocal(localTopics, remoteTopics, (r) => r.id, putStudyTopic);
+      await mergeRemoteIntoLocal(localCycles, remoteCycles, (r) => r.id, putStudyCycle);
     }
 
     const sessionsToPush = localSessions.filter(
@@ -584,6 +634,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const afterDocuments = await getAllDocuments({ includeDeleted: true });
     const afterPlans = await getAllStudyPlans({ includeDeleted: true });
     const afterTopics = await getAllStudyTopics({ includeDeleted: true });
+    const afterCycles = await getAllStudyCycles({ includeDeleted: true });
     const pushS = afterSessions.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushN = afterNotes.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushT = afterTimers.filter((row) => !since || String(row.updatedAt) > String(since));
@@ -591,6 +642,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const pushDoc = afterDocuments.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushPlans = afterPlans.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushTopics = afterTopics.filter((row) => !since || String(row.updatedAt) > String(since));
+    const pushCycles = afterCycles.filter((row) => !since || String(row.updatedAt) > String(since));
 
     await pushTimers(pushT.length ? pushT : timersToPush);
     await pushSessions(pushS.length ? pushS : sessionsToPush);
@@ -613,6 +665,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
       try {
         await pushStudyPlans(pushPlans);
         await pushStudyTopics(pushTopics);
+        await pushStudyCycles(pushCycles);
       } catch (err) {
         if (!isMissingStudyTable(err)) throw err;
       }
@@ -663,6 +716,7 @@ export async function uploadAllLocal({ settings } = {}) {
   const documents = await getAllDocuments({ includeDeleted: true });
   const plans = await getAllStudyPlans({ includeDeleted: true });
   const topics = await getAllStudyTopics({ includeDeleted: true });
+  const cycles = await getAllStudyCycles({ includeDeleted: true });
   await pushTimers(timers);
   await pushSessions(sessions);
   await pushNotes(notes);
@@ -679,6 +733,7 @@ export async function uploadAllLocal({ settings } = {}) {
   try {
     await pushStudyPlans(plans);
     await pushStudyTopics(topics);
+    await pushStudyCycles(cycles);
   } catch (err) {
     if (!isMissingStudyTable(err)) throw err;
   }
@@ -694,6 +749,7 @@ export async function uploadAllLocal({ settings } = {}) {
     documents: documents.length,
     plans: plans.length,
     topics: topics.length,
+    cycles: cycles.length,
   };
 }
 
