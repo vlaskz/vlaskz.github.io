@@ -76,6 +76,6 @@ setLocale("pt-BR");
 assert.equal(t("app.title.running", { clock: "24:13", label: "Foco" }), "24:13 · Foco — StudyOnSteroids");
 
 const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-assert.match(sw, /CACHE_NAME = "pomodoro-v\d+"/);
+assert.match(sw, /CACHE_NAME = "pomodoro-[0-9a-f]+"/);
 
 console.log("brand-name ok", { brand: BRAND, short_name: manifest.short_name });
