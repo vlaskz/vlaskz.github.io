@@ -136,6 +136,7 @@
         <button type="button" class="nav-seg is-active" id="nav-foco" data-nav="foco" aria-current="page" data-i18n="nav.foco">Foco</button>
         <button type="button" class="nav-seg" id="agenda-open" data-nav="agenda" aria-controls="agenda-panel" aria-expanded="false" title="Agenda (A)" data-i18n="nav.agenda">Agenda</button>
         <button type="button" class="nav-seg" id="notes-open" data-nav="notas" aria-controls="notes-panel" aria-expanded="false" title="Notas (N)" data-i18n="nav.notas">Notas</button>
+        <button type="button" class="nav-seg" id="docs-open" data-nav="documentos" aria-controls="notes-panel" aria-expanded="false" title="Documentos (D)" data-i18n="nav.documentos">Documentos</button>
       </nav>
       <div class="top-actions">
         <button type="button" class="icon-btn desktop-only" id="history-open" data-i18n-aria-label="history.open" aria-label="Histórico" aria-controls="history-panel" aria-expanded="false" title="Histórico">
@@ -473,27 +474,31 @@
           </div>
         </div>
 
-        <div class="side-pane" id="documents-pane" role="tabpanel" aria-labelledby="tab-documents" hidden>
-          <div class="notes-toolbar notes-toolbar-grid">
-            <input type="search" id="documents-search" data-i18n-placeholder="docs.search" placeholder="Buscar documentos…" data-i18n-aria-label="docs.search" aria-label="Buscar documentos" />
-            <label class="notes-filter-label" for="documents-timer-filter">
-              <span class="sr-only">Filtrar documentos por matéria</span>
-              <select id="documents-timer-filter" aria-label="Filtrar documentos por matéria">
-                <option value="">Todas as matérias</option>
-              </select>
-            </label>
-            <div class="notes-toolbar-actions">
-              <label class="btn btn-secondary btn-compact" for="document-upload">
-                Subir .md
-                <input type="file" id="document-upload" accept=".md,text/markdown,text/plain" hidden />
-              </label>
-              <button type="button" class="btn btn-secondary btn-compact" id="documents-import-zip" title="Importar vault Obsidian (.zip)">Zip</button>
-              <button type="button" class="btn btn-secondary btn-compact" id="documents-export-zip" title="Exportar vault Obsidian (.zip)">Exportar</button>
-              <button type="button" class="btn btn-primary btn-compact" id="document-new" data-i18n="docs.new">Novo</button>
+                <div class="side-pane notes-master-detail" id="documents-pane" role="tabpanel" aria-labelledby="tab-documents" hidden>
+          <div class="notes-list-column" id="documents-list-column">
+            <div class="notes-toolbar notes-toolbar-grid">
+              <input type="search" id="documents-search" data-i18n-placeholder="docs.search" placeholder="Buscar documentos…" data-i18n-aria-label="docs.search" aria-label="Buscar documentos" />
+              <div class="notes-filter-label neu-menu" id="documents-timer-filter-wrap">
+                <span class="sr-only">Filtrar documentos por matéria</span>
+                <button type="button" class="neu-menu-trigger" id="documents-timer-filter-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="documents-timer-filter-menu">Todas as matérias</button>
+                <ul class="neu-menu-list" id="documents-timer-filter-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="documents-timer-filter" value="" />
+              </div>
+              <div class="notes-toolbar-actions">
+                <label class="btn btn-secondary btn-compact" for="document-upload">
+                  Subir .md
+                  <input type="file" id="document-upload" accept=".md,text/markdown,text/plain" hidden />
+                </label>
+                <button type="button" class="btn btn-secondary btn-compact" id="documents-import-zip" title="Importar vault Obsidian (.zip)">Zip</button>
+                <button type="button" class="btn btn-secondary btn-compact" id="documents-export-zip" title="Exportar vault Obsidian (.zip)">Exportar</button>
+                <button type="button" class="btn btn-primary btn-compact" id="document-new" data-i18n="docs.new">Novo</button>
+              </div>
             </div>
+            <div id="documents-list" class="notes-list documents-list" aria-live="polite"></div>
+            <input type="file" id="documents-zip-input" accept=".zip,application/zip" hidden />
           </div>
-
-          <form id="document-editor" class="note-editor document-editor" hidden>
+          <div class="notes-editor-column" id="documents-editor-column">
+            <form id="document-editor" class="note-editor document-editor" hidden>
             <label>Título<input type="text" id="document-title" maxlength="200" required /></label>
             <label>Matéria
               <select id="document-timer">
@@ -521,9 +526,10 @@
               <button type="button" class="btn btn-danger" id="document-delete" hidden>Excluir</button>
             </div>
           </form>
-
-          <div id="documents-list" class="notes-list documents-list" aria-live="polite"></div>
-          <input type="file" id="documents-zip-input" accept=".zip,application/zip" hidden />
+            <div class="notes-editor-empty" id="documents-editor-empty">
+              <p class="history-hint">Selecione um documento ou crie um novo.</p>
+            </div>
+          </div>
         </div>
       </aside>
     </div>
@@ -544,6 +550,10 @@
       <button type="button" class="tabbar-btn" id="tabbar-notas" data-view="notas">
         <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-notas"/></svg></span>
         <span data-i18n="nav.notas">Notas</span>
+      </button>
+      <button type="button" class="tabbar-btn" id="tabbar-docs" data-view="documentos">
+        <span class="tabbar-ico" aria-hidden="true"><svg width="22" height="22"><use href="#i-docs"/></svg></span>
+        <span data-i18n="nav.documentos">Documentos</span>
       </button>
     </nav>
 

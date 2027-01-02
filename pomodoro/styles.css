@@ -6446,3 +6446,79 @@ html {
   flex: 1 1 auto;
   min-height: 0;
 }
+
+/* Notes editor must stay visible in master/detail */
+.notes-master-detail .note-editor:not([hidden]) {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.notes-master-detail .editor-chrome {
+  order: 2;
+  flex: 1 1 auto;
+  min-height: 18rem;
+  display: flex;
+  flex-direction: column;
+}
+.notes-master-detail .note-editor > label:first-of-type {
+  order: 1;
+  flex: 0 0 auto;
+}
+.notes-master-detail .note-editor > label:not(:first-of-type),
+.notes-master-detail .note-editor > .check,
+.notes-master-detail .note-editor > fieldset,
+.notes-master-detail .note-editor > .import-actions {
+  order: 3;
+  flex: 0 0 auto;
+}
+.notes-master-detail .editor-surface {
+  flex: 1 1 auto;
+  min-height: 16rem !important;
+}
+.notes-master-detail .rich-editor.ProseMirror {
+  min-height: 14rem !important;
+}
+
+/* Documents editing mobile */
+@media (max-width: 900px) {
+  body:not(.docs-editing) #documents-editor-column {
+    display: none !important;
+  }
+  body.docs-editing #documents-list-column {
+    display: none !important;
+  }
+  body.docs-editing #documents-editor-column {
+    display: flex !important;
+  }
+  .mobile-tabbar {
+    gap: 0.1rem;
+  }
+  .tabbar-btn {
+    padding-inline: 0.2rem;
+    font-size: 0.65rem;
+  }
+}
+
+.wiki-popover {
+  position: absolute;
+  z-index: 80;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-soft);
+  box-shadow: var(--neu-outset);
+  pointer-events: none;
+}
+.wiki-popover strong {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.85rem;
+}
+.wiki-popover-body {
+  font-size: 0.8rem;
+  max-height: 10rem;
+  overflow: hidden;
+}
+.documents-editor-column:has(#document-editor:not([hidden])) .notes-editor-empty {
+  display: none;
+}
