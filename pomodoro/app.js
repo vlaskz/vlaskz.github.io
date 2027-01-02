@@ -22,6 +22,9 @@ import {
   sessionsToCsv,
 } from "./session-io.js";
 import {
+  cachedExternalProviders,
+  consumeAuthRedirectError,
+  fetchExternalProviders,
   friendlyAuthError,
   getAuthRedirectType,
   getUser,
@@ -1249,11 +1252,49 @@ function applyAvatar(imgEl, initialsEl, display) {
   }
 }
 
-function renderAccount() {
+function setProviderButtonState(btn, provider, enabledMap) {
+  if (!btn) return;
   const flags = oauthFlags();
-  els.oauthGoogle.hidden = !flags.google;
-  els.oauthApple.hidden = !flags.apple;
-  els.oauthGithub.hidden = !flags.github;
+  if (!flags[provider]) {
+    btn.hidden = true;
+    return;
+  }
+  btn.hidden = false;
+  const enabled = enabledMap ? Boolean(enabledMap[provider]) : null;
+  const soon = btn.querySelector(".provider-soon");
+  if (enabled === false) {
+    btn.classList.add("is-disabled");
+    btn.setAttribute("aria-disabled", "true");
+    btn.title = "Em breve";
+    if (soon) soon.hidden = false;
+  } else {
+    btn.classList.remove("is-disabled");
+    btn.removeAttribute("aria-disabled");
+    btn.title = "";
+    if (soon) soon.hidden = true;
+  }
+}
+
+function renderOAuthButtons(enabledMap = cachedExternalProviders()) {
+  setProviderButtonState(els.oauthGoogle, "google", enabledMap);
+  setProviderButtonState(els.oauthApple, "apple", enabledMap);
+  setProviderButtonState(els.oauthGithub, "github", enabledMap);
+}
+
+async function refreshOAuthButtons({ force = false } = {}) {
+  try {
+    const map = await fetchExternalProviders({ force });
+    renderOAuthButtons(map);
+    return map;
+  } catch {
+    // Offline / settings failure: keep buttons visible but do not assume enabled.
+    renderOAuthButtons(cachedExternalProviders() || { google: false, apple: false, github: false });
+    return null;
+  }
+}
+
+function renderAccount() {
+  renderOAuthButtons(cachedExternalProviders());
 
   if (!currentUser) {
     els.accountOpen.hidden = false;
@@ -1326,6 +1367,7 @@ function openAuthModal({ view = "main", mode = "signin" } = {}) {
   els.authModal.hidden = false;
   els.panelOverlay.hidden = false;
   els.accountOpen.setAttribute("aria-expanded", "true");
+  refreshOAuthButtons({ force: true });
   const focusTarget =
     view === "recovery"
       ? els.authNewPassword
@@ -1368,16 +1410,27 @@ function togglePassword(input, button) {
 }
 
 async function handleOAuthClick(provider) {
+  const btn =
+    provider === "google" ? els.oauthGoogle : provider === "apple" ? els.oauthApple : els.oauthGithub;
+  if (btn?.classList.contains("is-disabled")) {
+    const message = friendlyAuthError(new Error("provider is not enabled"), { provider });
+    showToast(message, { tone: "warn" });
+    return;
+  }
   try {
+    btn && (btn.disabled = true);
     await signInWithOAuth(provider);
   } catch (err) {
     const message = friendlyAuthError(err, { provider });
-    if (isProviderDisabledError(err)) {
+    if (isProviderDisabledError(err) || err?.code === "SETTINGS_UNAVAILABLE") {
       showToast(message, { tone: "warn" });
+      refreshOAuthButtons({ force: true });
     } else {
       setStatus(els.authStatus, message, { tone: "error" });
       showToast(message, { tone: "error" });
     }
+  } finally {
+    btn && (btn.disabled = false);
   }
 }
 
@@ -2059,6 +2112,16 @@ els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
 resetPhaseTiming();
 registerServiceWorker();
 renderAccount();
+refreshOAuthButtons({ force: true });
+{
+  const redirectError = consumeAuthRedirectError();
+  if (redirectError) {
+    showApp({ mark: true });
+    openAuthModal({ view: "main" });
+    showToast(redirectError, { tone: "warn" });
+    setStatus(els.authStatus, redirectError, { tone: "error" });
+  }
+}
 populateSoundSelects();
 setAlarmStateListener((active) => {
   if (!active) hideAlarmBanner();
@@ -2110,6 +2173,14 @@ getUser()
   });
 
 window.addEventListener("hashchange", () => {
+  const redirectError = consumeAuthRedirectError();
+  if (redirectError) {
+    showApp({ mark: true });
+    openAuthModal({ view: "main" });
+    showToast(redirectError, { tone: "warn" });
+    setStatus(els.authStatus, redirectError, { tone: "error" });
+    return;
+  }
   const view = resolveInitialView({ signedIn: Boolean(currentUser) });
   if (view === "landing") showLanding();
   else if (view === "privacy") {
@@ -2123,6 +2194,7 @@ window.addEventListener("hashchange", () => {
 window.addEventListener("offline", () => renderAccount());
 window.addEventListener("online", () => {
   renderAccount();
+  refreshOAuthButtons({ force: true });
   if (currentUser) scheduleSync();
 });
 
@@ -2142,4 +2214,6 @@ window.__pomodoroTest = {
   getMarkdown,
   showApp,
   showLanding,
+  fetchExternalProviders,
+  consumeAuthRedirectError,
 };
