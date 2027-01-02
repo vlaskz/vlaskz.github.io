@@ -226,30 +226,38 @@
         </div>
 
         <div class="stage-running" id="stage-running" hidden>
-          <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
-          <h2 class="stage-subject" id="stage-run-subject">Estudo</h2>
-          <p class="stage-goal" id="stage-run-goal"></p>
+          <div class="stage-run-hero">
+            <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
+            <h2 class="stage-subject" id="stage-run-subject">Estudo</h2>
+            <p class="stage-goal" id="stage-run-goal"></p>
+          </div>
           <div class="stage-note neu-inset-panel" id="stage-run-note" hidden>
             <h3 id="stage-run-note-title">Nota</h3>
             <div class="stage-note-body" id="stage-run-note-body"></div>
             <div class="stage-links" id="stage-run-links"></div>
           </div>
 
-          <button type="button" class="ambient-time" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Toque para ver o tempo exato / pausar">
-            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="ring-track" cx="60" cy="60" r="54" />
-              <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
-            </svg>
-            <span class="time time-ambient" id="time-display">25:00</span>
-            <span class="sr-only" id="time-announce" aria-live="polite"></span>
-          </button>
-
-          <div class="controls" id="timer-controls" role="group" aria-label="Controles do timer">
-            <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)">Reiniciar</button>
-            <button type="button" class="btn btn-primary" id="btn-pause" title="Pausar (Espaço)">Pausar</button>
-            <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)">Pular</button>
+          <div class="stage-run-ambient">
+            <div class="ambient-bar neu-inset-panel" aria-hidden="true">
+              <div class="ambient-bar-fill" id="ambient-bar-fill"></div>
+            </div>
+            <div class="stage-run-controls">
+              <button type="button" class="ambient-time" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Toque para ver o tempo exato">
+                <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="ring-track" cx="60" cy="60" r="54" />
+                  <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
+                </svg>
+                <span class="time time-ambient" id="time-display">25:00</span>
+                <span class="sr-only" id="time-announce" aria-live="polite"></span>
+              </button>
+              <div class="controls" id="timer-controls" role="group" aria-label="Controles do timer">
+                <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)">Reiniciar</button>
+                <button type="button" class="btn btn-primary" id="btn-pause" title="Pausar (Espaço)">Pausar</button>
+                <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)">Pular</button>
+              </div>
+            </div>
+            <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
           </div>
-          <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
         </div>
 
         <p class="sync-status zen-hide" id="sync-status" aria-live="polite"></p>
@@ -269,7 +277,7 @@
         </section>
       </main>
 
-      <aside class="notes-panel side-panel" id="notes-panel" role="complementary" aria-labelledby="side-panel-title" hidden>
+      <aside class="notes-panel side-panel fit-fallback" id="notes-panel" role="complementary" aria-labelledby="side-panel-title" hidden>
         <div class="settings-header">
           <h2 id="side-panel-title">Notas</h2>
           <button type="button" class="icon-btn" id="notes-close" aria-label="Fechar notas">
@@ -409,7 +417,7 @@
 
   <div class="overlay" id="panel-overlay" hidden></div>
 
-  <aside class="settings" id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+  <aside class="settings fit-fallback" id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
     <div class="settings-header">
       <h2 id="settings-title">Configurações</h2>
       <button type="button" class="icon-btn" id="settings-close" aria-label="Fechar configurações">
@@ -464,7 +472,7 @@
   </aside>
 
   <div class="auth-modal" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
-    <div class="auth-sheet" id="auth-sheet">
+    <div class="auth-sheet fit-fallback" id="auth-sheet">
       <button type="button" class="icon-btn auth-close" id="auth-close" aria-label="Fechar">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
@@ -630,7 +638,9 @@
         <button type="button" class="side-tab is-active" id="agenda-view-week" data-view="week" role="tab" aria-selected="true">Semana</button>
         <button type="button" class="side-tab" id="agenda-view-month" data-view="month" role="tab">Mês</button>
       </div>
+      <button type="button" class="btn btn-secondary btn-compact" id="agenda-range-toggle" aria-pressed="false" title="Mostrar o dia inteiro">06–23</button>
     </div>
+    <p class="agenda-create-hint">Clique ou arraste um horário vazio para agendar um bloco de estudo.</p>
     <div class="agenda-gcal-bar glass-surface">
       <label class="switch" title="Mostrar eventos do Google Agenda">
         <input type="checkbox" id="gcal-toggle" />
@@ -677,6 +687,58 @@
       <div id="agenda-detail-body" class="agenda-detail-body"></div>
     </div>
   </aside>
+
+  <div class="modal" id="schedule-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-title" hidden>
+    <div class="modal-card schedule-card fit-fallback neu-surface">
+      <div class="settings-header">
+        <h2 id="schedule-title">Novo bloco de estudo</h2>
+        <button type="button" class="icon-btn" id="schedule-close" aria-label="Fechar bloco">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <form id="schedule-form" class="schedule-form">
+        <input type="hidden" id="schedule-id" />
+        <label>Matéria / timer
+          <select id="schedule-timer"></select>
+        </label>
+        <label>Assunto
+          <input type="text" id="schedule-subject" class="neu-input" maxlength="80" placeholder="Ex.: Cálculo" />
+        </label>
+        <label>Objetivo
+          <input type="text" id="schedule-goal" class="neu-input" maxlength="160" required placeholder="Ex.: Revisar derivadas" />
+        </label>
+        <div class="schedule-time-grid">
+          <label>Início
+            <input type="datetime-local" id="schedule-start" required />
+          </label>
+          <label>Duração (min)
+            <input type="number" id="schedule-duration" min="5" max="480" step="5" required />
+          </label>
+        </div>
+        <label>Nota vinculada
+          <select id="schedule-note">
+            <option value="">Nenhuma</option>
+          </select>
+        </label>
+        <fieldset class="note-links-fieldset">
+          <legend>Links / materiais</legend>
+          <div id="schedule-links-list"></div>
+          <div class="note-link-add">
+            <input type="text" id="schedule-link-title" placeholder="Título" maxlength="120" />
+            <input type="url" id="schedule-link-url" placeholder="https://…" />
+            <button type="button" class="btn btn-secondary btn-compact" id="schedule-link-add">Adicionar</button>
+          </div>
+          <p class="import-error" id="schedule-link-error" role="alert" hidden></p>
+        </fieldset>
+        <p class="import-error" id="schedule-error" role="alert" hidden></p>
+        <div class="import-actions">
+          <button type="submit" class="btn btn-primary">Salvar bloco</button>
+          <button type="button" class="btn btn-secondary" id="schedule-cancel">Cancelar</button>
+          <button type="button" class="btn btn-danger" id="schedule-delete" hidden>Excluir</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div class="modal" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
     <div class="modal-card">

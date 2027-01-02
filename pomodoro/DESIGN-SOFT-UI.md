@@ -14,8 +14,12 @@
 6. **Glass is optional garnish** — Soft UI leads; translucent layers are avoided on primary surfaces.
 
 ## Themes
-- **Light (primary):** `#e6e9ef` base, dual soft shadows, indigo accent for CTAs.
+- **Light (primary):** `#e6e9ef` base, dual soft shadows, indigo accent for CTAs only.
 - **Dark (variant):** `#2b2f3a` base, softened dual shadows, same accent role.
+- Page chrome stays monochrome Soft UI (no decorative purple glass washes).
 
 ## Study-first IA (not clock-first)
-The hero is **what the student is studying** (subject, goal, note, materials). Time is ambient: a Soft UI progress form that drains, with digits de-emphasized. Agenda plans study blocks; Matérias holds presets; Notes live in context and in a dedicated view.
+The hero is **what the student is studying** (subject, goal, note, materials). Time is peripheral: a Soft UI drain bar + compact ring, digits tiny until hover/tap. Agenda plans study blocks (click/drag → schedule modal); Matérias holds presets; Notes live in context and in a dedicated view.
+
+## Overflow / fit
+Shell locked to `100dvh`. Panels use internal `fit-fallback` / form scroll containment so the page itself does not scroll at the inventory viewports.

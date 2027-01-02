@@ -7,6 +7,7 @@ import {
   createDefaultTimerRecord,
   createId,
   deleteNote,
+  deleteScheduled,
   deleteSession,
   getAllNotes,
   getAllSessions,
@@ -106,11 +107,16 @@ import {
   formatAgendaHeading,
   formatDurationShort,
   hourLabel,
+  nowLineTop,
   rangeForView,
   sessionsToBlocks,
   shiftAnchor,
+  slotTimeFromPointer,
+  SMART_HOUR_END,
+  SMART_HOUR_START,
   startOfDay,
   summarizeBySubject,
+  visibleHourRange,
   weekdayLabels,
 } from "./agenda.js";
 import {
@@ -354,7 +360,28 @@ const els = {
   agendaViewDay: document.getElementById("agenda-view-day"),
   agendaViewWeek: document.getElementById("agenda-view-week"),
   agendaViewMonth: document.getElementById("agenda-view-month"),
+  agendaRangeToggle: document.getElementById("agenda-range-toggle"),
   agendaBoard: document.getElementById("agenda-board"),
+  scheduleModal: document.getElementById("schedule-modal"),
+  scheduleTitle: document.getElementById("schedule-title"),
+  scheduleClose: document.getElementById("schedule-close"),
+  scheduleForm: document.getElementById("schedule-form"),
+  scheduleId: document.getElementById("schedule-id"),
+  scheduleTimer: document.getElementById("schedule-timer"),
+  scheduleSubject: document.getElementById("schedule-subject"),
+  scheduleGoal: document.getElementById("schedule-goal"),
+  scheduleStart: document.getElementById("schedule-start"),
+  scheduleDuration: document.getElementById("schedule-duration"),
+  scheduleNote: document.getElementById("schedule-note"),
+  scheduleLinksList: document.getElementById("schedule-links-list"),
+  scheduleLinkTitle: document.getElementById("schedule-link-title"),
+  scheduleLinkUrl: document.getElementById("schedule-link-url"),
+  scheduleLinkAdd: document.getElementById("schedule-link-add"),
+  scheduleLinkError: document.getElementById("schedule-link-error"),
+  scheduleError: document.getElementById("schedule-error"),
+  scheduleCancel: document.getElementById("schedule-cancel"),
+  scheduleDelete: document.getElementById("schedule-delete"),
+  ambientBarFill: document.getElementById("ambient-bar-fill"),
   agendaSummaryTotal: document.getElementById("agenda-summary-total"),
   agendaDonut: document.getElementById("agenda-donut"),
   agendaSubjectList: document.getElementById("agenda-subject-list"),
@@ -430,6 +457,13 @@ let activeScheduledId = null;
 let subjectsPage = 0;
 const SUBJECTS_PAGE_SIZE = 8;
 let ambientExpanded = false;
+let agendaFullDay = false;
+/** @type {{ startHour: number, endHour: number, hourCount: number }} */
+let agendaHourRange = { startHour: SMART_HOUR_START, endHour: SMART_HOUR_END, hourCount: SMART_HOUR_END - SMART_HOUR_START };
+/** @type {{ col: Element, start: Date, end: Date, moved: boolean } | null} */
+let agendaCreateDrag = null;
+/** @type {{ id: string | null, links: { title?: string, url: string }[] }} */
+let scheduleDraft = { id: null, links: [] };
 /** @type {import('@supabase/supabase-js').User | null} */
 let currentUser = null;
 
@@ -574,9 +608,15 @@ function escapeHtml(text) {
 }
 
 function updateRing() {
-  const progress = durationMs <= 0 ? 0 : remainingMs / durationMs;
-  els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
-  els.ring.style.strokeDashoffset = `${CIRCUMFERENCE * (1 - progress)}`;
+  const remaining = durationMs <= 0 ? 0 : remainingMs / durationMs;
+  if (els.ring) {
+    els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
+    els.ring.style.strokeDashoffset = `${CIRCUMFERENCE * (1 - remaining)}`;
+  }
+  if (els.ambientBarFill) {
+    // Drain left→right as time passes (remaining width).
+    els.ambientBarFill.style.width = `${Math.max(0, Math.min(100, remaining * 100))}%`;
+  }
 }
 
 function focusTotalsForRange(sessions, { fromKey, toKey }) {
@@ -1156,6 +1196,7 @@ function shouldKeepOverlay() {
     !els.importModal.hidden ||
     !els.authModal.hidden ||
     !els.privacyModal.hidden ||
+    (els.scheduleModal && !els.scheduleModal.hidden) ||
     (els.agendaPanel && !els.agendaPanel.hidden) ||
     (!els.notesPanel.hidden && isMobileNotesDrawer())
   );
@@ -1175,6 +1216,7 @@ function closeAllPanels() {
   els.historyPanel.hidden = true;
   els.importModal.hidden = true;
   els.privacyModal.hidden = true;
+  if (els.scheduleModal) els.scheduleModal.hidden = true;
   els.panelOverlay.hidden = true;
   if (els.agendaPanel) {
     els.agendaPanel.hidden = true;
@@ -2613,10 +2655,12 @@ function isSameDay(a, b) {
 
 function renderTimedBoard(days, blocks) {
   const today = new Date();
-  const showNow = days.some((day) => isSameDay(day, today));
-  const nowTop = ((today.getHours() * 60 + today.getMinutes()) / (24 * 60)) * 100;
-  const gutter = Array.from({ length: 24 }, (_, h) => {
-    return `<div class="agenda-gutter-hour" style="top:${(h / 24) * 100}%"><span>${hourLabel(h)}</span></div>`;
+  agendaHourRange = visibleHourRange(blocks, { fullDay: agendaFullDay });
+  const { startHour, endHour, hourCount } = agendaHourRange;
+  const nowPct = nowLineTop(today, agendaHourRange);
+  const gutter = Array.from({ length: hourCount }, (_, i) => {
+    const h = startHour + i;
+    return `<div class="agenda-gutter-hour" style="top:${(i / hourCount) * 100}%"><span>${hourLabel(h)}</span></div>`;
   }).join("");
   const heads = days
     .map((day) => {
@@ -2632,18 +2676,19 @@ function renderTimedBoard(days, blocks) {
       const items = blocks
         .filter((b) => b.end > dayStart && b.start < addDays(dayStart, 1))
         .map((block) => {
-          const style = blockStyleForDay(block, dayStart);
+          const style = blockStyleForDay(block, dayStart, agendaHourRange);
           return `<button type="button" class="agenda-block agenda-block-${block.source}" data-block-id="${escapeHtml(block.id)}" style="top:${style.top};height:${style.height};--block-color:${escapeHtml(block.color)}"><span>${escapeHtml(block.title)}</span></button>`;
         })
         .join("");
-      const nowLine = isToday
-        ? `<div class="agenda-now-line" style="top:${nowTop}%" aria-hidden="true"><span></span></div>`
-        : "";
+      const nowLine =
+        isToday && nowPct != null
+          ? `<div class="agenda-now-line" style="top:${nowPct}%" aria-hidden="true"><span></span></div>`
+          : "";
       return `<div class="agenda-day-col${isToday ? " is-today" : ""}" data-day="${dayStart.toISOString()}">${nowLine}${items}</div>`;
     })
     .join("");
   return `
-    <div class="agenda-timeboard agenda-cols-${days.length}">
+    <div class="agenda-timeboard agenda-cols-${days.length}" data-hour-start="${startHour}" data-hour-end="${endHour}">
       <div class="agenda-timeboard-head">
         <div class="agenda-gutter-spacer" aria-hidden="true"></div>
         <div class="agenda-day-heads">${heads}</div>
@@ -2658,6 +2703,10 @@ function renderTimedBoard(days, blocks) {
 function scrollAgendaToWorkingHours() {
   const scroller = els.agendaBoard?.querySelector("[data-agenda-scroll]");
   if (!scroller) return;
+  if (!agendaFullDay) {
+    scroller.scrollTop = 0;
+    return;
+  }
   const bodyHeight = scroller.querySelector(".agenda-day-cols")?.scrollHeight || scroller.scrollHeight;
   const hourHeight = bodyHeight / 24;
   const now = new Date();
@@ -2756,45 +2805,191 @@ function scheduledToBlocks(list, range) {
     .filter(Boolean);
 }
 
-async function createScheduledFromSlot(dayIso, clientY, gridEl) {
-  const day = new Date(dayIso);
-  const rect = gridEl.getBoundingClientRect();
-  const ratio = Math.min(0.99, Math.max(0, (clientY - rect.top) / rect.height));
-  const startHour = Math.floor(ratio * 24);
-  const start = new Date(day);
-  start.setHours(startHour, 0, 0, 0);
-  const end = new Date(start.getTime() + (settings.focus || 25) * 60 * 1000);
-  const subject = await uiPrompt({
-    title: "Nova sessão na agenda",
-    message: "Matéria / disciplina",
-    defaultValue: getActiveTimer()?.subject || getActiveTimer()?.name || "",
-    okLabel: "Continuar",
-  });
-  if (subject == null) return;
-  const goal = await uiPrompt({
-    title: "Objetivo do bloco",
-    message: "O que você vai estudar?",
-    defaultValue: "",
-    okLabel: "Criar",
-  });
-  if (goal == null) return;
+function defaultFocusMinutes() {
+  return Math.max(5, Number(settings.focus) || 25);
+}
+
+function toDatetimeLocalValue(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function renderScheduleLinks() {
+  if (!els.scheduleLinksList) return;
+  const links = scheduleDraft.links || [];
+  els.scheduleLinksList.innerHTML = links.length
+    ? links
+        .map(
+          (link, index) =>
+            `<div class="note-link-row"><a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title || link.url)}</a><button type="button" class="btn btn-ghost btn-compact" data-schedule-link-remove="${index}">Remover</button></div>`
+        )
+        .join("")
+    : `<p class="history-hint">Nenhum material ainda.</p>`;
+}
+
+function fillScheduleSelects(selectedTimerId = "", selectedNoteId = "") {
+  if (els.scheduleTimer) {
+    els.scheduleTimer.innerHTML =
+      `<option value="">Sem preset</option>` +
+      timersCache
+        .map((t) => `<option value="${escapeHtml(t.id)}"${t.id === selectedTimerId ? " selected" : ""}>${escapeHtml(t.name || t.subject || "Matéria")}</option>`)
+        .join("");
+  }
+  if (els.scheduleNote) {
+    els.scheduleNote.innerHTML =
+      `<option value="">Nenhuma</option>` +
+      notesCache
+        .map((note) => `<option value="${escapeHtml(note.id)}"${note.id === selectedNoteId ? " selected" : ""}>${escapeHtml(note.title || "Sem título")}</option>`)
+        .join("");
+  }
+}
+
+function closeScheduleModal() {
+  if (!els.scheduleModal || els.scheduleModal.hidden) return;
+  els.scheduleModal.hidden = true;
+  scheduleDraft = { id: null, links: [] };
+  syncOverlay();
+}
+
+function openScheduleModal({ id = null, startsAt, endsAt, timerId = null } = {}) {
+  const existing = id ? scheduledCache.find((row) => row.id === id) : null;
+  const start = existing ? new Date(existing.startsAt) : startsAt instanceof Date ? startsAt : new Date();
+  const end = existing
+    ? new Date(existing.endsAt)
+    : endsAt instanceof Date
+      ? endsAt
+      : new Date(start.getTime() + defaultFocusMinutes() * 60000);
+  const duration = Math.max(5, Math.round((end - start) / 60000));
+  scheduleDraft = { id: existing?.id || null, links: existing?.links ? [...existing.links] : [] };
+  if (els.scheduleTitle) els.scheduleTitle.textContent = existing ? "Editar bloco de estudo" : "Novo bloco de estudo";
+  if (els.scheduleId) els.scheduleId.value = existing?.id || "";
+  fillScheduleSelects(existing?.timerId || timerId || getActiveTimer()?.id || "", existing?.noteId || "");
+  if (els.scheduleSubject) els.scheduleSubject.value = existing?.subject || getActiveTimer()?.subject || getActiveTimer()?.name || "";
+  if (els.scheduleGoal) els.scheduleGoal.value = existing?.title || "";
+  if (els.scheduleStart) els.scheduleStart.value = toDatetimeLocalValue(start);
+  if (els.scheduleDuration) els.scheduleDuration.value = String(duration);
+  if (els.scheduleDelete) els.scheduleDelete.hidden = !existing;
+  if (els.scheduleError) {
+    els.scheduleError.hidden = true;
+    els.scheduleError.textContent = "";
+  }
+  if (els.scheduleLinkError) {
+    els.scheduleLinkError.hidden = true;
+    els.scheduleLinkError.textContent = "";
+  }
+  renderScheduleLinks();
+  els.scheduleModal.hidden = false;
+  els.panelOverlay.hidden = false;
+  els.scheduleGoal?.focus();
+}
+
+async function saveScheduleForm(event) {
+  event.preventDefault();
+  const start = new Date(els.scheduleStart.value);
+  const duration = Math.max(5, Number.parseInt(els.scheduleDuration.value, 10) || defaultFocusMinutes());
+  const end = new Date(start.getTime() + duration * 60000);
+  const title = String(els.scheduleGoal.value || "").trim();
+  if (!title || Number.isNaN(start.getTime())) {
+    if (els.scheduleError) {
+      els.scheduleError.hidden = false;
+      els.scheduleError.textContent = "Informe o objetivo e um horário válido.";
+    }
+    return;
+  }
+  const timerId = els.scheduleTimer.value || null;
+  const timer = timerId ? timersCache.find((row) => row.id === timerId) : null;
   await putScheduled({
-    id: createId(),
-    timerId: activeTimerId,
-    subject: String(subject).trim() || "Estudo",
-    title: String(goal).trim() || null,
+    id: els.scheduleId.value || createId(),
+    timerId,
+    subject: String(els.scheduleSubject.value || timer?.subject || timer?.name || "").trim() || "Estudo",
+    title,
     startsAt: start.toISOString(),
     endsAt: end.toISOString(),
-    noteId: null,
-    links: [],
+    noteId: els.scheduleNote.value || null,
+    links: normalizeLinks(scheduleDraft.links),
     status: "planned",
     createdAt: nowIso(),
     updatedAt: nowIso(),
     deletedAt: null,
   });
+  closeScheduleModal();
   scheduledCache = await getAllScheduled();
-  await renderAgenda();
+  if (!els.agendaPanel.hidden) await renderAgenda();
   renderStudyStage();
+}
+
+async function deleteScheduleFromForm() {
+  const id = els.scheduleId?.value;
+  if (!id) return;
+  const ok = await uiConfirm({
+    title: "Excluir bloco",
+    message: "Excluir este bloco de estudo da agenda?",
+    okLabel: "Excluir",
+    tone: "danger",
+  });
+  if (!ok) return;
+  await deleteScheduled(id);
+  closeScheduleModal();
+  scheduledCache = await getAllScheduled();
+  if (!els.agendaPanel.hidden) await renderAgenda();
+  renderStudyStage();
+}
+
+function clearAgendaCreatePreview() {
+  els.agendaBoard?.querySelectorAll(".agenda-slot-preview").forEach((node) => node.remove());
+}
+
+function updateAgendaCreatePreview(col, start, end) {
+  clearAgendaCreatePreview();
+  if (!col) return;
+  const dayStart = startOfDay(new Date(col.getAttribute("data-day")));
+  const preview = document.createElement("div");
+  preview.className = "agenda-slot-preview";
+  const style = blockStyleForDay({ start, end }, dayStart, agendaHourRange);
+  preview.style.top = style.top;
+  preview.style.height = style.height;
+  col.appendChild(preview);
+}
+
+function onAgendaBoardPointerDown(event) {
+  if (agendaView === "month") return;
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (target.closest("[data-block-id]")) return;
+  const col = target.closest(".agenda-day-col");
+  if (!col) return;
+  const dayStart = new Date(col.getAttribute("data-day"));
+  const start = slotTimeFromPointer(dayStart, event.clientY, col.getBoundingClientRect(), agendaHourRange);
+  agendaCreateDrag = { col, start, end: new Date(start.getTime() + defaultFocusMinutes() * 60000), moved: false };
+  col.setPointerCapture?.(event.pointerId);
+  updateAgendaCreatePreview(col, agendaCreateDrag.start, agendaCreateDrag.end);
+}
+
+function onAgendaBoardPointerMove(event) {
+  if (!agendaCreateDrag) return;
+  const { col, start } = agendaCreateDrag;
+  const pointer = slotTimeFromPointer(
+    new Date(col.getAttribute("data-day")),
+    event.clientY,
+    col.getBoundingClientRect(),
+    agendaHourRange
+  );
+  const end = pointer > start ? new Date(pointer.getTime() + 15 * 60000) : new Date(start.getTime() + 15 * 60000);
+  const actualStart = pointer < start ? pointer : start;
+  agendaCreateDrag.start = actualStart;
+  agendaCreateDrag.end = pointer < start ? start : end;
+  agendaCreateDrag.moved = true;
+  updateAgendaCreatePreview(col, agendaCreateDrag.start, agendaCreateDrag.end);
+}
+
+function onAgendaBoardPointerUp() {
+  if (!agendaCreateDrag) return;
+  const { start, end, moved } = agendaCreateDrag;
+  const finalEnd = moved ? end : new Date(start.getTime() + defaultFocusMinutes() * 60000);
+  agendaCreateDrag = null;
+  clearAgendaCreatePreview();
+  openScheduleModal({ startsAt: start, endsAt: finalEnd });
 }
 
 async function renderAgenda() {
@@ -2823,7 +3018,12 @@ async function renderAgenda() {
 
 function openAgendaDetail(blockId) {
   const block = agendaBlocks.find((b) => b.id === blockId);
-  if (!block || !els.agendaDetail) return;
+  if (!block) return;
+  if (block.source === "scheduled") {
+    openScheduleModal({ id: block.id });
+    return;
+  }
+  if (!els.agendaDetail) return;
   els.agendaDetail.hidden = false;
   if (els.agendaDetailTitle) els.agendaDetailTitle.textContent = block.title;
   const when = `${block.start.toLocaleString("pt-BR")} – ${block.end.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
@@ -2962,6 +3162,11 @@ function onKeydown(event) {
     if (!els.importModal.hidden) {
       event.preventDefault();
       closeImportModal();
+      return;
+    }
+    if (els.scheduleModal && !els.scheduleModal.hidden) {
+      event.preventDefault();
+      closeScheduleModal();
       return;
     }
     if (els.agendaDetail && !els.agendaDetail.hidden) {
@@ -3419,19 +3624,52 @@ els.agendaViewMonth?.addEventListener("click", async () => {
   await renderAgenda();
 });
 els.agendaDetailClose?.addEventListener("click", () => closeAgendaDetail());
-els.agendaBoard?.addEventListener("click", async (event) => {
+els.agendaRangeToggle?.addEventListener("click", async () => {
+  agendaFullDay = !agendaFullDay;
+  els.agendaRangeToggle.setAttribute("aria-pressed", agendaFullDay ? "true" : "false");
+  els.agendaRangeToggle.textContent = agendaFullDay ? "00–24" : "06–23";
+  await renderAgenda();
+});
+els.agendaBoard?.addEventListener("pointerdown", onAgendaBoardPointerDown);
+els.agendaBoard?.addEventListener("pointermove", onAgendaBoardPointerMove);
+els.agendaBoard?.addEventListener("pointerup", onAgendaBoardPointerUp);
+els.agendaBoard?.addEventListener("pointercancel", () => {
+  agendaCreateDrag = null;
+  clearAgendaCreatePreview();
+});
+els.agendaBoard?.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
   const id = target.closest("[data-block-id]")?.getAttribute("data-block-id");
-  if (id) {
-    openAgendaDetail(id);
+  if (id) openAgendaDetail(id);
+});
+els.scheduleClose?.addEventListener("click", () => closeScheduleModal());
+els.scheduleCancel?.addEventListener("click", () => closeScheduleModal());
+els.scheduleForm?.addEventListener("submit", (event) => saveScheduleForm(event));
+els.scheduleDelete?.addEventListener("click", () => deleteScheduleFromForm());
+els.scheduleLinkAdd?.addEventListener("click", () => {
+  const title = String(els.scheduleLinkTitle?.value || "").trim();
+  const url = String(els.scheduleLinkUrl?.value || "").trim();
+  if (!title || !isSafeHttpUrl(url)) {
+    if (els.scheduleLinkError) {
+      els.scheduleLinkError.hidden = false;
+      els.scheduleLinkError.textContent = "Informe título e URL http(s) válida.";
+    }
     return;
   }
-  const col = target.closest(".agenda-day-col");
-  if (!col || agendaView === "month") return;
-  const dayIso = col.getAttribute("data-day");
-  if (!dayIso) return;
-  await createScheduledFromSlot(dayIso, event.clientY, col);
+  scheduleDraft.links = normalizeLinks([...scheduleDraft.links, { title, url }]);
+  if (els.scheduleLinkTitle) els.scheduleLinkTitle.value = "";
+  if (els.scheduleLinkUrl) els.scheduleLinkUrl.value = "";
+  if (els.scheduleLinkError) els.scheduleLinkError.hidden = true;
+  renderScheduleLinks();
+});
+els.scheduleLinksList?.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const index = target.getAttribute("data-schedule-link-remove");
+  if (index == null) return;
+  scheduleDraft.links.splice(Number(index), 1);
+  renderScheduleLinks();
 });
 els.agendaDetailBody?.addEventListener("click", async (event) => {
   const target = event.target;
@@ -3618,7 +3856,12 @@ window.__pomodoroTest = {
   openAgenda,
   closeAgenda,
   renderAgenda,
+  renderStudyStage,
   setSideTab,
+  putScheduled,
+  getAllScheduled,
+  createId,
+  nowIso,
   uiConfirm,
   uiPrompt,
   uiAlert,

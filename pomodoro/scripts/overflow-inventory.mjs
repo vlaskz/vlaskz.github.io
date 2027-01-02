@@ -82,28 +82,45 @@ const SELECTORS = [
 ];
 
 async function prep(page) {
-  await page.goto(BASE + "#app", { waitUntil: "networkidle" });
+  await page.goto(BASE, { waitUntil: "domcontentloaded", timeout: 15000 });
   await page.evaluate(() => {
     localStorage.clear();
     sessionStorage.clear();
-    localStorage.setItem("pomodoro.visited.v1", "1");
-    localStorage.setItem("pomodoro.theme.v1", "dark");
-    localStorage.setItem("pomodoro.notesOpen.v1", "0");
-    document.cookie = "pomodoro_visited=1; Max-Age=31536000; Path=/pomodoro; SameSite=Lax";
   });
-  await page.goto(BASE + "#app", { waitUntil: "networkidle" });
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 15000 });
   if (await page.locator("#landing:not([hidden])").count()) {
     await page.click("#landing-start");
-    await page.waitForTimeout(250);
+  } else {
+    await page.evaluate(() => {
+      localStorage.setItem("pomodoro.visited.v1", "1");
+      document.cookie = "pomodoro_visited=1; Max-Age=31536000; Path=/pomodoro; SameSite=Lax";
+    });
+    await page.goto(BASE + "#app", { waitUntil: "domcontentloaded", timeout: 15000 });
   }
-  await page.waitForSelector("#app-shell:not([hidden])");
-  // Seed a few timers/notes/sessions for realistic overflow
-  await page.evaluate(async () => {
-    const api = window.__pomodoroTest;
-    if (!api) return;
-    // Prefer IDB via exported test helpers when available; otherwise DOM seed is enough.
+  await page.waitForSelector("#app-shell:not([hidden])", { timeout: 10000 });
+  await page.evaluate(() => {
+    localStorage.setItem("pomodoro.theme.v1", "light");
+    localStorage.setItem("pomodoro.notesOpen.v1", "0");
   });
+  await page.waitForTimeout(150);
+}
+
+async function openNotesPanel(page) {
+  if (await page.locator("#tabbar-notas").isVisible()) {
+    await page.locator("#tabbar-notas").click({ force: true });
+  } else {
+    await page.locator("#notes-open").click({ force: true });
+  }
   await page.waitForTimeout(200);
+}
+
+async function openAgendaPanel(page) {
+  if (await page.locator("#tabbar-agenda").isVisible()) {
+    await page.locator("#tabbar-agenda").click({ force: true });
+  } else {
+    await page.locator("#agenda-open").click({ force: true });
+  }
+  await page.waitForTimeout(250);
 }
 
 async function measure(page) {
@@ -165,77 +182,71 @@ const scenarios = [
     name: "timers-tab",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#notes-open");
-      await page.waitForTimeout(250);
+      await openNotesPanel(page);
       await page.locator("#tab-timers").click({ force: true });
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(150);
     },
   },
   {
     name: "notes-list",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#notes-open");
-      await page.waitForTimeout(250);
+      await openNotesPanel(page);
       await page.locator("#tab-notes").click({ force: true });
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(150);
     },
   },
   {
     name: "notes-editor",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#notes-open");
-      await page.waitForTimeout(250);
+      await openNotesPanel(page);
       await page.locator("#tab-notes").click({ force: true });
-      await page.click("#note-new");
-      await page.waitForTimeout(600);
+      await page.locator("#note-new").click({ force: true });
+      await page.waitForTimeout(500);
     },
   },
   {
     name: "agenda-week",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#agenda-open");
-      await page.waitForTimeout(400);
-      await page.click("#agenda-view-week");
-      await page.waitForTimeout(300);
+      await openAgendaPanel(page);
+      await page.locator("#agenda-view-week").click({ force: true });
+      await page.waitForTimeout(200);
     },
   },
   {
     name: "agenda-day",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#agenda-open");
-      await page.waitForTimeout(300);
-      await page.click("#agenda-view-day");
-      await page.waitForTimeout(300);
+      await openAgendaPanel(page);
+      await page.locator("#agenda-view-day").click({ force: true });
+      await page.waitForTimeout(200);
     },
   },
   {
     name: "agenda-month",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#agenda-open");
-      await page.waitForTimeout(300);
-      await page.click("#agenda-view-month");
-      await page.waitForTimeout(300);
+      await openAgendaPanel(page);
+      await page.locator("#agenda-view-month").click({ force: true });
+      await page.waitForTimeout(200);
     },
   },
   {
     name: "history",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#history-open");
-      await page.waitForTimeout(300);
+      await page.locator("#history-open").click({ force: true });
+      await page.waitForTimeout(200);
     },
   },
   {
     name: "settings",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#settings-open");
-      await page.waitForTimeout(300);
+      await page.locator("#settings-open").click({ force: true });
+      await page.waitForTimeout(200);
     },
   },
   {
@@ -246,8 +257,8 @@ const scenarios = [
         document.getElementById("account-open").hidden = false;
         document.getElementById("account-menu-btn").hidden = true;
       });
-      await page.click("#account-open");
-      await page.waitForTimeout(300);
+      await page.locator("#account-open").click({ force: true });
+      await page.waitForTimeout(200);
     },
   },
   {
@@ -261,20 +272,18 @@ const scenarios = [
         chip.hidden = false;
         document.getElementById("account-chip-name").textContent = "Vlaskz";
       });
-      await page.click("#account-menu-btn");
-      await page.waitForTimeout(200);
+      await page.locator("#account-menu-btn").click({ force: true });
+      await page.waitForTimeout(150);
     },
   },
   {
     name: "import-modal",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#settings-open");
+      await page.locator("#settings-open").click({ force: true });
+      await page.waitForTimeout(150);
+      await page.locator("#import-open").click({ force: true });
       await page.waitForTimeout(200);
-      if (await page.locator("#import-open").count()) {
-        await page.click("#import-open");
-        await page.waitForTimeout(250);
-      }
     },
   },
   {
@@ -286,15 +295,15 @@ const scenarios = [
           window.__pomodoroTest.uiConfirm({ title: "Teste", message: "Mensagem de diálogo de confirmação para medir overflow." });
         }
       });
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(200);
     },
   },
   {
     name: "zen",
     run: async (page) => {
       await closeAll(page);
-      await page.click("#zen-toggle");
-      await page.waitForTimeout(300);
+      await page.locator("#zen-toggle").click({ force: true });
+      await page.waitForTimeout(200);
     },
   },
 ];
