@@ -306,6 +306,70 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   await assertNoWhiteTriangle("#subjects-rail", "materias");
 }
 
+// Session plan presets + effective duration
+{
+  const plan = await page.evaluate(async () => {
+    const api = window.__pomodoroTest;
+    if (!api?.applySessionPlan || !api?.SESSION_PRESETS) return { skip: true };
+    const simulado = api.SESSION_PRESETS.find((p) => p.noBreak);
+    api.applySessionPlan(simulado, { reset: true });
+    const after = api.getSessionPlan();
+    const custom = api.normalizeSessionPlan({ focus: 40, shortBreak: 8, noBreak: false, custom: true });
+    api.applySessionPlan(custom, { reset: true, remember: true });
+    return {
+      skip: false,
+      simuladoFocus: after.focus,
+      simuladoNoBreak: after.noBreak,
+      customFocus: api.getSessionPlan().focus,
+      presets: api.SESSION_PRESETS.length,
+      summary: document.getElementById("session-plan-summary")?.textContent || "",
+      chips: document.querySelectorAll("[data-session-preset]").length,
+    };
+  });
+  if (!plan.skip) {
+    if (plan.presets < 4) fail("session plan presets missing");
+    if (plan.simuladoFocus !== 60 || !plan.simuladoNoBreak) fail("simulado plan not applied");
+    if (plan.customFocus !== 40) fail("custom plan not applied");
+    if (plan.chips < 4) fail("session plan chips not rendered");
+    console.log("session plan ok", plan.summary);
+  }
+}
+
+// Done blocks appear in agenda after a synthetic completed focus session
+{
+  const agendaDone = await page.evaluate(async () => {
+    const api = window.__pomodoroTest;
+    if (!api?.putSession || !api?.renderAgenda) return { skip: true };
+    const id = api.createId();
+    const start = new Date();
+    start.setHours(10, 0, 0, 0);
+    const end = new Date(start.getTime() + 25 * 60000);
+    await api.putSession({
+      id,
+      type: "foco",
+      start: start.toISOString(),
+      end: end.toISOString(),
+      plannedDurationMs: 25 * 60000,
+      actualDurationMs: 25 * 60000,
+      status: "concluida",
+      label: "Smoke done block",
+      timerId: api.getActiveTimerId?.() || null,
+      subject: "Cálculo",
+      updatedAt: new Date().toISOString(),
+      deletedAt: null,
+    });
+    await api.refreshCaches();
+    await api.openAgenda();
+    await api.renderAgenda();
+    const done = document.querySelectorAll(".agenda-block-done").length;
+    return { skip: false, done, id };
+  });
+  if (!agendaDone.skip) {
+    if (agendaDone.done < 1) fail("agenda done block not rendered");
+    console.log("agenda done blocks ok", agendaDone.done);
+  }
+}
+
 // SW version
 const swVersion = await page.evaluate(async () => {
   if (!("serviceWorker" in navigator)) return null;

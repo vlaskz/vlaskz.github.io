@@ -41,6 +41,17 @@ import {
   timersToCsv,
 } from "./session-io.js";
 import {
+  SESSION_PRESETS,
+  defaultSessionPlan,
+  loadRecentPlans,
+  loadSessionPlan,
+  normalizeSessionPlan,
+  planPhaseMinutes,
+  planSummary,
+  rememberRecentPlan,
+  saveSessionPlan,
+} from "./session-plan.js";
+import {
   cachedExternalProviders,
   consumeAuthRedirectError,
   fetchExternalProviders,
@@ -210,6 +221,18 @@ const els = {
   statMinutes: document.getElementById("stat-minutes"),
   stageIdle: document.getElementById("stage-idle"),
   stageRunning: document.getElementById("stage-running"),
+  sessionPlan: document.getElementById("session-plan"),
+  sessionPlanPresets: document.getElementById("session-plan-presets"),
+  sessionPlanRecent: document.getElementById("session-plan-recent"),
+  sessionPlanSummary: document.getElementById("session-plan-summary"),
+  sessionPlanCustom: document.getElementById("session-plan-custom"),
+  sessionPlanCustomToggle: document.getElementById("session-plan-custom-toggle"),
+  sessionPlanFocus: document.getElementById("session-plan-focus"),
+  sessionPlanBreak: document.getElementById("session-plan-break"),
+  sessionPlanCycles: document.getElementById("session-plan-cycles"),
+  sessionPlanNoBreak: document.getElementById("session-plan-nobreak"),
+  sessionPlanApply: document.getElementById("session-plan-apply"),
+  sessionPlanRunning: document.getElementById("session-plan-running"),
   stageNext: document.getElementById("stage-next"),
   stageNextKicker: document.getElementById("stage-next-kicker"),
   stageNextSubject: document.getElementById("stage-next-subject"),
@@ -464,6 +487,9 @@ let timersCache = [];
 let scheduledCache = [];
 /** @type {string | null} */
 let activeTimerId = localStorage.getItem(ACTIVE_TIMER_ID_KEY) || null;
+/** @type {import('./session-plan.js').SessionPlan} */
+let sessionPlan = loadSessionPlan();
+let sessionPlanCustomOpen = false;
 /** @type {string | null} */
 let activeScheduledId = null;
 let subjectsPage = 0;
@@ -582,10 +608,14 @@ function clampInt(value, min, max, fallback) {
   return Math.min(max, Math.max(min, n));
 }
 
+function getEffectivePlan() {
+  return normalizeSessionPlan(sessionPlan);
+}
+
 function phaseDurationMs(p = phase) {
-  if (p === "shortBreak") return settings.shortBreak * 60 * 1000;
-  if (p === "longBreak") return settings.longBreak * 60 * 1000;
-  return settings.focus * 60 * 1000;
+  // Session plan overrides global settings for the current Avulso / running cycle
+  const minutes = planPhaseMinutes(getEffectivePlan(), p);
+  return Math.max(1, minutes) * 60 * 1000;
 }
 
 function formatTime(ms) {
@@ -873,6 +903,10 @@ function renderStudyStage() {
     const note = resolveSessionNote();
     renderStageNotePanel(note, scheduled?.links || []);
   }
+  if (els.sessionPlanRunning) {
+    els.sessionPlanRunning.hidden = !busy;
+    if (busy) els.sessionPlanRunning.textContent = planSummary(getEffectivePlan());
+  }
 }
 
 function renderSubjectsRail() {
@@ -948,8 +982,22 @@ async function startScheduledSession(id) {
   const block = scheduledCache.find((s) => s.id === id);
   if (!block) return;
   activeScheduledId = block.id;
-  if (block.timerId) await selectActiveTimer(block.timerId, { reset: true, applySettings: true });
+  if (block.timerId) await selectActiveTimer(block.timerId, { reset: false, applySettings: true });
   if (els.taskLabel) els.taskLabel.value = block.title || "";
+  const startMs = new Date(block.startsAt).getTime();
+  const endMs = new Date(block.endsAt).getTime();
+  const focusMin = Math.max(5, Math.round((endMs - startMs) / 60000) || getEffectivePlan().focus);
+  applySessionPlan(
+    {
+      focus: focusMin,
+      shortBreak: getEffectivePlan().shortBreak,
+      longBreak: getEffectivePlan().longBreak,
+      sessionsUntilLong: getEffectivePlan().sessionsUntilLong,
+      noBreak: false,
+      custom: true,
+    },
+    { reset: true }
+  );
   await putScheduled({ ...block, status: "active", updatedAt: nowIso() });
   scheduledCache = await getAllScheduled();
   if (!running) start();
@@ -977,6 +1025,12 @@ function tick() {
 
 function start() {
   if (running) return;
+  // Remember custom plans when a focus actually begins
+  if (phase === "focus") {
+    sessionPlan = saveSessionPlan(sessionPlan);
+    rememberRecentPlan(sessionPlan);
+    renderSessionPlan();
+  }
   if (remainingMs <= 0) remainingMs = durationMs;
   if (!phaseStartedAt) phaseStartedAt = new Date();
   running = true;
@@ -985,6 +1039,7 @@ function start() {
   setAmbientTick(Boolean(settings.ambientTick), settings.soundVolume);
   cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(tick);
+  renderStudyStage();
 }
 
 function pause() {
@@ -1089,6 +1144,78 @@ function updateActiveTimerChip() {
   els.activeTimerChip.style.setProperty("--timer-chip-color", timer.color || TIMER_COLORS[0]);
 }
 
+function fillSessionPlanCustomForm(plan = getEffectivePlan()) {
+  if (els.sessionPlanFocus) els.sessionPlanFocus.value = String(plan.focus);
+  if (els.sessionPlanBreak) {
+    els.sessionPlanBreak.value = String(plan.shortBreak);
+    els.sessionPlanBreak.disabled = plan.noBreak;
+  }
+  if (els.sessionPlanCycles) {
+    els.sessionPlanCycles.value = String(plan.sessionsUntilLong);
+    els.sessionPlanCycles.disabled = plan.noBreak;
+  }
+  if (els.sessionPlanNoBreak) els.sessionPlanNoBreak.checked = plan.noBreak;
+}
+
+function applySessionPlan(plan, { reset = true, remember = false } = {}) {
+  sessionPlan = saveSessionPlan(plan);
+  if (remember) rememberRecentPlan(sessionPlan);
+  fillSessionPlanCustomForm(sessionPlan);
+  renderSessionPlan();
+  if (reset && !running) {
+    resetPhaseTiming();
+    render(true);
+  }
+  renderStudyStage();
+}
+
+function renderSessionPlan() {
+  const plan = getEffectivePlan();
+  if (els.sessionPlanSummary) els.sessionPlanSummary.textContent = planSummary(plan);
+  if (els.sessionPlanRunning) {
+    els.sessionPlanRunning.hidden = false;
+    els.sessionPlanRunning.textContent = planSummary(plan);
+  }
+  if (els.sessionPlanPresets) {
+    els.sessionPlanPresets.innerHTML = SESSION_PRESETS.map((preset) => {
+      const active = plan.id === preset.id;
+      return `<button type="button" class="session-plan-chip${active ? " is-active" : ""}" data-session-preset="${preset.id}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(preset.label)}</button>`;
+    }).join("");
+  }
+  const recent = loadRecentPlans().filter((p) => p.custom);
+  if (els.sessionPlanRecent) {
+    if (!recent.length) {
+      els.sessionPlanRecent.hidden = true;
+      els.sessionPlanRecent.innerHTML = "";
+    } else {
+      els.sessionPlanRecent.hidden = false;
+      els.sessionPlanRecent.innerHTML = `<span class="session-plan-recent-label">Recentes</span>${recent
+        .map(
+          (p) =>
+            `<button type="button" class="session-plan-chip session-plan-chip-recent${plan.id === p.id ? " is-active" : ""}" data-session-recent="${escapeHtml(p.id)}" data-focus="${p.focus}" data-break="${p.shortBreak}" data-long="${p.longBreak}" data-cycles="${p.sessionsUntilLong}" data-nobreak="${p.noBreak ? "1" : "0"}">${escapeHtml(p.label)}</button>`
+        )
+        .join("")}`;
+    }
+  }
+  if (els.sessionPlanCustom) els.sessionPlanCustom.hidden = !sessionPlanCustomOpen;
+  if (els.sessionPlanCustomToggle) {
+    els.sessionPlanCustomToggle.setAttribute("aria-expanded", sessionPlanCustomOpen ? "true" : "false");
+    els.sessionPlanCustomToggle.textContent = sessionPlanCustomOpen ? "Ocultar personalizar" : "Personalizar";
+  }
+  fillSessionPlanCustomForm(plan);
+}
+
+function readCustomSessionPlanFromForm() {
+  return normalizeSessionPlan({
+    focus: els.sessionPlanFocus?.value,
+    shortBreak: els.sessionPlanBreak?.value,
+    longBreak: els.sessionPlanBreak?.value,
+    sessionsUntilLong: els.sessionPlanCycles?.value,
+    noBreak: Boolean(els.sessionPlanNoBreak?.checked),
+    custom: true,
+  });
+}
+
 async function logPhase(status) {
   if (!phaseStartedAt && status !== "pulada") {
     if (status === "interrompida") return null;
@@ -1179,8 +1306,11 @@ function startEndAlert(finishedPhase) {
 }
 
 function advanceFromFocus() {
+  const plan = getEffectivePlan();
+  if (plan.noBreak) return "focus";
   completedFocusInCycle += 1;
-  if (completedFocusInCycle >= settings.sessionsUntilLong) {
+  const untilLong = Math.max(1, plan.sessionsUntilLong || settings.sessionsUntilLong);
+  if (completedFocusInCycle >= untilLong) {
     completedFocusInCycle = 0;
     return "longBreak";
   }
@@ -1198,20 +1328,50 @@ function enterPhase(next, { auto = false } = {}) {
   if (auto && settings.autoStart) start();
 }
 
+async function markActiveScheduledDone() {
+  if (!activeScheduledId) return;
+  const block = scheduledCache.find((s) => s.id === activeScheduledId && !s.deletedAt);
+  if (!block || block.status === "done") return;
+  await putScheduled({
+    ...block,
+    status: "done",
+    updatedAt: nowIso(),
+  });
+  scheduledCache = await getAllScheduled();
+  activeScheduledId = null;
+  scheduleSync();
+}
+
 async function completePhase() {
   pause();
   remainingMs = 0;
   render(true);
   const finishedPhase = phase;
   const finished = PHASES[phase].label;
+  const plan = getEffectivePlan();
   await logPhase("concluida");
-  if (phase === "focus") els.taskLabel.value = "";
+  if (finishedPhase === "focus") {
+    await markActiveScheduledDone();
+    if (els.taskLabel) els.taskLabel.value = "";
+  }
+  // Sem pausa: one continuous focus block — return to idle after completion
+  if (finishedPhase === "focus" && plan.noBreak) {
+    enterPhase("focus", { auto: false });
+    renderStudyStage();
+    startEndAlert(finishedPhase);
+    if (settings.notifications) {
+      notifyPhase(`${finished} concluído`, "Bloco sem pausa finalizado.", { enabled: true });
+    }
+    if (els.agendaPanel && !els.agendaPanel.hidden) renderAgenda().catch(() => {});
+    return;
+  }
   const upcoming = nextPhase();
   enterPhase(upcoming, { auto: true });
   startEndAlert(finishedPhase);
   if (settings.notifications) {
     notifyPhase(`${finished} concluído`, `Próximo: ${PHASES[upcoming].label}`, { enabled: true });
   }
+  if (els.agendaPanel && !els.agendaPanel.hidden) renderAgenda().catch(() => {});
 }
 
 async function skip() {
@@ -2905,6 +3065,7 @@ function scheduledToBlocks(list, range) {
       const end = new Date(s.endsAt);
       if (end < range.start || start > range.end) return null;
       const timer = timersCache.find((t) => t.id === s.timerId);
+      const isDone = s.status === "done";
       return {
         id: s.id,
         title: s.title || s.subject || "Estudo",
@@ -2914,10 +3075,13 @@ function scheduledToBlocks(list, range) {
         subject: s.subject,
         timerId: s.timerId,
         session: null,
-        source: "scheduled",
+        // Planned vs completed scheduled blocks share the board but look different
+        source: isDone ? "done" : "scheduled",
+        status: s.status,
         allDay: false,
         htmlLink: null,
         links: s.links || [],
+        noteId: s.noteId || null,
       };
     })
     .filter(Boolean);
@@ -3210,15 +3374,24 @@ function openAgendaDetail(blockId) {
         )
         .join("")}</ul>`
     : `<p class="history-hint">Nenhuma nota relacionada.</p>`;
-  const sourceLabel = block.source === "gcal" ? "Google Agenda" : "Sessão de foco";
+  const sourceLabel =
+    block.source === "gcal"
+      ? "Google Agenda"
+      : block.source === "done"
+        ? "Concluída"
+        : block.source === "scheduled"
+          ? "Planejada"
+          : "Sessão de foco";
+  const durationLabel = formatDurationShort(Math.max(0, block.end - block.start));
   const linkHtml =
     block.source === "gcal" && block.htmlLink
       ? `<p><a href="${escapeHtml(block.htmlLink)}" target="_blank" rel="noopener noreferrer">Abrir no Google Agenda</a></p>`
       : "";
   els.agendaDetailBody.innerHTML = `
-    <p class="entry-meta">${escapeHtml(sourceLabel)}</p>
+    <p class="entry-meta">${escapeHtml(sourceLabel)} · ${escapeHtml(durationLabel)}</p>
     <p>${escapeHtml(when)}</p>
     ${block.subject ? `<p>Assunto: <strong>${escapeHtml(block.subject)}</strong></p>` : ""}
+    ${block.session?.label ? `<p>Objetivo: <strong>${escapeHtml(block.session.label)}</strong></p>` : ""}
     ${linkHtml}
     <h4>Notas relacionadas</h4>
     ${notesHtml}
@@ -3428,6 +3601,47 @@ els.btnPickSubject?.addEventListener("click", () => openSubjectsRail());
 els.stageNextStart?.addEventListener("click", async () => {
   const id = els.stageNext?.dataset.scheduledId;
   if (id) await startScheduledSession(id);
+});
+
+els.sessionPlanPresets?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-session-preset]");
+  if (!btn) return;
+  const preset = SESSION_PRESETS.find((p) => p.id === btn.getAttribute("data-session-preset"));
+  if (!preset) return;
+  applySessionPlan(preset, { reset: true });
+});
+
+els.sessionPlanRecent?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-session-recent]");
+  if (!btn) return;
+  applySessionPlan(
+    {
+      id: btn.getAttribute("data-session-recent"),
+      focus: btn.getAttribute("data-focus"),
+      shortBreak: btn.getAttribute("data-break"),
+      longBreak: btn.getAttribute("data-long"),
+      sessionsUntilLong: btn.getAttribute("data-cycles"),
+      noBreak: btn.getAttribute("data-nobreak") === "1",
+      custom: true,
+    },
+    { reset: true }
+  );
+});
+
+els.sessionPlanCustomToggle?.addEventListener("click", () => {
+  sessionPlanCustomOpen = !sessionPlanCustomOpen;
+  renderSessionPlan();
+});
+
+els.sessionPlanNoBreak?.addEventListener("change", () => {
+  const next = readCustomSessionPlanFromForm();
+  fillSessionPlanCustomForm(next);
+});
+
+els.sessionPlanApply?.addEventListener("click", () => {
+  applySessionPlan(readCustomSessionPlanFromForm(), { reset: true, remember: true });
+  sessionPlanCustomOpen = false;
+  renderSessionPlan();
 });
 els.timerNewRail?.addEventListener("click", async () => {
   openSubjectsRail();
@@ -4009,6 +4223,7 @@ if (!isMobileNotesDrawer() && window.matchMedia("(min-width: 901px)").matches) {
 setSideTab("notes");
 setAgendaView("week");
 ensureTimerEditorChrome();
+renderSessionPlan();
 renderStudyStage();
 
 const bootView = resolveInitialView({ signedIn: false });
@@ -4109,6 +4324,10 @@ window.__pomodoroTest = {
   getActiveTimerId: () => activeTimerId,
   getTimersCache: () => timersCache,
   selectActiveTimer,
+  getSessionPlan: () => getEffectivePlan(),
+  applySessionPlan,
+  SESSION_PRESETS,
+  normalizeSessionPlan,
   openAgenda,
   closeAgenda,
   openScheduleModal,
@@ -4118,6 +4337,7 @@ window.__pomodoroTest = {
   setSideTab,
   putScheduled,
   getAllScheduled,
+  putSession,
   putTimer,
   createDefaultTimerRecord,
   refreshCaches,

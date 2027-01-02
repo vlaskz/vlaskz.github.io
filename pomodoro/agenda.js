@@ -11,7 +11,7 @@
  *   subject: string | null,
  *   timerId: string | null,
  *   session: object | null,
- *   source: 'session' | 'gcal',
+ *   source: 'session' | 'done' | 'scheduled' | 'gcal',
  *   allDay?: boolean,
  * }} AgendaBlock
  */
@@ -160,7 +160,8 @@ export function sessionsToBlocks(sessions, timerMap, range) {
       subject,
       timerId: session.timerId || null,
       session,
-      source: "session",
+      // Completed focus logs — distinct from planned scheduled blocks
+      source: "done",
     });
   }
   return blocks.sort((a, b) => a.start - b.start);
@@ -173,7 +174,7 @@ export function summarizeBySubject(blocks) {
   /** @type {Map<string, { subject: string, ms: number, color: string, count: number }>} */
   const map = new Map();
   for (const block of blocks) {
-    if (block.source !== "session") continue;
+    if (block.source !== "session" && block.source !== "done") continue;
     const key = block.subject || "Geral";
     const ms = Math.max(0, block.end - block.start);
     const prev = map.get(key) || { subject: key, ms: 0, color: block.color, count: 0 };

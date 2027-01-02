@@ -222,6 +222,40 @@
               <input type="text" id="task-label" class="neu-input" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar limites" />
             </div>
             <p class="active-timer-chip" id="active-timer-chip" hidden></p>
+
+            <div class="session-plan" id="session-plan" aria-label="Duração desta sessão">
+              <div class="session-plan-head">
+                <p class="session-plan-label">Duração desta sessão</p>
+                <p class="session-plan-summary" id="session-plan-summary">25/5</p>
+              </div>
+              <div class="session-plan-presets" id="session-plan-presets" role="group" aria-label="Presets de duração"></div>
+              <div class="session-plan-recent" id="session-plan-recent" hidden></div>
+              <button type="button" class="btn btn-ghost btn-compact" id="session-plan-custom-toggle" aria-expanded="false">
+                Personalizar
+              </button>
+              <div class="session-plan-custom neu-inset-panel" id="session-plan-custom" hidden>
+                <div class="session-plan-fields">
+                  <label class="session-plan-field">
+                    <span>Foco (min)</span>
+                    <input type="number" class="neu-input" id="session-plan-focus" min="1" max="240" inputmode="numeric" />
+                  </label>
+                  <label class="session-plan-field">
+                    <span>Pausa (min)</span>
+                    <input type="number" class="neu-input" id="session-plan-break" min="0" max="90" inputmode="numeric" />
+                  </label>
+                  <label class="session-plan-field">
+                    <span>Ciclos até longa</span>
+                    <input type="number" class="neu-input" id="session-plan-cycles" min="1" max="12" inputmode="numeric" />
+                  </label>
+                </div>
+                <label class="session-plan-nobreak">
+                  <input type="checkbox" id="session-plan-nobreak" />
+                  <span>Sem pausa (um bloco contínuo)</span>
+                </label>
+                <button type="button" class="btn btn-secondary btn-compact" id="session-plan-apply">Usar estes tempos</button>
+              </div>
+            </div>
+
             <div class="stage-actions">
               <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)">Iniciar foco</button>
               <button type="button" class="btn btn-secondary" id="btn-pick-subject">Escolher matéria</button>
@@ -234,6 +268,7 @@
             <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
             <h2 class="stage-subject" id="stage-run-subject">Estudo</h2>
             <p class="stage-goal" id="stage-run-goal"></p>
+            <p class="session-plan-running" id="session-plan-running" hidden></p>
           </div>
 
           <section class="stage-note neu-inset-panel" id="stage-run-note" aria-label="Nota da sessão">
