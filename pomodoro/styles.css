@@ -5858,6 +5858,16 @@ select.neu-select::-ms-expand,
     grid-column: 1;
     grid-row: 2;
     min-height: min(480px, 62dvh);
+    height: 100%;
+  }
+
+  .stage-running .stage-note-scroll {
+    min-height: min(480px, 58dvh);
+  }
+
+  .stage-running .stage-note-editor.writing-surface:not([hidden]) {
+    min-height: min(480px, 58dvh);
+    height: 100%;
   }
 
   .stage-running .stage-splitter {
