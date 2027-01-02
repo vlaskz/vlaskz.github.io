@@ -140,7 +140,7 @@
             <path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z" />
           </svg>
         </button>
-        <button type="button" class="icon-btn desktop-only" id="settings-open" aria-label="Configurações" aria-controls="settings-panel" aria-expanded="false" title="Configurações">
+        <button type="button" class="icon-btn desktop-only" id="settings-open" data-i18n-aria-label="topbar.settings" aria-label="Configurações" aria-controls="settings-panel" aria-expanded="false" title="Configurações">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" />
             <path d="M19.4 13a7.8 7.8 0 0 0 .1-2l2-1.2-2-3.4-2.3.7a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.5 2.9a7.6 7.6 0 0 0-1.7 1L6.5 6.4l-2 3.4 2 1.2a7.8 7.8 0 0 0 .1 2l-2 1.2 2 3.4 2.3-.7a7.6 7.6 0 0 0 1.7 1L11 21h4l.5-2.9a7.6 7.6 0 0 0 1.7-1l2.3.7 2-3.4-2-1.2z" />
@@ -158,7 +158,7 @@
             <img class="account-chip-img" id="account-chip-img" alt="" width="28" height="28" hidden referrerpolicy="no-referrer" />
             <span class="account-chip-meta">
               <span class="account-chip-name" id="account-chip-name">Conta</span>
-              <span class="account-chip-sync" id="account-chip-sync">offline</span>
+              <span class="account-chip-sync" id="account-chip-sync" data-i18n="sync.offline">offline</span>
             </span>
           </button>
           <div class="account-menu" id="account-menu" role="menu" hidden>
@@ -189,10 +189,10 @@
     <div class="app-layout" id="app-layout">
       <aside class="subjects-rail neu-surface zen-hide" id="subjects-rail" aria-label="Matérias" hidden>
         <div class="rail-head">
-          <h2>Matérias</h2>
-          <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new-rail">Nova</button>
+          <h2 data-i18n="subjects.title">Matérias</h2>
+          <button type="button" class="btn btn-primary btn-compact btn-nowrap" id="timer-new-rail" data-i18n="subjects.new">Nova</button>
         </div>
-        <input type="search" id="subjects-filter" class="neu-input" placeholder="Buscar matéria…" aria-label="Buscar matéria" />
+        <input type="search" id="subjects-filter" class="neu-input" data-i18n-placeholder="subjects.search" placeholder="Buscar matéria…" data-i18n-aria-label="subjects.search" aria-label="Buscar matéria" />
         <div id="subjects-list" class="subjects-list" aria-live="polite"></div>
         <div class="pager" id="subjects-pager" hidden>
           <button type="button" class="btn btn-ghost btn-compact" id="subjects-page-prev" aria-label="Anterior">‹</button>
@@ -224,8 +224,8 @@
           </section>
 
           <section class="neu-card stage-card stage-avulso" id="stage-avulso">
-            <p class="stage-kicker">Avulso</p>
-            <h2 class="stage-subject">Começar agora</h2>
+            <p class="stage-kicker" data-i18n="stage.avulso">Avulso</p>
+            <h2 class="stage-subject" data-i18n="stage.startNow">Começar agora</h2>
             <div class="task-field" id="task-field">
               <label for="task-label">Objetivo da sessão</label>
               <input type="text" id="task-label" class="neu-input" maxlength="120" autocomplete="off" placeholder="Ex.: Revisar limites" />
@@ -267,7 +267,7 @@
 
             <div class="stage-actions">
               <button type="button" class="btn btn-primary" id="btn-toggle" title="Iniciar / Pausar (Espaço)" data-i18n="stage.startFocus">Iniciar foco</button>
-              <button type="button" class="btn btn-secondary" id="btn-pick-subject">Escolher matéria</button>
+              <button type="button" class="btn btn-secondary" id="btn-pick-subject" data-i18n="stage.pickSubject">Escolher matéria</button>
             </div>
           </section>
         </div>
@@ -292,7 +292,7 @@
             <div class="stage-note-scroll">
               <div class="stage-note-body markdown-body" id="stage-run-note-body"></div>
               <textarea id="stage-run-note-editor" class="neu-input stage-note-editor writing-surface" hidden rows="18" aria-label="Editar nota"></textarea>
-              <p class="stage-note-empty" id="stage-run-note-empty" hidden>Nenhuma nota ainda. Toque em Editar para escrever o que importa nesta sessão.</p>
+              <p class="stage-note-empty" id="stage-run-note-empty" hidden data-i18n="stage.noteEmpty">Nenhuma nota ainda. Toque em Editar para escrever o que importa nesta sessão.</p>
               <div class="stage-note-fade" aria-hidden="true"></div>
             </div>
           </section>
@@ -313,9 +313,9 @@
               </svg>
             </div>
             <div class="controls" id="timer-controls" role="group" aria-label="Controles do timer">
-              <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)">Reiniciar</button>
-              <button type="button" class="btn btn-primary" id="btn-pause" title="Pausar (Espaço)">Pausar</button>
-              <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)">Pular</button>
+              <button type="button" class="btn btn-secondary" id="btn-reset" title="Reiniciar (R)" data-i18n="stage.reset">Reiniciar</button>
+              <button type="button" class="btn btn-primary" id="btn-pause" title="Pausar (Espaço)" data-i18n="stage.pause">Pausar</button>
+              <button type="button" class="btn btn-secondary" id="btn-skip" title="Pular (S)" data-i18n="stage.skip">Pular</button>
             </div>
             <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
           </div>
@@ -329,15 +329,15 @@
       <aside class="notes-panel side-panel fit-fallback" id="notes-panel" role="complementary" aria-labelledby="side-panel-title" hidden>
         <div class="settings-header">
           <h2 id="side-panel-title" data-i18n="notes.title">Notas</h2>
-          <button type="button" class="icon-btn" id="notes-close" aria-label="Fechar notas">
+          <button type="button" class="icon-btn" id="notes-close" data-i18n-aria-label="topbar.closeNotes" aria-label="Fechar notas">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
 
         <div class="side-tabs" role="tablist" aria-label="Notas, documentos e matérias">
-          <button type="button" class="side-tab" id="tab-timers" role="tab" aria-selected="false" aria-controls="timers-pane">Matérias</button>
-          <button type="button" class="side-tab is-active" id="tab-notes" role="tab" aria-selected="true" aria-controls="notes-pane">Notas</button>
-          <button type="button" class="side-tab" id="tab-documents" role="tab" aria-selected="false" aria-controls="documents-pane">Documentos</button>
+          <button type="button" class="side-tab" id="tab-timers" role="tab" aria-selected="false" aria-controls="timers-pane" data-i18n="side.timers">Matérias</button>
+          <button type="button" class="side-tab is-active" id="tab-notes" role="tab" aria-selected="true" aria-controls="notes-pane" data-i18n="side.notes">Notas</button>
+          <button type="button" class="side-tab" id="tab-documents" role="tab" aria-selected="false" aria-controls="documents-pane" data-i18n="side.documents">Documentos</button>
         </div>
 
         <div class="side-pane" id="timers-pane" role="tabpanel" aria-labelledby="tab-timers" hidden>
@@ -369,11 +369,11 @@
 
         <div class="side-pane" id="notes-pane" role="tabpanel" aria-labelledby="tab-notes">
           <div class="notes-toolbar notes-toolbar-grid">
-            <input type="search" id="notes-search" placeholder="Buscar notas…" aria-label="Buscar notas" />
+            <input type="search" id="notes-search" data-i18n-placeholder="notes.search" placeholder="Buscar notas…" data-i18n-aria-label="notes.search" aria-label="Buscar notas" />
             <label class="notes-filter-label" for="notes-timer-filter">
               <span class="sr-only">Filtrar por matéria</span>
               <select id="notes-timer-filter" aria-label="Organizar por matéria">
-                <option value="">Todas as matérias</option>
+                <option value="" data-i18n="notes.filter.all">Todas as matérias</option>
               </select>
             </label>
             <div class="notes-toolbar-actions">
@@ -446,7 +446,7 @@
 
         <div class="side-pane" id="documents-pane" role="tabpanel" aria-labelledby="tab-documents" hidden>
           <div class="notes-toolbar notes-toolbar-grid">
-            <input type="search" id="documents-search" placeholder="Buscar documentos…" aria-label="Buscar documentos" />
+            <input type="search" id="documents-search" data-i18n-placeholder="docs.search" placeholder="Buscar documentos…" data-i18n-aria-label="docs.search" aria-label="Buscar documentos" />
             <label class="notes-filter-label" for="documents-timer-filter">
               <span class="sr-only">Filtrar documentos por matéria</span>
               <select id="documents-timer-filter" aria-label="Filtrar documentos por matéria">
@@ -767,22 +767,22 @@
 
   <aside class="agenda-panel" id="agenda-panel" role="region" aria-labelledby="agenda-title" hidden>
     <div class="settings-header">
-      <h2 id="agenda-title">Agenda</h2>
-      <button type="button" class="icon-btn" id="agenda-close" aria-label="Fechar agenda">
+      <h2 id="agenda-title" data-i18n="agenda.title">Agenda</h2>
+      <button type="button" class="icon-btn" id="agenda-close" data-i18n-aria-label="topbar.closeAgenda" aria-label="Fechar agenda">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
     <div class="agenda-toolbar">
       <div class="agenda-nav" role="group" aria-label="Navegação">
         <button type="button" class="btn btn-secondary btn-compact" id="agenda-prev" aria-label="Anterior">‹</button>
-        <button type="button" class="btn btn-secondary btn-compact" id="agenda-today">Hoje</button>
+        <button type="button" class="btn btn-secondary btn-compact" id="agenda-today" data-i18n="agenda.today">Hoje</button>
         <button type="button" class="btn btn-secondary btn-compact" id="agenda-next" aria-label="Próximo">›</button>
       </div>
       <p class="agenda-heading" id="agenda-heading">Esta semana</p>
       <div class="agenda-views" role="tablist" aria-label="Visualização">
-        <button type="button" class="side-tab" id="agenda-view-day" data-view="day" role="tab">Dia</button>
-        <button type="button" class="side-tab is-active" id="agenda-view-week" data-view="week" role="tab" aria-selected="true">Semana</button>
-        <button type="button" class="side-tab" id="agenda-view-month" data-view="month" role="tab">Mês</button>
+        <button type="button" class="side-tab" id="agenda-view-day" data-view="day" role="tab" data-i18n="agenda.day">Dia</button>
+        <button type="button" class="side-tab is-active" id="agenda-view-week" data-view="week" role="tab" aria-selected="true" data-i18n="agenda.week">Semana</button>
+        <button type="button" class="side-tab" id="agenda-view-month" data-view="month" role="tab" data-i18n="agenda.month">Mês</button>
       </div>
       <button type="button" class="btn btn-secondary btn-compact" id="agenda-range-toggle" aria-pressed="false" title="Mostrar o dia inteiro">06–23</button>
     </div>
