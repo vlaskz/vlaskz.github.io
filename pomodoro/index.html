@@ -388,7 +388,11 @@
             <label>Disciplina / assunto<input type="text" id="timer-subject" maxlength="80" placeholder="Ex.: Cálculo" /></label>
             <div class="timer-swatches" id="timer-color-swatches" role="group" aria-label="Cor"></div>
             <label>Ícone
-              <select id="timer-icon"></select>
+              <div class="neu-menu" id="timer-icon-wrap">
+                <button type="button" class="neu-menu-trigger" id="timer-icon-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="timer-icon-menu">Ícone</button>
+                <ul class="neu-menu-list" id="timer-icon-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="timer-icon" value="" />
+              </div>
             </label>
             <div class="timer-duration-grid">
               <label>Foco (min)<input type="number" id="timer-focus" min="1" max="180" step="1" required /></label>
@@ -453,15 +457,19 @@
               <p class="history-hint" id="note-editor-hint">Atalhos: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> move o bloco. Digite Markdown (#, -, [ ], **) para formatar.</p>
             </div>
 
-            <label>Vincular à sessão
-              <select id="note-session">
-                <option value="">Nenhuma</option>
-              </select>
+            <label class="field-stack">Vincular à sessão
+              <div class="neu-menu" id="note-session-wrap">
+                <button type="button" class="neu-menu-trigger" id="note-session-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-session-menu">Nenhuma</button>
+                <ul class="neu-menu-list" id="note-session-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="note-session" value="" />
+              </div>
             </label>
-            <label>Timer / disciplina
-              <select id="note-timer">
-                <option value="">Ativo</option>
-              </select>
+            <label class="field-stack">Timer / disciplina
+              <div class="neu-menu" id="note-timer-wrap">
+                <button type="button" class="neu-menu-trigger" id="note-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="note-timer-menu">Ativo</button>
+                <ul class="neu-menu-list" id="note-timer-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="note-timer" value="" />
+              </div>
             </label>
             <label class="check"><input type="checkbox" id="note-pinned" />Fixar no topo</label>
 
@@ -515,10 +523,12 @@
           <div class="notes-editor-column" id="documents-editor-column">
             <form id="document-editor" class="note-editor document-editor" hidden>
             <label>Título<input type="text" id="document-title" maxlength="200" required /></label>
-            <label>Matéria
-              <select id="document-timer">
-                <option value="">Nenhuma</option>
-              </select>
+            <label class="field-stack">Matéria
+              <div class="neu-menu" id="document-timer-wrap">
+                <button type="button" class="neu-menu-trigger" id="document-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="document-timer-menu">Nenhuma</button>
+                <ul class="neu-menu-list" id="document-timer-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="document-timer" value="" />
+              </div>
             </label>
             <label>Markdown
               <textarea id="document-body" class="neu-input document-body" rows="14" aria-label="Conteúdo do documento"></textarea>
@@ -608,9 +618,13 @@
         </fieldset>
         <fieldset class="settings-section" data-settings-panel="appearance" hidden>
           <legend data-i18n="settings.appearance.legend">Aparência</legend>
-          <label>
+          <label class="field-stack">
             <span data-i18n="settings.language">Idioma</span>
-            <select id="setting-locale" name="locale" aria-label="Idioma"></select>
+            <div class="neu-menu" id="setting-locale-wrap">
+              <button type="button" class="neu-menu-trigger" id="setting-locale-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-locale-menu" aria-label="Idioma">Português (Brasil)</button>
+              <ul class="neu-menu-list" id="setting-locale-menu" role="listbox" hidden></ul>
+              <input type="hidden" id="setting-locale" name="locale" value="pt-BR" />
+            </div>
           </label>
           <p class="history-hint" data-i18n="settings.language.help">Detectado do navegador; você pode trocar aqui.</p>
           <p class="history-hint" data-i18n="settings.theme.help">Cores do tema (claro/escuro). Contraste AA é verificado automaticamente no botão primário.</p>
@@ -639,15 +653,23 @@
           <label>Volume
             <input type="range" id="setting-volume" name="soundVolume" min="0" max="100" step="1" />
           </label>
-          <label>Som do fim do foco
+          <label class="field-stack">Som do fim do foco
             <span class="setting-inline">
-              <select id="setting-focus-sound" name="focusSound"></select>
+              <div class="neu-menu" id="setting-focus-sound-wrap">
+                <button type="button" class="neu-menu-trigger" id="setting-focus-sound-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-focus-sound-menu">Som</button>
+                <ul class="neu-menu-list" id="setting-focus-sound-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="setting-focus-sound" name="focusSound" value="" />
+              </div>
               <button type="button" class="btn btn-secondary btn-compact" id="preview-focus-sound">Ouvir</button>
             </span>
           </label>
-          <label>Som do fim da pausa
+          <label class="field-stack">Som do fim da pausa
             <span class="setting-inline">
-              <select id="setting-break-sound" name="breakSound"></select>
+              <div class="neu-menu" id="setting-break-sound-wrap">
+                <button type="button" class="neu-menu-trigger" id="setting-break-sound-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-break-sound-menu">Som</button>
+                <ul class="neu-menu-list" id="setting-break-sound-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="setting-break-sound" name="breakSound" value="" />
+              </div>
               <button type="button" class="btn btn-secondary btn-compact" id="preview-break-sound">Ouvir</button>
             </span>
           </label>
@@ -657,8 +679,12 @@
           <label class="check"><input type="checkbox" id="setting-loop-alarm" name="loopUntilAck" />Repetir até eu tocar em “Parar alarme”</label>
           <label class="check"><input type="checkbox" id="setting-ambient" name="ambientTick" />Tique ambiente suave (opcional, desligado por padrão)</label>
           <label class="check"><input type="checkbox" id="setting-vibrate" name="vibrateEnabled" />Vibração no celular</label>
-          <label>Padrão de vibração
-            <select id="setting-vibrate-pattern" name="vibratePattern"></select>
+          <label class="field-stack">Padrão de vibração
+            <div class="neu-menu" id="setting-vibrate-pattern-wrap">
+              <button type="button" class="neu-menu-trigger" id="setting-vibrate-pattern-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="setting-vibrate-pattern-menu">Suave</button>
+              <ul class="neu-menu-list" id="setting-vibrate-pattern-menu" role="listbox" hidden></ul>
+              <input type="hidden" id="setting-vibrate-pattern" name="vibratePattern" value="soft" />
+            </div>
           </label>
         </fieldset>
         <div class="settings-actions"><button type="submit" class="btn btn-primary" data-i18n="settings.save">Salvar</button></div>
@@ -901,8 +927,12 @@
         <input type="hidden" id="schedule-start" />
         <div class="schedule-grid-2">
           <div class="schedule-col">
-            <label>Matéria / timer
-              <select id="schedule-timer" class="neu-select"></select>
+            <label class="field-stack">Matéria / timer
+              <div class="neu-menu" id="schedule-timer-wrap">
+                <button type="button" class="neu-menu-trigger" id="schedule-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="schedule-timer-menu">Sem preset</button>
+                <ul class="neu-menu-list" id="schedule-timer-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="schedule-timer" value="" />
+              </div>
             </label>
             <label>Assunto
               <input type="text" id="schedule-subject" class="neu-input" maxlength="80" placeholder="Ex.: Cálculo" autocomplete="off" />
@@ -910,10 +940,12 @@
             <label>Objetivo
               <input type="text" id="schedule-goal" class="neu-input" maxlength="160" required placeholder="Ex.: Revisar derivadas" autocomplete="off" />
             </label>
-            <label>Nota vinculada
-              <select id="schedule-note" class="neu-select">
-                <option value="">Nenhuma</option>
-              </select>
+            <label class="field-stack">Nota vinculada
+              <div class="neu-menu" id="schedule-note-wrap">
+                <button type="button" class="neu-menu-trigger" id="schedule-note-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="schedule-note-menu">Nenhuma</button>
+                <ul class="neu-menu-list" id="schedule-note-menu" role="listbox" hidden></ul>
+                <input type="hidden" id="schedule-note" value="" />
+              </div>
             </label>
           </div>
           <div class="schedule-col">

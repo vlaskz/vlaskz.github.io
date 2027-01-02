@@ -82,8 +82,7 @@ async function auditVisible(page, label) {
       });
       root.querySelectorAll("select").forEach((el) => {
         if (!isShown(el)) return;
-        const styled = el.classList.contains("neu-select") || getComputedStyle(el).appearance === "none" || getComputedStyle(el).webkitAppearance === "none";
-        if (!styled) issues.push(`${label}:${root.id || "root"} unstyled select#${el.id || "?"}`);
+        issues.push(`${label}:${root.id || "root"} native select#${el.id || "?"}`);
       });
       root.querySelectorAll("fieldset").forEach((el) => {
         if (!isShown(el)) return;

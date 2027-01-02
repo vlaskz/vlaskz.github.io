@@ -593,7 +593,11 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   });
   if (!i18n.skip) {
     if (i18n.gaps) fail("i18n locale key gaps");
-    if (!i18n.localeSelect) fail("locale select missing");
+    if (!i18n.localeSelect) fail("locale control missing");
+    const nativeSelects = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("#app-shell select, #notes-panel select, #settings-panel select, #schedule-modal select")).map((el) => el.id || el.name)
+    );
+    if (nativeSelects.length) fail("native select remains: " + nativeSelects.join(","));
     if (!/Focus/i.test(String(i18n.enNav || ""))) fail("en locale not applied to tabbar");
     if (!/Pause|Resume/i.test(String(i18n.enPause || ""))) fail("en pause label missing");
     const pt = i18n.pt || {};
