@@ -1,12 +1,14 @@
-/** IndexedDB persistence for Pomodoro sessions, notes, and timers (local-first). */
+/** IndexedDB persistence for Pomodoro sessions, notes, timers, and documents (local-first). */
 
 const DB_NAME = "pomodoro-db";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const SESSIONS = "sessions";
 const NOTES = "notes";
 const TIMERS = "timers";
 const SCHEDULED = "scheduled";
+const DOCUMENTS = "documents";
 const STORAGE_SCHEDULED = "pomodoro.scheduled.v1";
+const STORAGE_DOCUMENTS = "pomodoro.documents.v1";
 const SCHEDULED_STATUSES = new Set(["planned", "active", "done", "skipped", "cancelled"]);
 
 /**
@@ -70,6 +72,27 @@ const SCHEDULED_STATUSES = new Set(["planned", "active", "done", "skipped", "can
  *   updatedAt: string,
  *   deletedAt: string | null,
  * }} ScheduledRecord
+ * @typedef {{
+ *   id: string,
+ *   quote: string,
+ *   body: string,
+ *   createdAt: string,
+ *   updatedAt: string,
+ * }} DocumentAnnotation
+ * @typedef {{
+ *   id: string,
+ *   title: string,
+ *   body: string,
+ *   timerId: string | null,
+ *   scheduledId: string | null,
+ *   sessionId: string | null,
+ *   filename: string | null,
+ *   links: NoteLink[],
+ *   annotations: DocumentAnnotation[],
+ *   createdAt: string,
+ *   updatedAt: string,
+ *   deletedAt: string | null,
+ * }} DocumentRecord
  */
 
 /** @type {Promise<IDBDatabase> | null} */
@@ -162,12 +185,20 @@ function openDb() {
         scheduled.createIndex("updatedAt", "updatedAt", { unique: false });
         scheduled.createIndex("timerId", "timerId", { unique: false });
       }
+
+      if (!db.objectStoreNames.contains(DOCUMENTS)) {
+        const documents = db.createObjectStore(DOCUMENTS, { keyPath: "id" });
+        documents.createIndex("updatedAt", "updatedAt", { unique: false });
+        documents.createIndex("timerId", "timerId", { unique: false });
+        documents.createIndex("title", "title", { unique: false });
+      }
     };
     req.onsuccess = async () => {
       const db = req.result;
       try {
         await migrateSessionShape(db);
         await migrateNotesShape(db);
+        await migrateDocumentsShape(db);
         await ensureDefaultTimer(db);
       } catch {
         // Best-effort migration.
@@ -337,6 +368,55 @@ function normalizeNoteLocal(record) {
     updatedAt: record.updatedAt || nowIso(),
     deletedAt: record.deletedAt ?? null,
   };
+}
+
+function normalizeAnnotation(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(raw.id || "").trim();
+  if (!id) return null;
+  return {
+    id,
+    quote: String(raw.quote || "").slice(0, 2000),
+    body: String(raw.body || "").slice(0, 4000),
+    createdAt: raw.createdAt || nowIso(),
+    updatedAt: raw.updatedAt || nowIso(),
+  };
+}
+
+function normalizeDocumentLocal(record) {
+  const annotations = Array.isArray(record?.annotations)
+    ? record.annotations.map(normalizeAnnotation).filter(Boolean)
+    : [];
+  return {
+    id: record?.id || createId(),
+    title: String(record?.title || "Documento").trim().slice(0, 200) || "Documento",
+    body: String(record?.body || ""),
+    timerId: record?.timerId || record?.timer_id || null,
+    scheduledId: record?.scheduledId || record?.scheduled_id || null,
+    sessionId: record?.sessionId || record?.session_id || null,
+    filename: record?.filename != null ? String(record.filename).slice(0, 240) : null,
+    links: normalizeLinks(record?.links),
+    annotations,
+    createdAt: record?.createdAt || record?.created_at || nowIso(),
+    updatedAt: record?.updatedAt || record?.updated_at || nowIso(),
+    deletedAt: record?.deletedAt ?? record?.deleted_at ?? null,
+  };
+}
+
+async function migrateDocumentsShape(db) {
+  if (!db.objectStoreNames.contains(DOCUMENTS)) return;
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(DOCUMENTS, "readwrite");
+    const store = tx.objectStore(DOCUMENTS);
+    const req = store.getAll();
+    req.onsuccess = () => {
+      for (const row of req.result || []) {
+        store.put(normalizeDocumentLocal(row));
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
 }
 
 function normalizeTimerLocal(record) {
@@ -962,5 +1042,125 @@ export function pickDueScheduled(list, at = new Date()) {
         new Date(s.startsAt).getTime() <= t &&
         new Date(s.endsAt).getTime() > t
     ) || null
+  );
+}
+
+function readDocumentsFallback() {
+  try {
+    const raw = localStorage.getItem(STORAGE_DOCUMENTS);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(normalizeDocumentLocal) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDocumentsFallback(rows) {
+  try {
+    localStorage.setItem(STORAGE_DOCUMENTS, JSON.stringify(rows.map(normalizeDocumentLocal)));
+  } catch {
+    /* ignore */
+  }
+}
+
+async function readAllDocumentsRaw() {
+  try {
+    const db = await openDb();
+    if (!db.objectStoreNames.contains(DOCUMENTS)) throw new Error("documents store missing");
+    const tx = db.transaction(DOCUMENTS, "readonly");
+    const rows = await requestToPromise(tx.objectStore(DOCUMENTS).getAll());
+    const normalized = (rows || []).map(normalizeDocumentLocal);
+    writeDocumentsFallback(normalized);
+    return normalized;
+  } catch {
+    return readDocumentsFallback();
+  }
+}
+
+async function writeDocumentRows(rows, { replace = false } = {}) {
+  const normalized = rows.map(normalizeDocumentLocal);
+  try {
+    const db = await openDb();
+    if (!db.objectStoreNames.contains(DOCUMENTS)) throw new Error("documents store missing");
+    const tx = db.transaction(DOCUMENTS, "readwrite");
+    const store = tx.objectStore(DOCUMENTS);
+    if (replace) store.clear();
+    for (const row of normalized) store.put(row);
+    await txDone(tx);
+    writeDocumentsFallback(await readAllDocumentsRaw());
+    return normalized;
+  } catch {
+    const current = replace ? [] : readDocumentsFallback();
+    const map = new Map(current.map((row) => [row.id, row]));
+    for (const row of normalized) map.set(row.id, row);
+    const next = [...map.values()];
+    writeDocumentsFallback(next);
+    return normalized;
+  }
+}
+
+/** @param {{ includeDeleted?: boolean }} [opts] */
+export async function getAllDocuments(opts = {}) {
+  let rows = await readAllDocumentsRaw();
+  if (!opts.includeDeleted) rows = rows.filter((row) => !row.deletedAt);
+  return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+
+export async function getDocument(id) {
+  const rows = await readAllDocumentsRaw();
+  const row = rows.find((item) => item.id === id);
+  return row ? normalizeDocumentLocal(row) : null;
+}
+
+export async function putDocument(record) {
+  const existing = record?.id ? await getDocument(record.id) : null;
+  const next = normalizeDocumentLocal({
+    ...existing,
+    ...record,
+    id: record?.id || existing?.id || createId(),
+    createdAt: existing?.createdAt || record?.createdAt || nowIso(),
+    updatedAt: record?.updatedAt || nowIso(),
+  });
+  await writeDocumentRows([next]);
+  return next;
+}
+
+export async function putDocuments(records) {
+  await writeDocumentRows(records || []);
+}
+
+export async function deleteDocument(id, { hard = false } = {}) {
+  if (hard) {
+    try {
+      const db = await openDb();
+      if (db.objectStoreNames.contains(DOCUMENTS)) {
+        const tx = db.transaction(DOCUMENTS, "readwrite");
+        tx.objectStore(DOCUMENTS).delete(id);
+        await txDone(tx);
+      }
+    } catch {
+      /* fallback */
+    }
+    writeDocumentsFallback(readDocumentsFallback().filter((row) => row.id !== id));
+    return;
+  }
+  const existing = await getDocument(id);
+  if (!existing) return;
+  await putDocument({ ...existing, deletedAt: nowIso(), updatedAt: nowIso() });
+}
+
+export async function replaceDocuments(records) {
+  await writeDocumentRows(records || [], { replace: true });
+}
+
+export async function clearDocuments({ hard = false } = {}) {
+  if (hard) {
+    await writeDocumentRows([], { replace: true });
+    return;
+  }
+  const rows = await getAllDocuments({ includeDeleted: true });
+  const stamp = nowIso();
+  await writeDocumentRows(
+    rows.map((row) => (row.deletedAt ? row : { ...row, deletedAt: stamp, updatedAt: stamp }))
   );
 }

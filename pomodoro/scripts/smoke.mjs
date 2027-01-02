@@ -420,6 +420,45 @@ if (await page.locator("#btn-pause:not([hidden])").count()) {
   await shot(page, "phase-b-notes-grouped.png");
 }
 
+// Phase C: documents tab + wikilinks
+{
+  const docsPhase = await page.evaluate(async () => {
+    const api = window.__pomodoroTest;
+    if (!api?.putDocument || !api?.setSideTab) return { skip: true };
+    await api.putDocument({
+      id: api.createId(),
+      title: "Soma de Riemann",
+      body: "# Definição\n\nIntegral de A a B.\n\n^riem1\n",
+      timerId: api.getActiveTimerId?.() || null,
+      annotations: [{ id: "riem1", quote: "Integral de A a B.", body: "", createdAt: api.nowIso(), updatedAt: api.nowIso() }],
+      links: [],
+      createdAt: api.nowIso(),
+      updatedAt: api.nowIso(),
+      deletedAt: null,
+    });
+    await api.refreshCaches();
+    api.setSideTab("documents");
+    api.renderDocumentsList?.();
+    const tab = document.getElementById("tab-documents");
+    const pane = document.getElementById("documents-pane");
+    const listText = document.getElementById("documents-list")?.innerText || "";
+    return {
+      skip: false,
+      tab: Boolean(tab),
+      paneVisible: pane && !pane.hidden,
+      listed: /Soma de Riemann/i.test(listText),
+      count: (api.getDocumentsCache?.() || []).length,
+    };
+  });
+  if (!docsPhase.skip) {
+    if (!docsPhase.tab) fail("documents tab missing");
+    if (!docsPhase.paneVisible) fail("documents pane not visible");
+    if (!docsPhase.listed) fail("document not listed");
+    console.log("phase C documents ok", docsPhase);
+  }
+  await shot(page, "phase-c-documents.png");
+}
+
 // SW version
 const swVersion = await page.evaluate(async () => {
   if (!("serviceWorker" in navigator)) return null;

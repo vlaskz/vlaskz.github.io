@@ -1,0 +1,3 @@
+-- Phase C (Documentos + Obsidian links): apply 004_documents.sql in the Supabase SQL editor.
+-- Until then, the PWA degrades to IndexedDB + localStorage (pomodoro.documents.v1)
+-- and sync skips the missing table without breaking notes/sessions.

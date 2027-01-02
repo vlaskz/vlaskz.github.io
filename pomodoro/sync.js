@@ -1,10 +1,12 @@
 import { getSupabase, getSession } from "./auth.js";
 import {
+  getAllDocuments,
   getAllNotes,
   getAllScheduledSessions,
   getAllSessions,
   getAllTimers,
   pickNewer,
+  putDocument,
   putNote,
   putScheduledSession,
   putSession,
@@ -111,6 +113,40 @@ export function noteFromRemote(remote) {
   };
 }
 
+export function documentToRemote(local) {
+  return {
+    id: local.id,
+    title: local.title || "Documento",
+    body: local.body || "",
+    timer_id: local.timerId || null,
+    scheduled_id: local.scheduledId || null,
+    session_id: local.sessionId || null,
+    filename: local.filename || null,
+    links: local.links || [],
+    annotations: local.annotations || [],
+    created_at: local.createdAt,
+    updated_at: local.updatedAt,
+    deleted_at: local.deletedAt,
+  };
+}
+
+export function documentFromRemote(remote) {
+  return {
+    id: remote.id,
+    title: remote.title || "Documento",
+    body: remote.body || "",
+    timerId: remote.timer_id ?? null,
+    scheduledId: remote.scheduled_id ?? null,
+    sessionId: remote.session_id ?? null,
+    filename: remote.filename ?? null,
+    links: Array.isArray(remote.links) ? remote.links : [],
+    annotations: Array.isArray(remote.annotations) ? remote.annotations : [],
+    createdAt: remote.created_at || remote.updated_at,
+    updatedAt: remote.updated_at || remote.created_at,
+    deletedAt: remote.deleted_at ?? null,
+  };
+}
+
 export function timerToRemote(local) {
   return {
     id: local.id,
@@ -194,6 +230,20 @@ function isMissingScheduledTable(error) {
     /scheduled_sessions/i.test(message) ||
     /could not find the table/i.test(message) ||
     /schema cache/i.test(message)
+  );
+}
+
+function isMissingDocumentsTable(error) {
+  const message = String(error?.message || error || "");
+  const code = String(error?.code || "");
+  return (
+    code === "42P01" ||
+    code === "PGRST205" ||
+    (/documents/i.test(message) &&
+      (/does not exist/i.test(message) ||
+        /could not find the table/i.test(message) ||
+        /schema cache/i.test(message) ||
+        /PGRST205/i.test(message)))
   );
 }
 
@@ -296,6 +346,24 @@ export async function pushNotes(locals) {
   return { upserted: payload.length };
 }
 
+export async function pullDocumentsSince(sinceIso) {
+  const { supabase } = await requireAuthedClient();
+  let query = supabase.from("documents").select("*").order("updated_at", { ascending: true });
+  if (sinceIso) query = query.gt("updated_at", sinceIso);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map(documentFromRemote);
+}
+
+export async function pushDocuments(locals) {
+  if (!locals.length) return { upserted: 0 };
+  const { supabase, session } = await requireAuthedClient();
+  const payload = locals.map((row) => ({ ...documentToRemote(row), user_id: session.user.id }));
+  const { error } = await supabase.from("documents").upsert(payload, { onConflict: "id" });
+  if (error) throw error;
+  return { upserted: payload.length };
+}
+
 export async function pushTimers(locals) {
   if (!locals.length) return { upserted: 0 };
   const { supabase } = await requireAuthedClient();
@@ -342,6 +410,7 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const localNotes = await getAllNotes({ includeDeleted: true });
     const localTimers = await getAllTimers({ includeDeleted: true, includeArchived: true });
     const localScheduled = await getAllScheduledSessions({ includeDeleted: true });
+    const localDocuments = await getAllDocuments({ includeDeleted: true });
 
     const remoteSessions = await pullSessionsSince(since);
     const remoteNotes = await pullNotesSince(since);
@@ -354,12 +423,23 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
       scheduledSyncOk = false;
       if (!isMissingScheduledTable(err)) throw err;
     }
+    let remoteDocuments = [];
+    let documentsSyncOk = true;
+    try {
+      remoteDocuments = await pullDocumentsSince(since);
+    } catch (err) {
+      documentsSyncOk = false;
+      if (!isMissingDocumentsTable(err)) throw err;
+    }
 
     await mergeRemoteIntoLocal(localTimers, remoteTimers, (r) => r.id, putTimer);
     await mergeRemoteIntoLocal(localSessions, remoteSessions, (r) => r.id, putSession);
     await mergeRemoteIntoLocal(localNotes, remoteNotes, (r) => r.id, putNote);
     if (scheduledSyncOk) {
       await mergeRemoteIntoLocal(localScheduled, remoteScheduled, (r) => r.id, putScheduledSession);
+    }
+    if (documentsSyncOk) {
+      await mergeRemoteIntoLocal(localDocuments, remoteDocuments, (r) => r.id, putDocument);
     }
 
     const sessionsToPush = localSessions.filter(
@@ -376,10 +456,12 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const afterNotes = await getAllNotes({ includeDeleted: true });
     const afterTimers = await getAllTimers({ includeDeleted: true, includeArchived: true });
     const afterScheduled = await getAllScheduledSessions({ includeDeleted: true });
+    const afterDocuments = await getAllDocuments({ includeDeleted: true });
     const pushS = afterSessions.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushN = afterNotes.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushT = afterTimers.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushSch = afterScheduled.filter((row) => !since || String(row.updatedAt) > String(since));
+    const pushDoc = afterDocuments.filter((row) => !since || String(row.updatedAt) > String(since));
 
     await pushTimers(pushT.length ? pushT : timersToPush);
     await pushSessions(pushS.length ? pushS : sessionsToPush);
@@ -389,6 +471,13 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
         await pushScheduled(pushSch);
       } catch (err) {
         if (!isMissingScheduledTable(err)) throw err;
+      }
+    }
+    if (documentsSyncOk) {
+      try {
+        await pushDocuments(pushDoc);
+      } catch (err) {
+        if (!isMissingDocumentsTable(err)) throw err;
       }
     }
 
@@ -415,9 +504,11 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
       pulledSessions: remoteSessions.length,
       pulledNotes: remoteNotes.length,
       pulledTimers: remoteTimers.length,
+      pulledDocuments: remoteDocuments.length,
       pushedSessions: (pushS.length ? pushS : sessionsToPush).length,
       pushedNotes: (pushN.length ? pushN : notesToPush).length,
       pushedTimers: (pushT.length ? pushT : timersToPush).length,
+      pushedDocuments: pushDoc.length,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -432,6 +523,7 @@ export async function uploadAllLocal({ settings } = {}) {
   const notes = await getAllNotes({ includeDeleted: true });
   const timers = await getAllTimers({ includeDeleted: true, includeArchived: true });
   const scheduled = await getAllScheduledSessions({ includeDeleted: true });
+  const documents = await getAllDocuments({ includeDeleted: true });
   await pushTimers(timers);
   await pushSessions(sessions);
   await pushNotes(notes);
@@ -439,6 +531,11 @@ export async function uploadAllLocal({ settings } = {}) {
     await pushScheduled(scheduled);
   } catch (err) {
     if (!isMissingScheduledTable(err)) throw err;
+  }
+  try {
+    await pushDocuments(documents);
+  } catch (err) {
+    if (!isMissingDocumentsTable(err)) throw err;
   }
   if (settings) await pushUserSettings(settings);
   const next = { lastSyncAt: new Date().toISOString(), lastError: null };
@@ -449,6 +546,7 @@ export async function uploadAllLocal({ settings } = {}) {
     notes: notes.length,
     timers: timers.length,
     scheduled: scheduled.length,
+    documents: documents.length,
   };
 }
 

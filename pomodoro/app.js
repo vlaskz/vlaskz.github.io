@@ -7,19 +7,23 @@ import {
   createDefaultTimerRecord,
   createId,
   dedupeTimersByName,
+  deleteDocument,
   deleteNote,
   deleteScheduled,
   deleteSession,
+  getAllDocuments,
   getAllNotes,
   getAllSessions,
   getAllScheduled,
   getAllTimers,
+  getDocument,
   getTimer,
   normalizeTimerNameKey,
   nowIso,
   partitionDuplicateTimers,
   pickDueScheduled,
   pickNextScheduled,
+  putDocument,
   putNote,
   putNotes,
   putScheduled,
@@ -78,6 +82,18 @@ import {
 import { loadKatex } from "./katex-runtime.js";
 import { filterNotes, groupNotesByTimer } from "./notes-query.js";
 import { notesToPrintHtml, openPrintHtml } from "./notes-export.js";
+import { ensureBlockAnchor } from "./obsidian-parse.js";
+import {
+  buildBacklinkIndex,
+  listBacklinksFor,
+  suggestWikiTargets,
+} from "./wiki-resolve.js";
+import { renderMarkdownWithWiki } from "./wiki-render.js";
+import {
+  exportObsidianZip,
+  importObsidianZip,
+  readMarkdownFile,
+} from "./documents-vault.js";
 import {
   loadSyncState,
   markUploadOffered,
@@ -355,8 +371,30 @@ const els = {
   notesPanel: document.getElementById("notes-panel"),
   tabTimers: document.getElementById("tab-timers"),
   tabNotes: document.getElementById("tab-notes"),
+  tabDocuments: document.getElementById("tab-documents"),
   timersPane: document.getElementById("timers-pane"),
   notesPane: document.getElementById("notes-pane"),
+  documentsPane: document.getElementById("documents-pane"),
+  documentsSearch: document.getElementById("documents-search"),
+  documentsTimerFilter: document.getElementById("documents-timer-filter"),
+  documentUpload: document.getElementById("document-upload"),
+  documentsImportZip: document.getElementById("documents-import-zip"),
+  documentsExportZip: document.getElementById("documents-export-zip"),
+  documentsZipInput: document.getElementById("documents-zip-input"),
+  documentNew: document.getElementById("document-new"),
+  documentEditor: document.getElementById("document-editor"),
+  documentTitle: document.getElementById("document-title"),
+  documentTimer: document.getElementById("document-timer"),
+  documentBody: document.getElementById("document-body"),
+  documentPreviewBody: document.getElementById("document-preview-body"),
+  documentBacklinks: document.getElementById("document-backlinks"),
+  documentBacklinksList: document.getElementById("document-backlinks-list"),
+  documentAnnotations: document.getElementById("document-annotations"),
+  documentCopyBlock: document.getElementById("document-copy-block"),
+  documentCancel: document.getElementById("document-cancel"),
+  documentDelete: document.getElementById("document-delete"),
+  documentsList: document.getElementById("documents-list"),
+  wikiSuggest: document.getElementById("wiki-suggest"),
   timerNew: document.getElementById("timer-new"),
   timerEditor: document.getElementById("timer-editor"),
   timerName: document.getElementById("timer-name"),
@@ -493,6 +531,10 @@ let theme = loadTheme();
 let sessionsCache = [];
 /** @type {import('./db.js').NoteRecord[]} */
 let notesCache = [];
+/** @type {import('./db.js').DocumentRecord[]} */
+let documentsCache = [];
+/** @type {{ id: string | null, annotations: import('./db.js').DocumentAnnotation[] }} */
+let documentDraft = { id: null, annotations: [] };
 /** @type {import('./db.js').TimerRecord[]} */
 let timersCache = [];
 /** @type {import('./db.js').ScheduledRecord[]} */
@@ -576,7 +618,9 @@ async function ensureKatexReady() {
 
 function renderNoteMarkdown(source, { limit } = {}) {
   const text = limit != null ? String(source || "").slice(0, limit) : String(source || "");
-  return renderMarkdown(text, {
+  return renderMarkdownWithWiki(text, {
+    notes: notesCache,
+    documents: documentsCache,
     latex: Boolean(settings.latex) && Boolean(katexInstance),
     katex: katexInstance,
   });
@@ -1119,6 +1163,7 @@ function resetPhaseTiming() {
 async function refreshCaches() {
   sessionsCache = await getAllSessions();
   notesCache = await getAllNotes();
+  documentsCache = await getAllDocuments();
   const beforeTimers = await getAllTimers({ includeArchived: true, includeDeleted: true });
   const { kept, duplicates } = partitionDuplicateTimers(beforeTimers.filter((t) => !t.deletedAt && !t.archived));
   if (duplicates.length) {
@@ -2323,20 +2368,30 @@ async function openNotes({ preferActiveTimer = false } = {}) {
   if (settings.latex) await ensureKatexReady();
   renderTimersList();
   renderNotesList();
+  renderDocumentsList();
   updateNoteEditorHint();
   applyNotesOpen(true);
   setPrimaryNav("notas");
 }
 
 function setSideTab(tab) {
-  sideTab = tab === "notes" ? "notes" : "timers";
+  sideTab = tab === "timers" ? "timers" : tab === "documents" ? "documents" : "notes";
   const timers = sideTab === "timers";
+  const docs = sideTab === "documents";
+  const notes = sideTab === "notes";
   els.tabTimers?.classList.toggle("is-active", timers);
-  els.tabNotes?.classList.toggle("is-active", !timers);
+  els.tabNotes?.classList.toggle("is-active", notes);
+  els.tabDocuments?.classList.toggle("is-active", docs);
   els.tabTimers?.setAttribute("aria-selected", String(timers));
-  els.tabNotes?.setAttribute("aria-selected", String(!timers));
+  els.tabNotes?.setAttribute("aria-selected", String(notes));
+  els.tabDocuments?.setAttribute("aria-selected", String(docs));
   if (els.timersPane) els.timersPane.hidden = !timers;
-  if (els.notesPane) els.notesPane.hidden = timers;
+  if (els.notesPane) els.notesPane.hidden = !notes;
+  if (els.documentsPane) els.documentsPane.hidden = !docs;
+  if (docs) {
+    hideNoteEditor();
+    renderDocumentsList();
+  }
 }
 
 function closeNotes() {
@@ -2598,6 +2653,301 @@ async function deleteCurrentNote() {
   hideNoteEditor();
   renderNotesList();
   scheduleSync();
+}
+
+/* -------------------- Documents (Phase C) -------------------- */
+
+let documentsTimerFilter = "";
+
+function hideDocumentEditor() {
+  if (els.documentEditor) els.documentEditor.hidden = true;
+  documentDraft = { id: null, annotations: [] };
+  if (els.documentDelete) els.documentDelete.hidden = true;
+  if (els.wikiSuggest) els.wikiSuggest.hidden = true;
+}
+
+function fillDocumentTimerOptions(selectedId = "") {
+  if (!els.documentTimer) return;
+  const options = [`<option value="">Nenhuma</option>`];
+  for (const t of timersCache.filter((x) => !x.archived && !x.deletedAt)) {
+    const label = t.subject ? `${t.name} · ${t.subject}` : t.name;
+    options.push(
+      `<option value="${t.id}" ${t.id === selectedId ? "selected" : ""}>${escapeHtml(label)}</option>`
+    );
+  }
+  els.documentTimer.innerHTML = options.join("");
+}
+
+function fillDocumentsTimerFilterOptions() {
+  if (!els.documentsTimerFilter) return;
+  const current = documentsTimerFilter;
+  const options = [
+    `<option value="">Todas as matérias</option>`,
+    `<option value="__none__"${current === "__none__" ? " selected" : ""}>Sem matéria</option>`,
+  ];
+  for (const t of timersCache.filter((x) => !x.archived && !x.deletedAt)) {
+    const label = t.subject ? `${t.name} · ${t.subject}` : t.name;
+    options.push(
+      `<option value="${escapeHtml(t.id)}"${current === t.id ? " selected" : ""}>${escapeHtml(label)}</option>`
+    );
+  }
+  els.documentsTimerFilter.innerHTML = options.join("");
+}
+
+function currentFilteredDocuments() {
+  const q = String(els.documentsSearch?.value || "")
+    .trim()
+    .toLowerCase();
+  let rows = documentsCache.slice();
+  if (documentsTimerFilter === "__none__") rows = rows.filter((d) => !d.timerId);
+  else if (documentsTimerFilter) rows = rows.filter((d) => d.timerId === documentsTimerFilter);
+  if (q) {
+    rows = rows.filter(
+      (d) =>
+        String(d.title || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(d.body || "")
+          .toLowerCase()
+          .includes(q)
+    );
+  }
+  return rows;
+}
+
+function renderDocumentBacklinks(doc) {
+  if (!els.documentBacklinks || !els.documentBacklinksList) return;
+  if (!doc?.id) {
+    els.documentBacklinks.hidden = true;
+    return;
+  }
+  const index = buildBacklinkIndex(notesCache, documentsCache);
+  const rows = listBacklinksFor(index, { ...doc, kind: "document" });
+  if (!rows.length) {
+    els.documentBacklinks.hidden = true;
+    els.documentBacklinksList.innerHTML = "";
+    return;
+  }
+  els.documentBacklinks.hidden = false;
+  els.documentBacklinksList.innerHTML = rows
+    .map((r) => {
+      const kind = r.from.kind || "note";
+      return `<li><button type="button" class="linkish" data-open-wiki="${kind}:${r.from.id}">${escapeHtml(r.from.title || "Sem título")}</button> <span class="entry-meta">${kind === "document" ? "documento" : "nota"}</span></li>`;
+    })
+    .join("");
+}
+
+function renderDocumentAnnotations() {
+  if (!els.documentAnnotations) return;
+  const list = documentDraft.annotations || [];
+  if (!list.length) {
+    els.documentAnnotations.innerHTML = `<p class="history-hint">Nenhuma anotação de trecho. Selecione texto e use Permalink.</p>`;
+    return;
+  }
+  els.documentAnnotations.innerHTML = `
+    <strong>Anotações</strong>
+    <ul class="document-annotation-list">
+      ${list
+        .map(
+          (a) => `<li>
+            <code>^${escapeHtml(a.id)}</code>
+            <span>${escapeHtml(a.quote || "").slice(0, 120)}</span>
+            ${a.body ? `<em>${escapeHtml(a.body)}</em>` : ""}
+          </li>`
+        )
+        .join("")}
+    </ul>`;
+}
+
+function updateDocumentPreview() {
+  if (!els.documentPreviewBody) return;
+  const body = els.documentBody?.value || "";
+  els.documentPreviewBody.innerHTML = renderNoteMarkdown(body);
+}
+
+function startDocumentEditor(doc = {}) {
+  setSideTab("documents");
+  documentDraft = {
+    id: doc.id || null,
+    annotations: Array.isArray(doc.annotations) ? doc.annotations.slice() : [],
+  };
+  if (els.documentEditor) els.documentEditor.hidden = false;
+  if (els.documentTitle) els.documentTitle.value = doc.title || "";
+  if (els.documentBody) els.documentBody.value = doc.body || "";
+  fillDocumentTimerOptions(doc.timerId || "");
+  if (els.documentTimer) els.documentTimer.value = doc.timerId || "";
+  if (els.documentDelete) els.documentDelete.hidden = !doc.id;
+  renderDocumentAnnotations();
+  renderDocumentBacklinks(doc.id ? doc : null);
+  updateDocumentPreview();
+  els.documentTitle?.focus();
+}
+
+function renderDocumentsList() {
+  fillDocumentsTimerFilterOptions();
+  const rows = currentFilteredDocuments();
+  if (!els.documentsList) return;
+  if (!rows.length) {
+    els.documentsList.innerHTML = `<p class="history-empty">Nenhum documento ainda. Suba um .md ou crie um novo.</p>`;
+    return;
+  }
+  const groups = groupNotesByTimer(rows, timersCache);
+  els.documentsList.innerHTML = groups
+    .map((group) => {
+      const cards = group.notes
+        .map((d) => {
+          const snippet = (d.body || "").slice(0, 140);
+          return `
+        <article class="note-card document-card">
+          <header>
+            <h3>${escapeHtml(d.title || "Documento")}</h3>
+          </header>
+          <div class="markdown-body note-snippet">${renderNoteMarkdown(snippet)}</div>
+          <div class="import-actions">
+            <button type="button" class="btn btn-secondary btn-compact" data-edit-document="${d.id}">Abrir</button>
+          </div>
+        </article>`;
+        })
+        .join("");
+      return `
+      <section class="notes-group">
+        <header class="notes-group-head">
+          <span class="notes-group-swatch" style="--swatch:${escapeHtml(group.color)}" aria-hidden="true"></span>
+          <h3>${escapeHtml(group.label)}</h3>
+          <span class="notes-group-count">${group.notes.length}</span>
+        </header>
+        <div class="notes-group-list">${cards}</div>
+      </section>`;
+    })
+    .join("");
+}
+
+async function saveDocument(event) {
+  event.preventDefault();
+  const title = els.documentTitle?.value?.trim();
+  if (!title) return;
+  const now = nowIso();
+  const record = {
+    id: documentDraft.id || createId(),
+    title,
+    body: els.documentBody?.value || "",
+    timerId: els.documentTimer?.value || null,
+    scheduledId: null,
+    sessionId: null,
+    filename: documentsCache.find((d) => d.id === documentDraft.id)?.filename || `${title}.md`,
+    links: [],
+    annotations: documentDraft.annotations || [],
+    createdAt: documentDraft.id
+      ? documentsCache.find((d) => d.id === documentDraft.id)?.createdAt || now
+      : now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  await putDocument(record);
+  await refreshCaches();
+  hideDocumentEditor();
+  renderDocumentsList();
+  scheduleSync();
+  showToast("Documento salvo.", { tone: "success" });
+}
+
+async function deleteCurrentDocument() {
+  if (!documentDraft.id) return;
+  const ok = await uiConfirm({
+    title: "Excluir documento",
+    message: "Excluir este documento?",
+    okLabel: "Excluir",
+    tone: "danger",
+  });
+  if (!ok) return;
+  await deleteDocument(documentDraft.id);
+  await refreshCaches();
+  hideDocumentEditor();
+  renderDocumentsList();
+  scheduleSync();
+}
+
+async function openWikiTarget(kind, id) {
+  await openNotes();
+  if (kind === "document") {
+    const doc = documentsCache.find((d) => d.id === id) || (await getDocument(id));
+    if (doc) startDocumentEditor(doc);
+    return;
+  }
+  const note = notesCache.find((n) => n.id === id);
+  if (note) {
+    setSideTab("notes");
+    startNoteEditor(note);
+  }
+}
+
+function showWikiSuggest(query, caret) {
+  if (!els.wikiSuggest || !els.documentBody) return;
+  const suggestions = suggestWikiTargets(query, {
+    notes: notesCache,
+    documents: documentsCache,
+    timers: timersCache,
+  });
+  if (!suggestions.length) {
+    els.wikiSuggest.hidden = true;
+    return;
+  }
+  els.wikiSuggest.hidden = false;
+  els.wikiSuggest.dataset.caret = String(caret);
+  els.wikiSuggest.innerHTML = suggestions
+    .map(
+      (s) =>
+        `<button type="button" class="wiki-suggest-item" role="option" data-wiki-insert="${escapeHtml(s.title)}">${escapeHtml(s.label)}</button>`
+    )
+    .join("");
+}
+
+function insertWikiSuggestion(title) {
+  const area = els.documentBody;
+  if (!area) return;
+  const value = area.value;
+  const caret = area.selectionStart || 0;
+  const before = value.slice(0, caret);
+  const trigger = Math.max(before.lastIndexOf("[["), before.lastIndexOf("@"));
+  if (trigger < 0) return;
+  const prefix = before.slice(0, trigger);
+  const after = value.slice(caret);
+  const insert = before.slice(trigger).startsWith("@") ? `[[${title}]]` : `[[${title}`;
+  const needsClose = insert.endsWith("]]") ? "" : "]]";
+  area.value = `${prefix}${insert}${needsClose}${after}`;
+  const nextCaret = (prefix + insert + needsClose).length;
+  area.setSelectionRange(nextCaret, nextCaret);
+  els.wikiSuggest.hidden = true;
+  updateDocumentPreview();
+  area.focus();
+}
+
+async function copyDocumentPermalink() {
+  const area = els.documentBody;
+  if (!area) return;
+  const start = area.selectionStart || 0;
+  const end = area.selectionEnd || 0;
+  const quote = area.value.slice(start, end).trim() || area.value.split("\n").find((l) => l.trim()) || "";
+  if (!quote) {
+    showToast("Selecione um trecho para criar o permalink.", { tone: "warn" });
+    return;
+  }
+  const blockId = createId().slice(0, 8);
+  const title = els.documentTitle?.value?.trim() || "Documento";
+  area.value = ensureBlockAnchor(area.value, quote, blockId);
+  documentDraft.annotations = [
+    ...(documentDraft.annotations || []),
+    { id: blockId, quote: quote.slice(0, 500), body: "", createdAt: nowIso(), updatedAt: nowIso() },
+  ];
+  renderDocumentAnnotations();
+  updateDocumentPreview();
+  const link = `[[${title}^${blockId}]]`;
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast(`Permalink copiado: ${link}`, { tone: "success" });
+  } catch {
+    showToast(link, { tone: "success" });
+  }
 }
 
 /* -------------------- Timers -------------------- */
@@ -4225,6 +4575,136 @@ els.noteLinksList.addEventListener("click", (event) => {
 
 els.tabTimers?.addEventListener("click", () => setSideTab("timers"));
 els.tabNotes?.addEventListener("click", () => setSideTab("notes"));
+els.tabDocuments?.addEventListener("click", () => setSideTab("documents"));
+els.documentNew?.addEventListener("click", () => startDocumentEditor({ timerId: activeTimerId || null }));
+els.documentCancel?.addEventListener("click", hideDocumentEditor);
+els.documentEditor?.addEventListener("submit", (event) => saveDocument(event));
+els.documentDelete?.addEventListener("click", () => deleteCurrentDocument());
+els.documentsSearch?.addEventListener("input", renderDocumentsList);
+els.documentsTimerFilter?.addEventListener("change", () => {
+  documentsTimerFilter = els.documentsTimerFilter.value || "";
+  renderDocumentsList();
+});
+els.documentBody?.addEventListener("input", () => {
+  updateDocumentPreview();
+  const area = els.documentBody;
+  const caret = area.selectionStart || 0;
+  const before = area.value.slice(0, caret);
+  const at = before.lastIndexOf("@");
+  const br = before.lastIndexOf("[[");
+  const trigger = Math.max(at, br);
+  if (trigger < 0) {
+    if (els.wikiSuggest) els.wikiSuggest.hidden = true;
+    return;
+  }
+  const chunk = before.slice(trigger);
+  if (chunk.includes("]]") || chunk.includes("\n")) {
+    if (els.wikiSuggest) els.wikiSuggest.hidden = true;
+    return;
+  }
+  const query = chunk.replace(/^(\[\[|@)/, "");
+  showWikiSuggest(query, caret);
+});
+els.wikiSuggest?.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const title = target.getAttribute("data-wiki-insert");
+  if (title) insertWikiSuggestion(title);
+});
+els.documentCopyBlock?.addEventListener("click", () => copyDocumentPermalink());
+els.documentsList?.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const id = target.getAttribute("data-edit-document");
+  if (!id) return;
+  const doc = documentsCache.find((d) => d.id === id);
+  if (doc) startDocumentEditor(doc);
+});
+els.documentBacklinksList?.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const key = target.getAttribute("data-open-wiki");
+  if (!key) return;
+  const [kind, id] = key.split(":");
+  if (kind && id) void openWikiTarget(kind, id);
+});
+els.documentUpload?.addEventListener("change", async () => {
+  const file = els.documentUpload.files?.[0];
+  if (!file) return;
+  try {
+    const parsed = await readMarkdownFile(file);
+    await putDocument({
+      id: parsed.id || createId(),
+      title: parsed.title,
+      body: parsed.body,
+      filename: parsed.filename,
+      timerId: parsed.timerId || activeTimerId || null,
+      annotations: [],
+      links: [],
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+      deletedAt: null,
+    });
+    await refreshCaches();
+    renderDocumentsList();
+    scheduleSync();
+    showToast("Documento importado.", { tone: "success" });
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "Falha ao ler o arquivo.", { tone: "error" });
+  } finally {
+    els.documentUpload.value = "";
+  }
+});
+els.documentsExportZip?.addEventListener("click", async () => {
+  await refreshCaches();
+  try {
+    const blob = await exportObsidianZip(documentsCache, { notes: notesCache, includeNotes: true });
+    downloadBlob(blob, stampFilename("pomodoro-obsidian", "zip"), "application/zip");
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "Falha ao exportar zip.", { tone: "error" });
+  }
+});
+els.documentsImportZip?.addEventListener("click", () => els.documentsZipInput?.click());
+els.documentsZipInput?.addEventListener("change", async () => {
+  const file = els.documentsZipInput.files?.[0];
+  if (!file) return;
+  try {
+    const docs = await importObsidianZip(file);
+    for (const parsed of docs) {
+      await putDocument({
+        id: parsed.id || createId(),
+        title: parsed.title,
+        body: parsed.body,
+        filename: parsed.filename,
+        timerId: parsed.timerId || null,
+        annotations: [],
+        links: [],
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+        deletedAt: null,
+      });
+    }
+    await refreshCaches();
+    renderDocumentsList();
+    scheduleSync();
+    showToast(`${docs.length} documento(s) importado(s).`, { tone: "success" });
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : "Falha ao importar zip.", { tone: "error" });
+  } finally {
+    els.documentsZipInput.value = "";
+  }
+});
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const link = target.closest("a.wiki-link, .wiki-embed");
+  if (!link) return;
+  const kind = link.getAttribute("data-wiki-kind");
+  const id = link.getAttribute("data-wiki-id");
+  if (!kind || !id) return;
+  event.preventDefault();
+  void openWikiTarget(kind, id);
+});
 els.timerNew?.addEventListener("click", () => startTimerEditor(null));
 els.timerCancel?.addEventListener("click", hideTimerEditor);
 els.timerEditor?.addEventListener("submit", (event) => saveTimer(event));
@@ -4513,6 +4993,10 @@ window.__pomodoroTest = {
     saveSettings();
     await refreshMarkdownViews();
   },
+  getDocumentsCache: () => documentsCache,
+  putDocument,
+  startDocumentEditor,
+  renderDocumentsList,
   getActiveTimerId: () => activeTimerId,
   getTimersCache: () => timersCache,
   selectActiveTimer,

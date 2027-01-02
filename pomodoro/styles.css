@@ -5817,3 +5817,92 @@ select.neu-select::-ms-expand,
     min-height: 11rem;
   }
 }
+
+/* ——— Phase C: documents / wikilinks ——— */
+.wiki-link {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+  cursor: pointer;
+}
+.wiki-link-unresolved {
+  color: var(--text-muted);
+  text-decoration: underline dotted;
+}
+.wiki-embed {
+  margin: 0.65rem 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--neu-inset);
+  background: var(--bg);
+}
+.wiki-embed > header {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+  margin-bottom: 0.35rem;
+}
+.wiki-suggest {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.35rem 0 0.6rem;
+  padding: 0.35rem;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--neu-outset);
+  background: var(--bg-soft);
+  max-height: 10rem;
+  overflow: auto;
+  z-index: 5;
+}
+.wiki-suggest-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+.wiki-suggest-item:hover,
+.wiki-suggest-item:focus-visible {
+  box-shadow: var(--neu-inset);
+}
+.document-body {
+  min-height: 14rem;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+.document-preview {
+  margin-top: 0.55rem;
+  max-height: 14rem;
+  overflow: auto;
+}
+.document-preview strong,
+.document-backlinks strong,
+.document-annotations strong {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-subtle);
+}
+.document-backlinks ul,
+.document-annotation-list {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.document-annotation-list li {
+  margin: 0.25rem 0;
+}
+.side-tabs {
+  flex-wrap: wrap;
+}
