@@ -17,6 +17,7 @@ import {
   getAllScheduled,
   getAllTimers,
   getDocument,
+  getNote,
   getTimer,
   normalizeTimerNameKey,
   nowIso,
@@ -1878,6 +1879,7 @@ async function markActiveScheduledDone() {
 }
 
 async function completePhase() {
+  await flushStageNoteAutosave({ force: true });
   pause();
   remainingMs = 0;
   render(true);
@@ -1910,6 +1912,7 @@ async function completePhase() {
 }
 
 async function skip() {
+  await flushStageNoteAutosave({ force: true });
   pause();
   await logPhase("pulada");
   enterPhase(nextPhase(), { auto: settings.autoStart });
@@ -2031,6 +2034,8 @@ function closeAllPanels() {
   }
   if (!els.notesPanel.hidden && isMobileNotesDrawer()) {
     applyNotesOpen(false);
+    void hideNoteEditor();
+    void hideDocumentEditor();
   }
   closeAccountMenu();
   // Avoid recursion: openAuthModal calls closeAllPanels.
@@ -2863,11 +2868,11 @@ function applyNotesOpen(open, { focusClose = false } = {}) {
   }
   syncOverlay();
   persistNotesOpen(open);
-  if (!open) hideNoteEditor();
   if (focusClose && !open) els.notesOpen.focus();
 }
 
 async function openNotes({ preferActiveTimer = false } = {}) {
+  await flushStageNoteAutosave({ force: true });
   await refreshCaches();
   if (!els.noteEditor || els.noteEditor.hidden) hideNoteEditor();
   if (preferActiveTimer && activeTimerId) {
@@ -2885,7 +2890,7 @@ async function openNotes({ preferActiveTimer = false } = {}) {
 
 async function openDocuments() {
   await refreshCaches();
-  hideNoteEditor();
+  await hideNoteEditor();
   if (els.documentEditor) els.documentEditor.hidden = true;
   setDocumentsEditing(false);
   if (settings.latex) await ensureKatexReady();
@@ -2913,7 +2918,7 @@ function setSideTab(tab) {
   const title = document.getElementById("side-panel-title");
   if (title) title.textContent = docs ? t("docs.title") : t("notes.title");
   if (docs) {
-    hideNoteEditor();
+    void hideNoteEditor();
     renderDocumentsList();
   }
   if (!els.notesPanel?.hidden) {
@@ -2921,8 +2926,11 @@ function setSideTab(tab) {
   }
 }
 
-function closeNotes() {
+async function closeNotes() {
   applyNotesOpen(false, { focusClose: true });
+  await hideNoteEditor();
+  await hideDocumentEditor();
+  await flushStageNoteAutosave({ force: true });
   syncChromeNav(getActivePrimaryView());
 }
 
@@ -2943,7 +2951,12 @@ function setNotesEditing(on) {
   if (els.notesEditorBack) els.notesEditorBack.hidden = !on || !isMobileNotesDrawer();
 }
 
-function hideNoteEditor() {
+async function hideNoteEditor() {
+  try {
+    await flushNoteAutosave({ force: true });
+  } catch (err) {
+    console.error(err);
+  }
   if (documentEditorMounted) {
     syncDocumentBodyFromEditor();
     documentEditorMounted = false;
@@ -2961,8 +2974,11 @@ function hideNoteEditor() {
   }
   els.noteEditor.hidden = true;
   noteDraft = { id: null, links: [] };
+  noteBaseline = null;
+  noteDirty = false;
   els.noteDelete.hidden = true;
   setNotesEditing(false);
+  setSaveStatus("saved");
 }
 
 function fillNoteSessionOptions(selectedId = "") {
@@ -3007,7 +3023,41 @@ function renderNoteLinksEditor() {
     .join("");
 }
 
+const AUTOSAVE_MS = 2000;
 let noteAutosaveTimer = null;
+let noteBaseline = null;
+let noteDirty = false;
+/** @type {'idle'|'saving'|'saved'|'offline'} */
+let saveStatus = "idle";
+const lastLocalSaveAt = new Map();
+
+function setSaveStatus(status) {
+  saveStatus = status;
+  const el = document.getElementById("note-save-status") || document.getElementById("document-save-status");
+  const label =
+    status === "saving"
+      ? t("save.saving")
+      : status === "offline"
+        ? t("save.offline")
+        : status === "saved"
+          ? t("save.saved")
+          : "";
+  for (const id of ["note-save-status", "document-save-status", "stage-save-status"]) {
+    const node = document.getElementById(id);
+    if (!node) continue;
+    node.hidden = !label;
+    node.textContent = label;
+    node.dataset.status = status;
+  }
+}
+
+function noteHasPersistableContent(record) {
+  const body = String(record?.body || "").trim();
+  const title = String(record?.title || "").trim();
+  const links = Array.isArray(record?.links) ? record.links.length : 0;
+  const titled = title && title !== t("notes.untitled") && title !== t("docs.untitled");
+  return Boolean(body || links || titled);
+}
 
 function buildNoteRecordFromEditor(overrides = {}) {
   const now = nowIso();
@@ -3041,31 +3091,99 @@ function upsertOptimisticNote(record) {
 }
 
 function scheduleNoteAutosave() {
+  noteDirty = true;
+  if (!noteDraft.id) noteDraft.id = createId();
+  setSaveStatus(navigator.onLine ? "saving" : "offline");
   if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
   noteAutosaveTimer = setTimeout(() => {
-    void flushNoteAutosave();
-  }, 450);
+    void flushNoteAutosave({ force: true });
+  }, AUTOSAVE_MS);
 }
 
-async function flushNoteAutosave() {
-  if (!els.noteEditor || els.noteEditor.hidden) return;
+async function putNoteWithConflictGuard(record) {
+  let existing = null;
+  try {
+    existing = await getNote(record.id);
+  } catch {
+    existing = null;
+  }
+  const last = lastLocalSaveAt.get(record.id) || "";
+  if (
+    existing &&
+    existing.body != null &&
+    String(existing.body) !== String(record.body || "") &&
+    String(existing.updatedAt || "") > String(last) &&
+    String(existing.updatedAt || "") > String(record.updatedAt || "")
+  ) {
+    const copy = {
+      ...existing,
+      id: createId(),
+      title: `${existing.title || t("notes.untitled")} (${t("save.copySuffix")})`,
+      updatedAt: nowIso(),
+      createdAt: nowIso(),
+      deletedAt: null,
+    };
+    await putNote(copy);
+    upsertOptimisticNote(copy);
+  }
+  const saved = await putNote(record);
+  lastLocalSaveAt.set(record.id, saved.updatedAt || record.updatedAt);
+  return saved;
+}
+
+async function flushNoteAutosave({ force = false } = {}) {
+  if (noteAutosaveTimer) {
+    clearTimeout(noteAutosaveTimer);
+    noteAutosaveTimer = null;
+  }
+  if (!force && (!els.noteEditor || els.noteEditor.hidden)) return null;
+  if (!els.noteEditor) return null;
+  // Capture markdown BEFORE any destroy/hide.
   const record = buildNoteRecordFromEditor();
+  if (!noteHasPersistableContent(record) && !notesCache.some((n) => n.id === record.id && noteHasPersistableContent(n))) {
+    noteDirty = false;
+    return null;
+  }
+  setSaveStatus("saving");
   upsertOptimisticNote(record);
   try {
-    await putNote(record);
+    await putNoteWithConflictGuard(record);
     scheduleSync();
+    noteDirty = false;
+    noteBaseline = {
+      title: record.title,
+      body: record.body,
+      links: normalizeLinks(record.links || []),
+      pinned: Boolean(record.pinned),
+      sessionId: record.sessionId || "",
+      timerId: record.timerId || "",
+    };
+    setSaveStatus(navigator.onLine ? "saved" : "offline");
+    return record;
   } catch (err) {
     console.error(err);
+    setSaveStatus("offline");
+    throw err;
   }
 }
 
 async function startNoteEditor(note = {}) {
+  await flushNoteAutosave({ force: true });
   unmountDocumentEditor();
   setSideTab("notes");
   noteDraft = {
-    id: note.id || createId(),
+    id: note.id || null,
     links: normalizeLinks(note.links || []),
   };
+  noteBaseline = {
+    title: note.title || "",
+    body: note.body || "",
+    links: normalizeLinks(note.links || []),
+    pinned: Boolean(note.pinned),
+    sessionId: note.sessionId || "",
+    timerId: note.timerId || "",
+  };
+  noteDirty = false;
   els.noteEditor.hidden = false;
   setNotesEditing(true);
   els.noteTitle.value = note.title || "";
@@ -3079,16 +3197,17 @@ async function startNoteEditor(note = {}) {
   els.noteEditorMount.hidden = false;
   els.noteRawToggle.setAttribute("aria-pressed", "false");
   updateNoteEditorHint();
-  // Optimistic list entry immediately (even before first keystroke/save).
-  upsertOptimisticNote(
-    buildNoteRecordFromEditor({
-      title: note.title || t("notes.untitled"),
-      body: note.body || "",
-      timerId: note.timerId || activeTimerId || null,
-      sessionId: note.sessionId || sessionSelected || null,
-      pinned: Boolean(note.pinned),
-    })
-  );
+  if (note.id) {
+    upsertOptimisticNote(
+      buildNoteRecordFromEditor({
+        title: note.title || t("notes.untitled"),
+        body: note.body || "",
+        timerId: note.timerId || activeTimerId || null,
+        sessionId: note.sessionId || sessionSelected || null,
+        pinned: Boolean(note.pinned),
+      })
+    );
+  }
   if (settings.latex) await ensureKatexReady();
   try {
     await mountNotesEditor({
@@ -3108,8 +3227,7 @@ async function startNoteEditor(note = {}) {
     els.noteRawMarkdown.hidden = false;
     els.noteEditorMount.hidden = true;
   }
-  // Persist draft shell so a refresh still lists it.
-  void flushNoteAutosave();
+  setSaveStatus("saved");
   els.noteTitle.focus();
 }
 
@@ -3293,7 +3411,12 @@ function setDocumentsEditing(on) {
   if (els.documentsEditorBack) els.documentsEditorBack.hidden = !on || !isMobileNotesDrawer();
 }
 
-function hideDocumentEditor() {
+async function hideDocumentEditor() {
+  try {
+    await flushDocumentAutosave({ force: true });
+  } catch (err) {
+    console.error(err);
+  }
   unmountDocumentEditor();
   if (els.documentEditor) els.documentEditor.hidden = true;
   if (els.documentsEditorEmpty) els.documentsEditorEmpty.hidden = false;
@@ -3544,27 +3667,69 @@ function upsertOptimisticDocument(record) {
 
 function scheduleDocumentAutosave() {
   if (documentAutosaveTimer) clearTimeout(documentAutosaveTimer);
+  setSaveStatus(navigator.onLine ? "saving" : "offline");
   documentAutosaveTimer = setTimeout(() => {
-    void flushDocumentAutosave();
-  }, 450);
+    void flushDocumentAutosave({ force: true });
+  }, AUTOSAVE_MS);
 }
 
-async function flushDocumentAutosave() {
-  if (!els.documentEditor || els.documentEditor.hidden) return;
+async function flushDocumentAutosave({ force = false } = {}) {
+  if (documentAutosaveTimer) {
+    clearTimeout(documentAutosaveTimer);
+    documentAutosaveTimer = null;
+  }
+  if (!force && (!els.documentEditor || els.documentEditor.hidden)) return null;
+  if (!els.documentEditor) return null;
+  if (documentEditorMounted) syncDocumentBodyFromEditor();
   const record = buildDocumentRecordFromEditor();
+  if (!noteHasPersistableContent(record) && !documentsCache.some((d) => d.id === record.id && noteHasPersistableContent(d))) {
+    return null;
+  }
+  setSaveStatus("saving");
   upsertOptimisticDocument(record);
   try {
-    await putDocument(record);
+    let existing = null;
+    try {
+      existing = await getDocument(record.id);
+    } catch {
+      existing = null;
+    }
+    const last = lastLocalSaveAt.get(record.id) || "";
+    if (
+      existing &&
+      existing.body != null &&
+      String(existing.body) !== String(record.body || "") &&
+      String(existing.updatedAt || "") > String(last) &&
+      String(existing.updatedAt || "") > String(record.updatedAt || "")
+    ) {
+      const copy = {
+        ...existing,
+        id: createId(),
+        title: `${existing.title || t("docs.untitled")} (${t("save.copySuffix")})`,
+        updatedAt: nowIso(),
+        createdAt: nowIso(),
+        deletedAt: null,
+      };
+      await putDocument(copy);
+      upsertOptimisticDocument(copy);
+    }
+    const saved = await putDocument(record);
+    lastLocalSaveAt.set(record.id, saved?.updatedAt || record.updatedAt);
     scheduleSync();
+    setSaveStatus(navigator.onLine ? "saved" : "offline");
+    return record;
   } catch (err) {
     console.error(err);
+    setSaveStatus("offline");
+    throw err;
   }
 }
 
 async function startDocumentEditor(doc = {}) {
+  await flushDocumentAutosave({ force: true });
   setSideTab("documents");
   documentDraft = {
-    id: doc.id || createId(),
+    id: doc.id || null,
     annotations: Array.isArray(doc.annotations) ? doc.annotations.slice() : [],
   };
   if (els.documentEditor) els.documentEditor.hidden = false;
@@ -3575,19 +3740,21 @@ async function startDocumentEditor(doc = {}) {
   fillDocumentTimerOptions(doc.timerId || "");
   if (els.documentDelete) els.documentDelete.hidden = !doc.id;
   renderDocumentAnnotations();
-  renderDocumentBacklinks({ ...doc, id: documentDraft.id });
+  renderDocumentBacklinks({ ...doc, id: documentDraft.id || createId() });
   updateDocumentPreview();
   await setDocumentViewMode(doc.body ? "read" : "edit");
   const help = document.getElementById("document-help-popover");
   if (help) help.hidden = true;
-  upsertOptimisticDocument(
-    buildDocumentRecordFromEditor({
-      title: doc.title || t("docs.untitled"),
-      body: doc.body || "",
-      timerId: doc.timerId || els.documentTimer?.value || null,
-    })
-  );
-  void flushDocumentAutosave();
+  if (doc.id) {
+    upsertOptimisticDocument(
+      buildDocumentRecordFromEditor({
+        title: doc.title || t("docs.untitled"),
+        body: doc.body || "",
+        timerId: doc.timerId || els.documentTimer?.value || null,
+      })
+    );
+  }
+  setSaveStatus("saved");
   if (documentViewMode === "edit") els.documentTitle?.focus();
 }
 
@@ -4132,7 +4299,11 @@ async function openAgenda() {
   if (els.importModal) els.importModal.hidden = true;
   if (els.scheduleModal) els.scheduleModal.hidden = true;
   closePrivacy();
-  if (!els.notesPanel.hidden) applyNotesOpen(false);
+  if (!els.notesPanel.hidden) {
+    applyNotesOpen(false);
+    await hideNoteEditor();
+    await hideDocumentEditor();
+  }
   closeSubjectsRail();
   await refreshCaches();
   els.agendaPanel.hidden = false;
@@ -5231,6 +5402,7 @@ function syncWritingFocusButton() {
 }
 
 function setWritingFocus(on) {
+  void flushAllEditors();
   document.body.classList.toggle("writing-focus", Boolean(on));
   try {
     localStorage.setItem(STORAGE_WRITING_FOCUS, on ? "1" : "0");
@@ -5484,6 +5656,7 @@ els.oauthGithub.addEventListener("click", () => handleOAuthClick("github"));
 
 els.btnSignOut.addEventListener("click", async () => {
   closeAccountMenu();
+  await flushAllEditors();
   await signOut();
   currentUser = null;
   renderAccount();
@@ -5510,7 +5683,39 @@ els.noteNew.addEventListener("click", () => {
     filterId && filterId !== "__none__" ? filterId : activeTimerId || null;
   startNoteEditor({ sessionId: lastLoggedSessionId, timerId });
 });
-els.noteCancel.addEventListener("click", hideNoteEditor);
+els.noteCancel.addEventListener("click", async () => {
+  if (noteDirty) {
+    const ok = window.confirm(t("save.undoConfirm"));
+    if (!ok) return;
+    if (noteBaseline) {
+      els.noteTitle.value = noteBaseline.title || "";
+      els.notePinned.checked = Boolean(noteBaseline.pinned);
+      fillNoteSessionOptions(noteBaseline.sessionId || "");
+      fillNoteTimerOptions(noteBaseline.timerId || "");
+      noteDraft.links = normalizeLinks(noteBaseline.links || []);
+      renderNoteLinksEditor();
+      try {
+        await mountNotesEditor({
+          element: els.noteEditorMount,
+          toolbar: els.noteToolbar,
+          rawToggle: els.noteRawToggle,
+          rawArea: els.noteRawMarkdown,
+          initialMarkdown: noteBaseline.body || "",
+          enableMath: Boolean(settings.latex),
+          statusEl: els.noteImageStatus,
+          onChange: () => scheduleNoteAutosave(),
+        });
+      } catch (err) {
+        console.error(err);
+        if (els.noteRawMarkdown) els.noteRawMarkdown.value = noteBaseline.body || "";
+      }
+      noteDirty = false;
+      setSaveStatus("saved");
+      return;
+    }
+  }
+  await hideNoteEditor();
+});
 els.noteEditor.addEventListener("submit", (event) => saveNote(event));
 els.noteDelete.addEventListener("click", () => deleteCurrentNote());
 els.notesSearch.addEventListener("input", renderNotesList);
@@ -5646,7 +5851,9 @@ els.tabTimers?.addEventListener("click", () => setSideTab("timers"));
 els.tabNotes?.addEventListener("click", () => setSideTab("notes"));
 els.tabDocuments?.addEventListener("click", () => setSideTab("documents"));
 els.documentNew?.addEventListener("click", () => void startDocumentEditor({ timerId: activeTimerId || null }));
-els.documentCancel?.addEventListener("click", hideDocumentEditor);
+els.documentCancel?.addEventListener("click", () => {
+  void hideDocumentEditor();
+});
 els.documentEditor?.addEventListener("submit", (event) => saveDocument(event));
 els.documentDelete?.addEventListener("click", () => deleteCurrentDocument());
 els.documentsSearch?.addEventListener("input", renderDocumentsList);
@@ -5975,6 +6182,8 @@ els.stageRunNoteEmpty?.addEventListener("click", () => {
   }
   if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = true;
 });
+els.stageRunNoteEditor?.addEventListener("input", () => scheduleStageNoteAutosave());
+els.stageRunNoteEditor?.addEventListener("blur", () => { void flushStageNoteAutosave({ force: true }); });
 els.stageRunNoteEditor?.addEventListener("focus", () => {
   stageNoteEditing = true;
   if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = true;
@@ -6052,7 +6261,65 @@ els.gcalCalendars?.addEventListener("change", async () => {
 });
 
 document.addEventListener("keydown", onKeydown);
+
+let stageAutosaveTimer = null;
+
+function scheduleStageNoteAutosave() {
+  if (stageAutosaveTimer) clearTimeout(stageAutosaveTimer);
+  setSaveStatus(navigator.onLine ? "saving" : "offline");
+  stageAutosaveTimer = setTimeout(() => {
+    void flushStageNoteAutosave({ force: true });
+  }, AUTOSAVE_MS);
+}
+
+async function flushStageNoteAutosave({ force = false } = {}) {
+  if (stageAutosaveTimer) {
+    clearTimeout(stageAutosaveTimer);
+    stageAutosaveTimer = null;
+  }
+  const body = (els.stageRunNoteEditor?.value || "").trim();
+  if (!body && !force) return null;
+  if (!body) return null;
+  const existing = resolveSessionNote();
+  const now = nowIso();
+  const record = {
+    id: existing?.id || stageNoteDraftId || createId(),
+    sessionId: lastLoggedSessionId || null,
+    timerId: activeTimerId || null,
+    title: existing?.title || els.stageRunSubject?.textContent || t("stage.note"),
+    body: els.stageRunNoteEditor?.value || "",
+    links: existing?.links || [],
+    pinned: true,
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+    deletedAt: null,
+  };
+  stageNoteDraftId = record.id;
+  setSaveStatus("saving");
+  upsertOptimisticNote(record);
+  try {
+    await putNoteWithConflictGuard(record);
+    scheduleSync();
+    setSaveStatus(navigator.onLine ? "saved" : "offline");
+    return record;
+  } catch (err) {
+    console.error(err);
+    setSaveStatus("offline");
+    return null;
+  }
+}
+
+async function flushAllEditors() {
+  await flushNoteAutosave({ force: true });
+  await flushDocumentAutosave({ force: true });
+  await flushStageNoteAutosave({ force: true });
+}
+
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    void flushAllEditors();
+    setAmbientTick(false);
+  }
   if (document.visibilityState === "visible" && running) {
     remainingMs = getRemainingMs();
     if (remainingMs <= 0) completePhase();
@@ -6061,14 +6328,24 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && isAlarmActive()) {
     els.alarmBanner.hidden = false;
   }
-  if (document.visibilityState === "hidden") {
-    // rAF throttles in background; keep end accurate via timestamp on return
-    setAmbientTick(false);
-  } else if (running && settings.ambientTick) {
+  if (document.visibilityState === "visible" && running && settings.ambientTick) {
     setAmbientTick(true, settings.soundVolume);
   }
   if (document.visibilityState === "visible" && currentUser) scheduleSync();
 });
+window.addEventListener("pagehide", () => {
+  void flushAllEditors();
+});
+window.addEventListener("beforeunload", () => {
+  void flushAllEditors();
+});
+window.addEventListener("blur", () => {
+  void flushAllEditors();
+});
+window.addEventListener("online", () => {
+  if (saveStatus === "offline") setSaveStatus("saved");
+});
+window.addEventListener("offline", () => setSaveStatus("offline"));
 
 ensureLegacyStatsCaptured();
 loadStageNoteColumn();
@@ -6195,6 +6472,11 @@ window.addEventListener("online", () => {
 
 // Expose a tiny test hook for unit-style checks in Playwright.
 window.__pomodoroTest = {
+  flushAllEditors,
+  flushNoteAutosave,
+  flushDocumentAutosave,
+  flushStageNoteAutosave,
+  AUTOSAVE_MS,
   pickNewer: (a, b) => (String(b.updatedAt) >= String(a.updatedAt) ? b : a),
   renderMarkdown,
   renderNoteMarkdown,
