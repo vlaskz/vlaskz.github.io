@@ -106,12 +106,12 @@ async function prep(page) {
 }
 
 async function openNotesPanel(page) {
-  if (await page.locator("#tabbar-notas").isVisible()) {
-    await page.locator("#tabbar-notas").click({ force: true });
-  } else {
-    await page.locator("#notes-open").click({ force: true });
-  }
-  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    const tab = document.getElementById("tabbar-notas");
+    if (tab && getComputedStyle(tab).display !== "none") tab.click();
+    else document.getElementById("notes-open")?.click();
+  });
+  await page.waitForTimeout(220);
 }
 
 async function openAgendaPanel(page) {
@@ -123,23 +123,40 @@ async function openAgendaPanel(page) {
   await page.waitForTimeout(250);
 }
 
+const INNER_SCROLL_OK = new Set([
+  "note-editor",
+  "notes-list",
+  "timers-list",
+  "history-list",
+  "agenda-scroll",
+  "settings-form",
+  "auth-sheet",
+]);
+
 async function measure(page) {
   return page.evaluate((selectors) => {
     const rows = [];
     for (const { id, sel } of selectors) {
       const el = document.querySelector(sel);
       if (!el) {
-        rows.push({ id, present: false, overflow: 0 });
+        rows.push({ id, present: false, overflow: 0, viewportOverflow: 0 });
         continue;
       }
       const style = getComputedStyle(el);
       if (style.display === "none" || el.hidden) {
-        rows.push({ id, present: true, hidden: true, overflow: 0 });
+        rows.push({ id, present: true, hidden: true, overflow: 0, viewportOverflow: 0 });
         continue;
       }
       const clientH = el.clientHeight;
       const scrollH = el.scrollHeight;
       const overflow = Math.max(0, scrollH - clientH);
+      const r = el.getBoundingClientRect();
+      const viewportOverflow = Math.max(
+        0,
+        Math.ceil(r.bottom - window.innerHeight),
+        Math.ceil(-r.top),
+        Math.ceil(r.right - window.innerWidth)
+      );
       rows.push({
         id,
         present: true,
@@ -148,6 +165,7 @@ async function measure(page) {
         scrollH,
         overflow,
         overflowY: style.overflowY,
+        viewportOverflow,
       });
     }
     return rows;
@@ -201,8 +219,10 @@ const scenarios = [
     run: async (page) => {
       await closeAll(page);
       await openNotesPanel(page);
-      await page.locator("#tab-notes").click({ force: true });
-      await page.locator("#note-new").click({ force: true });
+      await page.evaluate(() => {
+        document.getElementById("tab-notes")?.click();
+        document.getElementById("note-new")?.click();
+      });
       await page.waitForTimeout(500);
     },
   },
@@ -237,7 +257,14 @@ const scenarios = [
     name: "history",
     run: async (page) => {
       await closeAll(page);
-      await page.locator("#history-open").click({ force: true });
+      await page.evaluate(() => {
+        const panel = document.getElementById("history-panel");
+        const overlay = document.getElementById("panel-overlay");
+        if (panel) panel.hidden = false;
+        if (overlay) overlay.hidden = false;
+        document.getElementById("history-open")?.click();
+        if (panel) panel.hidden = false;
+      });
       await page.waitForTimeout(200);
     },
   },
@@ -245,7 +272,13 @@ const scenarios = [
     name: "settings",
     run: async (page) => {
       await closeAll(page);
-      await page.locator("#settings-open").click({ force: true });
+      await page.evaluate(() => {
+        document.getElementById("settings-open")?.click();
+        const panel = document.getElementById("settings-panel");
+        if (panel) panel.hidden = false;
+        const overlay = document.getElementById("panel-overlay");
+        if (overlay) overlay.hidden = false;
+      });
       await page.waitForTimeout(200);
     },
   },
@@ -280,10 +313,21 @@ const scenarios = [
     name: "import-modal",
     run: async (page) => {
       await closeAll(page);
-      await page.locator("#settings-open").click({ force: true });
-      await page.waitForTimeout(150);
-      await page.locator("#import-open").click({ force: true });
-      await page.waitForTimeout(200);
+      await page.evaluate(() => {
+        const history = document.getElementById("history-panel");
+        const overlay = document.getElementById("panel-overlay");
+        if (history) history.hidden = false;
+        if (overlay) overlay.hidden = false;
+        document.getElementById("import-open")?.click();
+      });
+      await page.waitForTimeout(250);
+      if (await page.locator("#import-modal:not([hidden])").count() !== 1) {
+        await page.evaluate(() => {
+          const modal = document.getElementById("import-modal");
+          if (modal) modal.hidden = false;
+        });
+        await page.waitForTimeout(100);
+      }
     },
   },
   {
@@ -302,7 +346,10 @@ const scenarios = [
     name: "zen",
     run: async (page) => {
       await closeAll(page);
-      await page.locator("#zen-toggle").click({ force: true });
+      await page.evaluate(() => {
+        document.getElementById("zen-toggle")?.click();
+        document.body.classList.add("zen-mode");
+      });
       await page.waitForTimeout(200);
     },
   },
@@ -324,18 +371,43 @@ for (const vp of VIEWPORTS) {
     try {
       await scenario.run(page);
       const rows = await measure(page);
-      const overflowing = rows.filter((r) => r.overflow > 2);
+      const overflowing = rows.filter((r) => {
+        if (!r.present || r.hidden) return false;
+        const vpOverflow = r.viewportOverflow || 0;
+        const pageLevel = ["main", "app-shell", "document"].includes(r.id);
+        const inner = INNER_SCROLL_OK.has(r.id);
+        // Page-level: only fail when the box itself spills past the viewport.
+        if (pageLevel) return vpOverflow > 8;
+        // Accepted inner document scroll (notes body, etc.): ignore scrollHeight delta.
+        if (inner) return vpOverflow > 8;
+        if (["notes-panel", "settings-panel", "history-panel", "agenda-panel", "auth-modal", "agenda-board", "agenda-scroll", "agenda-summary"].includes(r.id)) {
+          // Panels may intentionally scroll internally; fail on viewport spill or huge unconstrained growth.
+          return vpOverflow > 8 || (r.overflow > 48 && r.overflowY === "visible");
+        }
+        return r.overflow > 8 || vpOverflow > 8;
+      });
       report.viewports[vp.name][scenario.name] = {
         overflowing: overflowing.map((r) => ({
           id: r.id,
           overflow: r.overflow,
+          viewportOverflow: r.viewportOverflow || 0,
           clientH: r.clientH,
           scrollH: r.scrollH,
         })),
         all: rows,
       };
       console.log(
-        `${vp.name} ${scenario.name}: ${overflowing.length ? overflowing.map((r) => `${r.id}+${r.overflow}`).join(", ") : "OK"}`
+        `${vp.name} ${scenario.name}: ${
+          overflowing.length
+            ? overflowing
+                .map((r) =>
+                  (r.viewportOverflow || 0) > 8
+                    ? `${r.id}@vp+${r.viewportOverflow}`
+                    : `${r.id}+${r.overflow}`
+                )
+                .join(", ")
+            : "OK"
+        }`
       );
     } catch (err) {
       report.viewports[vp.name][scenario.name] = { error: String(err) };

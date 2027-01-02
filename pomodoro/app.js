@@ -212,6 +212,9 @@ const els = {
   stageNextSubject: document.getElementById("stage-next-subject"),
   stageNextGoal: document.getElementById("stage-next-goal"),
   stageNextWhen: document.getElementById("stage-next-when"),
+  stageNextNote: document.getElementById("stage-next-note"),
+  stageNextNoteTitle: document.getElementById("stage-next-note-title"),
+  stageNextNoteBody: document.getElementById("stage-next-note-body"),
   stageNextLinks: document.getElementById("stage-next-links"),
   stageNextStart: document.getElementById("stage-next-start"),
   stageRunSubject: document.getElementById("stage-run-subject"),
@@ -219,8 +222,13 @@ const els = {
   stageRunNote: document.getElementById("stage-run-note"),
   stageRunNoteTitle: document.getElementById("stage-run-note-title"),
   stageRunNoteBody: document.getElementById("stage-run-note-body"),
+  stageRunNoteEditor: document.getElementById("stage-run-note-editor"),
+  stageRunNoteEmpty: document.getElementById("stage-run-note-empty"),
+  stageNoteEdit: document.getElementById("stage-note-edit"),
   stageRunLinks: document.getElementById("stage-run-links"),
+  navFoco: document.getElementById("nav-foco"),
   subjectsRail: document.getElementById("subjects-rail"),
+  ambientBarFill: document.getElementById("ambient-bar-fill"),
   subjectsList: document.getElementById("subjects-list"),
   subjectsFilter: document.getElementById("subjects-filter"),
   timerNewRail: document.getElementById("timer-new-rail"),
@@ -381,7 +389,6 @@ const els = {
   scheduleError: document.getElementById("schedule-error"),
   scheduleCancel: document.getElementById("schedule-cancel"),
   scheduleDelete: document.getElementById("schedule-delete"),
-  ambientBarFill: document.getElementById("ambient-bar-fill"),
   agendaSummaryTotal: document.getElementById("agenda-summary-total"),
   agendaDonut: document.getElementById("agenda-donut"),
   agendaSubjectList: document.getElementById("agenda-subject-list"),
@@ -559,7 +566,7 @@ function loadTheme() {
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", theme);
   const next = theme === "dark" ? "claro" : "escuro";
-  els.themeToggle.setAttribute("aria-label", `Alternar tema ${next}`);
+  els.themeToggle?.setAttribute("aria-label", `Alternar tema ${next}`);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dark" ? "#2b2f3a" : "#e6e9ef");
 }
@@ -614,9 +621,9 @@ function updateRing() {
     els.ring.style.strokeDashoffset = `${CIRCUMFERENCE * (1 - remaining)}`;
   }
   if (els.ambientBarFill) {
-    // Drain left→right as time passes (remaining width).
     els.ambientBarFill.style.width = `${Math.max(0, Math.min(100, remaining * 100))}%`;
   }
+  document.documentElement.style.setProperty("--phase-remaining", String(Math.max(0, Math.min(1, remaining))));
 }
 
 function focusTotalsForRange(sessions, { fromKey, toKey }) {
@@ -763,6 +770,54 @@ function formatLinksHtml(links) {
     .join("");
 }
 
+function formatScheduledWhen(block, { isDue = false } = {}) {
+  const start = new Date(block.startsAt);
+  const end = new Date(block.endsAt);
+  const mins = Math.max(5, Math.round((end - start) / 60000));
+  const todays = startOfDay(new Date()).getTime() === startOfDay(start).getTime();
+  const dayLabel = todays
+    ? "Hoje"
+    : start.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" });
+  const time = start.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  if (isDue) return `Agora · ${mins} min`;
+  return `${dayLabel} às ${time} · ${mins} min`;
+}
+
+function resolveSessionNote() {
+  const scheduled = activeScheduledId ? scheduledCache.find((s) => s.id === activeScheduledId) : null;
+  if (scheduled?.noteId) {
+    const linked = notesCache.find((n) => n.id === scheduled.noteId && !n.deletedAt);
+    if (linked) return linked;
+  }
+  return (
+    notesCache.find((n) => n.timerId === activeTimerId && n.pinned && !n.deletedAt) ||
+    notesCache.find((n) => n.timerId === activeTimerId && !n.deletedAt) ||
+    null
+  );
+}
+
+let stageNoteDraftId = null;
+let stageNoteEditing = false;
+
+function renderStageNotePanel(note, linksExtra = []) {
+  const links = [...(note?.links || []), ...(linksExtra || [])];
+  if (els.stageRunNoteTitle) els.stageRunNoteTitle.textContent = note?.title || "Nota da sessão";
+  if (els.stageRunNoteBody) {
+    els.stageRunNoteBody.hidden = stageNoteEditing || !note?.body;
+    els.stageRunNoteBody.innerHTML = note?.body ? renderMarkdown(note.body.slice(0, 1200)) : "";
+  }
+  if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = Boolean(note?.body) || stageNoteEditing;
+  if (els.stageRunNoteEditor) {
+    els.stageRunNoteEditor.hidden = !stageNoteEditing;
+    if (stageNoteEditing && document.activeElement !== els.stageRunNoteEditor) {
+      els.stageRunNoteEditor.value = note?.body || "";
+    }
+  }
+  if (els.stageNoteEdit) els.stageNoteEdit.textContent = stageNoteEditing ? "Salvar" : "Editar";
+  if (els.stageRunLinks) els.stageRunLinks.innerHTML = formatLinksHtml(links);
+  stageNoteDraftId = note?.id || null;
+}
+
 function renderStudyStage() {
   const busy = running || (remainingMs > 0 && remainingMs < durationMs && phase === "focus");
   if (els.stageIdle) els.stageIdle.hidden = busy;
@@ -775,61 +830,72 @@ function renderStudyStage() {
       els.stageNext.hidden = true;
     } else {
       els.stageNext.hidden = false;
-      const start = new Date(next.startsAt);
       const isDue = Boolean(due && due.id === next.id);
       if (els.stageNextKicker) els.stageNextKicker.textContent = isDue ? "Agora" : "Próxima sessão";
       if (els.stageNextSubject) els.stageNextSubject.textContent = next.subject || "Estudo";
       if (els.stageNextGoal) els.stageNextGoal.textContent = next.title || "";
-      if (els.stageNextWhen) {
-        els.stageNextWhen.textContent = isDue
-          ? "Este bloco está na hora — toque para começar."
-          : `Próxima: ${next.subject || "Estudo"} às ${start.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${next.title ? ` — ${next.title}` : ""}`;
+      if (els.stageNextWhen) els.stageNextWhen.textContent = formatScheduledWhen(next, { isDue });
+      const note = next.noteId ? notesCache.find((n) => n.id === next.noteId && !n.deletedAt) : null;
+      if (els.stageNextNote) {
+        if (note?.body) {
+          els.stageNextNote.hidden = false;
+          if (els.stageNextNoteTitle) els.stageNextNoteTitle.textContent = note.title || "Nota";
+          if (els.stageNextNoteBody) els.stageNextNoteBody.innerHTML = renderMarkdown(String(note.body).slice(0, 280));
+        } else {
+          els.stageNextNote.hidden = true;
+        }
       }
-      if (els.stageNextLinks) els.stageNextLinks.innerHTML = formatLinksHtml(next.links);
+      const linkBag = [...(next.links || []), ...(note?.links || [])];
+      if (els.stageNextLinks) els.stageNextLinks.innerHTML = formatLinksHtml(linkBag);
       if (els.stageNextStart) els.stageNextStart.textContent = isDue ? "Começar agora" : "Iniciar esta sessão";
       els.stageNext.dataset.scheduledId = next.id;
     }
   }
 
   const timer = getActiveTimer();
-  const subject = timer?.subject || timer?.name || "Estudo";
-  const goal = els.taskLabel?.value?.trim() || "";
+  const scheduled = activeScheduledId ? scheduledCache.find((s) => s.id === activeScheduledId) : null;
+  const subject = scheduled?.subject || timer?.subject || timer?.name || "Estudo";
+  const goal = els.taskLabel?.value?.trim() || scheduled?.title || "";
   if (els.stageRunSubject) els.stageRunSubject.textContent = subject;
-  if (els.stageRunGoal) els.stageRunGoal.textContent = goal || (timer?.name ? `Preset: ${timer.name}` : "");
+  if (els.stageRunGoal) els.stageRunGoal.textContent = goal || "Sem objetivo definido";
 
-  const note =
-    (activeScheduledId && notesCache.find((n) => n.id === scheduledCache.find((s) => s.id === activeScheduledId)?.noteId)) ||
-    notesCache.find((n) => n.timerId === activeTimerId && n.pinned) ||
-    null;
-  if (els.stageRunNote) {
-    if (!note) {
-      els.stageRunNote.hidden = true;
-    } else {
-      els.stageRunNote.hidden = false;
-      if (els.stageRunNoteTitle) els.stageRunNoteTitle.textContent = note.title || "Nota";
-      if (els.stageRunNoteBody) els.stageRunNoteBody.innerHTML = renderMarkdown((note.body || "").slice(0, 600));
-      if (els.stageRunLinks) els.stageRunLinks.innerHTML = formatLinksHtml(note.links);
-    }
+  if (busy) {
+    const note = resolveSessionNote();
+    renderStageNotePanel(note, scheduled?.links || []);
   }
 }
 
 function renderSubjectsRail() {
   if (!els.subjectsList) return;
   const q = (els.subjectsFilter?.value || "").trim().toLowerCase();
-  let rows = timersCache;
+  let rows = timersCache.filter((t) => !t.deletedAt && !t.archived);
   if (q) rows = rows.filter((t) => (t.name || "").toLowerCase().includes(q) || (t.subject || "").toLowerCase().includes(q));
   const pages = Math.max(1, Math.ceil(rows.length / SUBJECTS_PAGE_SIZE));
   subjectsPage = Math.min(subjectsPage, pages - 1);
   const slice = rows.slice(subjectsPage * SUBJECTS_PAGE_SIZE, subjectsPage * SUBJECTS_PAGE_SIZE + SUBJECTS_PAGE_SIZE);
+  const counts = new Map();
+  for (const s of sessionsCache) {
+    if (s.deletedAt || s.type !== "foco") continue;
+    if (!s.timerId) continue;
+    counts.set(s.timerId, (counts.get(s.timerId) || 0) + 1);
+  }
   els.subjectsList.innerHTML = slice
     .map((t) => {
       const active = t.id === activeTimerId;
-      return `<button type="button" class="subject-chip${active ? " is-active" : ""}" data-select-timer="${t.id}" style="--timer-color:${escapeHtml(t.color || TIMER_COLORS[0])}">
-        <span class="subject-swatch" aria-hidden="true"></span>
-        <span><strong>${escapeHtml(t.name || "Matéria")}</strong>${t.subject ? `<br><span class="entry-meta">${escapeHtml(t.subject)}</span>` : ""}</span>
-      </button>`;
+      const count = counts.get(t.id) || 0;
+      const subtitle = t.subject && t.subject !== t.name ? t.subject : `${count} foco${count === 1 ? "" : "s"}`;
+      return `<div class="subject-row${active ? " is-active" : ""}" style="--timer-color:${escapeHtml(t.color || TIMER_COLORS[0])}">
+        <button type="button" class="subject-chip" data-select-timer="${t.id}">
+          <span class="subject-swatch" aria-hidden="true"></span>
+          <span class="subject-copy">
+            <strong>${escapeHtml(t.name || "Matéria")}</strong>
+            <span class="entry-meta">${escapeHtml(subtitle)}</span>
+          </span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-compact subject-quick" data-quick-timer="${t.id}" title="Iniciar com esta matéria">▶</button>
+      </div>`;
     })
-    .join("") || `<p class="history-empty">Nenhuma matéria ainda.</p>`;
+    .join("") || `<div class="rail-empty neu-inset-panel"><p>Nenhuma matéria ainda.</p><p class="history-hint">Crie presets (Cálculo, História…) para reutilizar durações e notas.</p></div>`;
   const pager = document.getElementById("subjects-pager");
   if (pager) {
     pager.hidden = rows.length <= SUBJECTS_PAGE_SIZE;
@@ -1990,6 +2056,7 @@ async function openNotes() {
   renderTimersList();
   renderNotesList();
   applyNotesOpen(true);
+  setPrimaryNav("notas");
 }
 
 function setSideTab(tab) {
@@ -2005,6 +2072,7 @@ function setSideTab(tab) {
 
 function closeNotes() {
   applyNotesOpen(false, { focusClose: true });
+  if (els.agendaPanel?.hidden) setPrimaryNav("foco");
 }
 
 async function toggleNotes() {
@@ -2514,6 +2582,7 @@ async function openAgenda() {
   if (els.gcalToggle) els.gcalToggle.checked = isGcalLayerEnabled();
   updateGcalChrome();
   await renderAgenda();
+  setPrimaryNav("agenda");
   els.agendaClose?.focus();
 }
 
@@ -2523,6 +2592,7 @@ function closeAgenda() {
   els.agendaOpen?.setAttribute("aria-expanded", "false");
   closeAgendaDetail();
   syncOverlay();
+  setPrimaryNav("foco");
   els.agendaOpen?.focus();
 }
 
@@ -2724,13 +2794,13 @@ function renderMonthBoard(range, blocks) {
       const inMonth = day.getMonth() === range.start.getMonth();
       const dayBlocks = blocks.filter((b) => b.end >= dayStart && b.start < addDays(dayStart, 1));
       const pills = dayBlocks
-        .slice(0, 3)
+        .slice(0, 1)
         .map(
           (block) =>
             `<button type="button" class="agenda-month-pill agenda-block-${block.source}" data-block-id="${escapeHtml(block.id)}" style="--block-color:${escapeHtml(block.color)}">${escapeHtml(block.title)}</button>`
         )
         .join("");
-      const more = dayBlocks.length > 3 ? `<span class="agenda-month-more">+${dayBlocks.length - 3}</span>` : "";
+      const more = dayBlocks.length > 1 ? `<span class="agenda-month-more">+${dayBlocks.length - 1}</span>` : "";
       return `
         <div class="agenda-month-cell${inMonth ? "" : " is-outside"}">
           <span class="agenda-month-daynum">${day.getDate()}</span>
@@ -3272,6 +3342,14 @@ els.subjectsFilter?.addEventListener("input", () => {
 els.subjectsList?.addEventListener("click", async (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  const quickId = target.closest("[data-quick-timer]")?.getAttribute("data-quick-timer");
+  if (quickId) {
+    await selectActiveTimer(quickId, { reset: true, applySettings: true });
+    if (!running) start();
+    renderSubjectsRail();
+    renderStudyStage();
+    return;
+  }
   const id = target.closest("[data-select-timer]")?.getAttribute("data-select-timer");
   if (!id) return;
   await selectActiveTimer(id, { reset: true, applySettings: true });
@@ -3291,12 +3369,14 @@ els.tabbarFoco?.addEventListener("click", () => {
   closeNotes();
   closeSubjectsRail();
   setMobileTab("foco");
+  setPrimaryNav("foco");
 });
 els.tabbarAgenda?.addEventListener("click", () => {
   closeNotes();
   closeSubjectsRail();
   openAgenda();
   setMobileTab("agenda");
+  setPrimaryNav("agenda");
 });
 els.tabbarMaterias?.addEventListener("click", () => {
   closeAgenda();
@@ -3310,19 +3390,89 @@ els.tabbarNotas?.addEventListener("click", async () => {
   await openNotes();
   setSideTab("notes");
   setMobileTab("notas");
+  setPrimaryNav("notas");
 });
 els.taskLabel?.addEventListener("input", () => {
   if (running) renderStudyStage();
 });
-els.themeToggle.addEventListener("click", () => {
+els.themeToggle?.addEventListener("click", () => {
   theme = theme === "dark" ? "light" : "dark";
   localStorage.setItem(STORAGE_THEME, theme);
   applyTheme();
 });
-els.settingsOpen.addEventListener("click", openSettings);
+document.getElementById("btn-mobile-theme")?.addEventListener("click", () => {
+  theme = theme === "dark" ? "light" : "dark";
+  localStorage.setItem(STORAGE_THEME, theme);
+  applyTheme();
+  closeAccountMenu();
+});
+document.getElementById("btn-mobile-history")?.addEventListener("click", () => {
+  closeAccountMenu();
+  openHistory();
+});
+els.settingsOpen?.addEventListener("click", openSettings);
 els.settingsClose.addEventListener("click", closeSettings);
-els.historyOpen.addEventListener("click", () => openHistory());
+document.querySelectorAll("[data-settings-section]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const id = btn.getAttribute("data-settings-section");
+    document.querySelectorAll("[data-settings-section]").forEach((b) => b.classList.toggle("is-active", b === btn));
+    document.querySelectorAll("[data-settings-panel]").forEach((panel) => {
+      const on = panel.getAttribute("data-settings-panel") === id;
+      panel.hidden = !on;
+      panel.classList.toggle("is-active", on);
+    });
+  });
+});
+function setPrimaryNav(view) {
+  document.querySelectorAll(".nav-seg").forEach((btn) => {
+    const on = btn.getAttribute("data-nav") === view;
+    btn.classList.toggle("is-active", on);
+    if (on) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
+  });
+}
+els.navFoco?.addEventListener("click", () => {
+  closeAgenda();
+  closeNotes();
+  closeSubjectsRail();
+  setPrimaryNav("foco");
+  setMobileTab("foco");
+});
+els.historyOpen?.addEventListener("click", () => openHistory());
 els.historyClose.addEventListener("click", closeHistory);
+els.stageNoteEdit?.addEventListener("click", async () => {
+  if (!stageNoteEditing) {
+    stageNoteEditing = true;
+    renderStageNotePanel(resolveSessionNote(), scheduledCache.find((s) => s.id === activeScheduledId)?.links || []);
+    els.stageRunNoteEditor?.focus();
+    return;
+  }
+  const body = String(els.stageRunNoteEditor?.value || "");
+  const existing = resolveSessionNote();
+  const saved = await putNote({
+    ...(existing || {}),
+    id: existing?.id || createId(),
+    title: existing?.title || els.stageRunSubject?.textContent || "Nota da sessão",
+    body,
+    timerId: existing?.timerId || activeTimerId,
+    sessionId: existing?.sessionId || null,
+    links: existing?.links || [],
+    pinned: existing?.pinned ?? true,
+    createdAt: existing?.createdAt || nowIso(),
+    updatedAt: nowIso(),
+    deletedAt: null,
+  });
+  if (activeScheduledId) {
+    const block = scheduledCache.find((s) => s.id === activeScheduledId);
+    if (block && !block.noteId) {
+      await putScheduled({ ...block, noteId: saved.id, updatedAt: nowIso() });
+      scheduledCache = await getAllScheduled();
+    }
+  }
+  notesCache = await getAllNotes();
+  stageNoteEditing = false;
+  renderStudyStage();
+});
 els.accountOpen.addEventListener("click", () => openAuthModal());
 els.accountMenuBtn.addEventListener("click", () => {
   if (els.accountMenu.hidden) openAccountMenu();
