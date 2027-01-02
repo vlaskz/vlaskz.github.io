@@ -1,5 +1,5 @@
 /* Pomodoro service worker — relative paths for /pomodoro/ subpath */
-const CACHE_NAME = "pomodoro-v17";
+const CACHE_NAME = "pomodoro-v18";
 const ASSETS = [
   "./",
   "./index.html",
