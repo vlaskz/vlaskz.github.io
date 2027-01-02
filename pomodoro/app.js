@@ -323,6 +323,7 @@ const els = {
   tabbarAgenda: document.getElementById("tabbar-agenda"),
   tabbarMaterias: document.getElementById("tabbar-materias"),
   tabbarNotas: document.getElementById("tabbar-notas"),
+  tabbarDocs: document.getElementById("tabbar-docs"),
   themeToggle: document.getElementById("theme-toggle"),
   settingsOpen: document.getElementById("settings-open"),
   settingsClose: document.getElementById("settings-close"),
@@ -412,6 +413,7 @@ const els = {
   btnUploadLocal: document.getElementById("btn-upload-local"),
   btnSignOut: document.getElementById("btn-sign-out"),
   notesOpen: document.getElementById("notes-open"),
+  docsOpen: document.getElementById("docs-open"),
   notesClose: document.getElementById("notes-close"),
   notesPanel: document.getElementById("notes-panel"),
   tabTimers: document.getElementById("tab-timers"),
@@ -422,6 +424,9 @@ const els = {
   documentsPane: document.getElementById("documents-pane"),
   documentsSearch: document.getElementById("documents-search"),
   documentsTimerFilter: document.getElementById("documents-timer-filter"),
+  documentsTimerFilterBtn: document.getElementById("documents-timer-filter-btn"),
+  documentsTimerFilterMenu: document.getElementById("documents-timer-filter-menu"),
+  documentsEditorBack: document.getElementById("documents-editor-back"),
   documentUpload: document.getElementById("document-upload"),
   documentsImportZip: document.getElementById("documents-import-zip"),
   documentsExportZip: document.getElementById("documents-export-zip"),
@@ -1159,6 +1164,7 @@ function setMobileTab(view) {
     agenda: els.tabbarAgenda,
     materias: els.tabbarMaterias,
     notas: els.tabbarNotas,
+    documentos: els.tabbarDocs,
   };
   for (const [key, btn] of Object.entries(map)) {
     if (!btn) continue;
@@ -2540,6 +2546,18 @@ async function openNotes({ preferActiveTimer = false } = {}) {
   setPrimaryNav("notas");
 }
 
+async function openDocuments() {
+  await refreshCaches();
+  hideNoteEditor();
+  if (els.documentEditor) els.documentEditor.hidden = true;
+  document.body.classList.remove("docs-editing");
+  if (settings.latex) await ensureKatexReady();
+  renderDocumentsList();
+  applyNotesOpen(true);
+  setSideTab("documents");
+  setPrimaryNav("documentos");
+}
+
 function setSideTab(tab) {
   sideTab = tab === "timers" ? "timers" : tab === "documents" ? "documents" : "notes";
   const timers = sideTab === "timers";
@@ -2554,9 +2572,16 @@ function setSideTab(tab) {
   if (els.timersPane) els.timersPane.hidden = !timers;
   if (els.notesPane) els.notesPane.hidden = !notes;
   if (els.documentsPane) els.documentsPane.hidden = !docs;
+  const title = document.getElementById("side-panel-title");
+  if (title) title.textContent = docs ? t("docs.title") : t("notes.title");
   if (docs) {
     hideNoteEditor();
     renderDocumentsList();
+    setPrimaryNav("documentos");
+    setMobileTab("documentos");
+  } else if (notes) {
+    setPrimaryNav("notas");
+    setMobileTab("notas");
   }
 }
 
@@ -2566,8 +2591,15 @@ function closeNotes() {
 }
 
 async function toggleNotes() {
-  if (els.notesPanel.hidden) await openNotes();
-  else closeNotes();
+  if (els.notesPanel.hidden) {
+    await openNotes();
+    return;
+  }
+  if (sideTab !== "notes") {
+    await openNotes();
+    return;
+  }
+  closeNotes();
 }
 
 function setNotesEditing(on) {
@@ -2857,6 +2889,7 @@ function hideDocumentEditor() {
   documentDraft = { id: null, annotations: [] };
   if (els.documentDelete) els.documentDelete.hidden = true;
   if (els.wikiSuggest) els.wikiSuggest.hidden = true;
+  document.body.classList.remove("docs-editing");
 }
 
 function fillDocumentTimerOptions(selectedId = "") {
@@ -2871,20 +2904,40 @@ function fillDocumentTimerOptions(selectedId = "") {
   els.documentTimer.innerHTML = options.join("");
 }
 
+function docsFilterLabelFor(value) {
+  if (!value) return t("docs.filter.all");
+  if (value === "__none__") return t("notes.filter.none");
+  const timer = timersCache.find((x) => x.id === value);
+  if (!timer) return t("docs.filter.all");
+  return timer.subject ? `${timer.name} · ${timer.subject}` : timer.name;
+}
+
 function fillDocumentsTimerFilterOptions() {
   if (!els.documentsTimerFilter) return;
   const current = documentsTimerFilter;
-  const options = [
-    `<option value="">${escapeHtml(t("docs.filter.all"))}</option>`,
-    `<option value="__none__"${current === "__none__" ? " selected" : ""}>Sem matéria</option>`,
-  ];
-  for (const t of timersCache.filter((x) => !x.archived && !x.deletedAt)) {
-    const label = t.subject ? `${t.name} · ${t.subject}` : t.name;
-    options.push(
-      `<option value="${escapeHtml(t.id)}"${current === t.id ? " selected" : ""}>${escapeHtml(label)}</option>`
-    );
+  els.documentsTimerFilter.value = current || "";
+  if (els.documentsTimerFilterBtn) {
+    els.documentsTimerFilterBtn.textContent = docsFilterLabelFor(current);
+    els.documentsTimerFilterBtn.setAttribute("aria-expanded", "false");
   }
-  els.documentsTimerFilter.innerHTML = options.join("");
+  if (!els.documentsTimerFilterMenu) return;
+  const items = [
+    { value: "", label: t("docs.filter.all") },
+    { value: "__none__", label: t("notes.filter.none") },
+    ...timersCache
+      .filter((x) => !x.archived && !x.deletedAt)
+      .map((timer) => ({
+        value: timer.id,
+        label: timer.subject ? `${timer.name} · ${timer.subject}` : timer.name,
+      })),
+  ];
+  els.documentsTimerFilterMenu.innerHTML = items
+    .map(
+      (item) =>
+        `<li role="option"><button type="button" data-docs-filter-value="${escapeHtml(item.value)}" aria-selected="${item.value === (current || "") ? "true" : "false"}">${escapeHtml(item.label)}</button></li>`
+    )
+    .join("");
+  els.documentsTimerFilterMenu.hidden = true;
 }
 
 function currentFilteredDocuments() {
@@ -2965,6 +3018,7 @@ function startDocumentEditor(doc = {}) {
     annotations: Array.isArray(doc.annotations) ? doc.annotations.slice() : [],
   };
   if (els.documentEditor) els.documentEditor.hidden = false;
+  document.body.classList.add("docs-editing");
   if (els.documentTitle) els.documentTitle.value = doc.title || "";
   if (els.documentBody) els.documentBody.value = doc.body || "";
   fillDocumentTimerOptions(doc.timerId || "");
@@ -3061,12 +3115,13 @@ async function deleteCurrentDocument() {
 }
 
 async function openWikiTarget(kind, id) {
-  await openNotes();
   if (kind === "document") {
+    await openDocuments();
     const doc = documentsCache.find((d) => d.id === id) || (await getDocument(id));
     if (doc) startDocumentEditor(doc);
     return;
   }
+  await openNotes();
   const note = notesCache.find((n) => n.id === id);
   if (note) {
     setSideTab("notes");
@@ -4403,6 +4458,13 @@ els.tabbarNotas?.addEventListener("click", async () => {
   setMobileTab("notas");
   setPrimaryNav("notas");
 });
+els.tabbarDocs?.addEventListener("click", async () => {
+  closeAgenda();
+  closeSubjectsRail();
+  await openDocuments();
+  setMobileTab("documentos");
+  setPrimaryNav("documentos");
+});
 els.taskLabel?.addEventListener("input", () => {
   if (running) renderStudyStage();
 });
@@ -4571,6 +4633,10 @@ els.accountMenuBtn.addEventListener("click", () => {
 });
 els.authClose.addEventListener("click", () => closeAuthModal());
 els.notesOpen.addEventListener("click", () => toggleNotes());
+els.docsOpen?.addEventListener("click", async () => {
+  if (!els.notesPanel.hidden && sideTab === "documents") closeNotes();
+  else await openDocuments();
+});
 els.notesClose.addEventListener("click", closeNotes);
 els.zenToggle?.addEventListener("click", () => toggleZen());
 els.zenExit?.addEventListener("click", () => exitZen());
@@ -4889,9 +4955,25 @@ els.documentCancel?.addEventListener("click", hideDocumentEditor);
 els.documentEditor?.addEventListener("submit", (event) => saveDocument(event));
 els.documentDelete?.addEventListener("click", () => deleteCurrentDocument());
 els.documentsSearch?.addEventListener("input", renderDocumentsList);
-els.documentsTimerFilter?.addEventListener("change", () => {
-  documentsTimerFilter = els.documentsTimerFilter.value || "";
+els.documentsTimerFilterBtn?.addEventListener("click", () => {
+  if (!els.documentsTimerFilterMenu) return;
+  const open = els.documentsTimerFilterMenu.hidden;
+  fillDocumentsTimerFilterOptions();
+  els.documentsTimerFilterMenu.hidden = !open;
+  els.documentsTimerFilterBtn.setAttribute("aria-expanded", String(open));
+});
+els.documentsTimerFilterMenu?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-docs-filter-value]");
+  if (!btn) return;
+  documentsTimerFilter = btn.getAttribute("data-docs-filter-value") || "";
+  fillDocumentsTimerFilterOptions();
   renderDocumentsList();
+});
+document.addEventListener("click", (event) => {
+  if (!els.documentsTimerFilterMenu || els.documentsTimerFilterMenu.hidden) return;
+  if (event.target.closest("#documents-timer-filter-wrap")) return;
+  els.documentsTimerFilterMenu.hidden = true;
+  els.documentsTimerFilterBtn?.setAttribute("aria-expanded", "false");
 });
 els.documentBody?.addEventListener("input", () => {
   updateDocumentPreview();
@@ -5012,6 +5094,76 @@ document.addEventListener("click", (event) => {
   if (!kind || !id) return;
   event.preventDefault();
   void openWikiTarget(kind, id);
+});
+
+let wikiPopoverEl = null;
+let wikiPopoverTimer = null;
+function ensureWikiPopover() {
+  if (wikiPopoverEl) return wikiPopoverEl;
+  wikiPopoverEl = document.createElement("div");
+  wikiPopoverEl.className = "wiki-popover neu-outset-safe";
+  wikiPopoverEl.hidden = true;
+  wikiPopoverEl.setAttribute("role", "tooltip");
+  document.body.appendChild(wikiPopoverEl);
+  return wikiPopoverEl;
+}
+function hideWikiPopover() {
+  if (wikiPopoverTimer) clearTimeout(wikiPopoverTimer);
+  wikiPopoverTimer = null;
+  if (wikiPopoverEl) wikiPopoverEl.hidden = true;
+}
+function showWikiPopoverFor(link) {
+  const kind = link.getAttribute("data-wiki-kind");
+  const id = link.getAttribute("data-wiki-id");
+  if (!kind || !id) return;
+  const record =
+    kind === "note"
+      ? notesCache.find((n) => n.id === id && !n.deletedAt)
+      : documentsCache.find((d) => d.id === id && !d.deletedAt);
+  if (!record) return;
+  const pop = ensureWikiPopover();
+  const block = link.getAttribute("data-wiki-block");
+  const section = link.getAttribute("data-wiki-section");
+  let snippet = String(record.body || "").slice(0, 280);
+  const escapeRegExp = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (block && record.body) {
+    const idx = record.body.indexOf(`^${block}`);
+    if (idx >= 0) snippet = record.body.slice(Math.max(0, idx - 80), idx + 160);
+  } else if (section && record.body) {
+    const heading = new RegExp(`^#{1,6}\\s+${escapeRegExp(section)}\\s*$`, "mi");
+    const m = heading.exec(record.body);
+    if (m) snippet = record.body.slice(m.index, m.index + 220);
+  }
+  pop.innerHTML = `<strong>${escapeHtml(record.title || "")}</strong><div class="wiki-popover-body markdown-body">${renderNoteMarkdown(snippet, { limit: 400 })}</div>`;
+  pop.hidden = false;
+  const rect = link.getBoundingClientRect();
+  const top = Math.min(window.innerHeight - 12, rect.bottom + 8);
+  let left = rect.left;
+  pop.style.top = `${top + window.scrollY}px`;
+  pop.style.left = `${left + window.scrollX}px`;
+  requestAnimationFrame(() => {
+    const pr = pop.getBoundingClientRect();
+    if (pr.right > window.innerWidth - 8) {
+      pop.style.left = `${Math.max(8, window.innerWidth - pr.width - 8) + window.scrollX}px`;
+    }
+  });
+}
+document.addEventListener("pointerover", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const link = target.closest("a.wiki-link");
+  if (!link) return;
+  if (wikiPopoverTimer) clearTimeout(wikiPopoverTimer);
+  wikiPopoverTimer = setTimeout(() => showWikiPopoverFor(link), 180);
+});
+document.addEventListener("pointerout", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const link = target.closest("a.wiki-link");
+  if (!link) return;
+  const related = event.relatedTarget;
+  if (related instanceof Node && (link.contains(related) || wikiPopoverEl?.contains(related))) return;
+  hideWikiPopover();
 });
 els.timerNew?.addEventListener("click", () => startTimerEditor(null));
 els.timerCancel?.addEventListener("click", hideTimerEditor);
@@ -5331,7 +5483,10 @@ window.__pomodoroTest = {
   openAgenda,
   closeAgenda,
   openNotes,
+  openDocuments,
   closeNotes,
+  hideNoteEditor,
+  hideDocumentEditor,
   openScheduleModal,
   closeScheduleModal,
   renderAgenda,
