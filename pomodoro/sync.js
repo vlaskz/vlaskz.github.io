@@ -1,10 +1,12 @@
 import { getSupabase, getSession } from "./auth.js";
 import {
   getAllNotes,
+  getAllScheduledSessions,
   getAllSessions,
   getAllTimers,
   pickNewer,
   putNote,
+  putScheduledSession,
   putSession,
   putTimer,
 } from "./db.js";
@@ -149,6 +151,52 @@ export function timerFromRemote(remote) {
   };
 }
 
+export function scheduledToRemote(local) {
+  return {
+    id: local.id,
+    timer_id: local.timerId || null,
+    subject: local.subject || null,
+    title: local.title || "",
+    starts_at: local.startsAt,
+    ends_at: local.endsAt,
+    note_id: local.noteId || null,
+    links: local.links || [],
+    status: local.status || "planned",
+    created_at: local.createdAt,
+    updated_at: local.updatedAt,
+    deleted_at: local.deletedAt,
+  };
+}
+
+export function scheduledFromRemote(remote) {
+  return {
+    id: remote.id,
+    timerId: remote.timer_id ?? null,
+    subject: remote.subject ?? null,
+    title: remote.title || "",
+    startsAt: remote.starts_at,
+    endsAt: remote.ends_at,
+    noteId: remote.note_id ?? null,
+    links: Array.isArray(remote.links) ? remote.links : [],
+    status: remote.status || "planned",
+    createdAt: remote.created_at || remote.updated_at,
+    updatedAt: remote.updated_at || remote.created_at,
+    deletedAt: remote.deleted_at ?? null,
+  };
+}
+
+function isMissingScheduledTable(error) {
+  const message = String(error?.message || error || "");
+  const code = String(error?.code || "");
+  return (
+    code === "42P01" ||
+    code === "PGRST205" ||
+    /scheduled_sessions/i.test(message) ||
+    /could not find the table/i.test(message) ||
+    /schema cache/i.test(message)
+  );
+}
+
 async function requireAuthedClient() {
   const session = await getSession();
   if (!session) {
@@ -210,6 +258,15 @@ export async function pullTimersSince(sinceIso) {
   return (data || []).map(timerFromRemote);
 }
 
+export async function pullScheduledSince(sinceIso) {
+  const { supabase } = await requireAuthedClient();
+  let query = supabase.from("scheduled_sessions").select("*").order("updated_at", { ascending: true });
+  if (sinceIso) query = query.gt("updated_at", sinceIso);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map(scheduledFromRemote);
+}
+
 export async function pullUserSettings() {
   const { supabase, session } = await requireAuthedClient();
   const { data, error } = await supabase
@@ -248,6 +305,18 @@ export async function pushTimers(locals) {
   return { upserted: payload.length };
 }
 
+export async function pushScheduled(locals) {
+  if (!locals.length) return { upserted: 0 };
+  const { supabase, session } = await requireAuthedClient();
+  const payload = locals.map((row) => ({
+    ...scheduledToRemote(row),
+    user_id: session.user.id,
+  }));
+  const { error } = await supabase.from("scheduled_sessions").upsert(payload, { onConflict: "id" });
+  if (error) throw error;
+  return { upserted: payload.length };
+}
+
 export async function pushUserSettings(settings) {
   const { supabase, session } = await requireAuthedClient();
   const { error } = await supabase.from("user_settings").upsert(
@@ -272,14 +341,26 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const localSessions = await getAllSessions({ includeDeleted: true });
     const localNotes = await getAllNotes({ includeDeleted: true });
     const localTimers = await getAllTimers({ includeDeleted: true, includeArchived: true });
+    const localScheduled = await getAllScheduledSessions({ includeDeleted: true });
 
     const remoteSessions = await pullSessionsSince(since);
     const remoteNotes = await pullNotesSince(since);
     const remoteTimers = await pullTimersSince(since);
+    let remoteScheduled = [];
+    let scheduledSyncOk = true;
+    try {
+      remoteScheduled = await pullScheduledSince(since);
+    } catch (err) {
+      scheduledSyncOk = false;
+      if (!isMissingScheduledTable(err)) throw err;
+    }
 
     await mergeRemoteIntoLocal(localTimers, remoteTimers, (r) => r.id, putTimer);
     await mergeRemoteIntoLocal(localSessions, remoteSessions, (r) => r.id, putSession);
     await mergeRemoteIntoLocal(localNotes, remoteNotes, (r) => r.id, putNote);
+    if (scheduledSyncOk) {
+      await mergeRemoteIntoLocal(localScheduled, remoteScheduled, (r) => r.id, putScheduledSession);
+    }
 
     const sessionsToPush = localSessions.filter(
       (row) => !since || String(row.updatedAt) > String(since)
@@ -294,13 +375,22 @@ export async function runSync({ settings, onSettingsFromRemote } = {}) {
     const afterSessions = await getAllSessions({ includeDeleted: true });
     const afterNotes = await getAllNotes({ includeDeleted: true });
     const afterTimers = await getAllTimers({ includeDeleted: true, includeArchived: true });
+    const afterScheduled = await getAllScheduledSessions({ includeDeleted: true });
     const pushS = afterSessions.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushN = afterNotes.filter((row) => !since || String(row.updatedAt) > String(since));
     const pushT = afterTimers.filter((row) => !since || String(row.updatedAt) > String(since));
+    const pushSch = afterScheduled.filter((row) => !since || String(row.updatedAt) > String(since));
 
     await pushTimers(pushT.length ? pushT : timersToPush);
     await pushSessions(pushS.length ? pushS : sessionsToPush);
     await pushNotes(pushN.length ? pushN : notesToPush);
+    if (scheduledSyncOk) {
+      try {
+        await pushScheduled(pushSch);
+      } catch (err) {
+        if (!isMissingScheduledTable(err)) throw err;
+      }
+    }
 
     if (settings) {
       const remoteSettings = await pullUserSettings();
@@ -341,14 +431,25 @@ export async function uploadAllLocal({ settings } = {}) {
   const sessions = await getAllSessions({ includeDeleted: true });
   const notes = await getAllNotes({ includeDeleted: true });
   const timers = await getAllTimers({ includeDeleted: true, includeArchived: true });
+  const scheduled = await getAllScheduledSessions({ includeDeleted: true });
   await pushTimers(timers);
   await pushSessions(sessions);
   await pushNotes(notes);
+  try {
+    await pushScheduled(scheduled);
+  } catch (err) {
+    if (!isMissingScheduledTable(err)) throw err;
+  }
   if (settings) await pushUserSettings(settings);
   const next = { lastSyncAt: new Date().toISOString(), lastError: null };
   saveSyncState(next);
   markUploadOffered();
-  return { sessions: sessions.length, notes: notes.length, timers: timers.length };
+  return {
+    sessions: sessions.length,
+    notes: notes.length,
+    timers: timers.length,
+    scheduled: scheduled.length,
+  };
 }
 
 /** Graceful probe: signed-out calls should fail without crashing the app. */

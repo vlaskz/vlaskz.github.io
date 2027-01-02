@@ -6,6 +6,8 @@ const SESSIONS = "sessions";
 const NOTES = "notes";
 const TIMERS = "timers";
 const SCHEDULED = "scheduled";
+const STORAGE_SCHEDULED = "pomodoro.scheduled.v1";
+const SCHEDULED_STATUSES = new Set(["planned", "active", "done", "skipped", "cancelled"]);
 
 /**
  * @typedef {'foco' | 'pausa_curta' | 'pausa_longa'} SessionType
@@ -679,74 +681,206 @@ function normalizeLinks(links) {
     .filter((l) => l.url);
 }
 
-function normalizeScheduledLocal(row) {
+function normalizeScheduledLocal(record) {
+  const status = SCHEDULED_STATUSES.has(record?.status) ? record.status : "planned";
+  const startsAt = record?.startsAt || record?.starts_at || nowIso();
+  let endsAt = record?.endsAt || record?.ends_at || startsAt;
+  if (String(endsAt) <= String(startsAt)) {
+    endsAt = new Date(new Date(startsAt).getTime() + 25 * 60000).toISOString();
+  }
   return {
-    id: row.id || createId(),
-    timerId: row.timerId || null,
-    subject: row.subject || null,
-    title: row.title || null,
-    startsAt: row.startsAt,
-    endsAt: row.endsAt,
-    noteId: row.noteId || null,
-    links: normalizeLinks(row.links),
-    status: row.status || "planned",
-    createdAt: row.createdAt || nowIso(),
-    updatedAt: row.updatedAt || nowIso(),
-    deletedAt: row.deletedAt ?? null,
+    id: record?.id || createId(),
+    timerId: record?.timerId || record?.timer_id || null,
+    subject:
+      record?.subject != null && String(record.subject).trim()
+        ? String(record.subject).trim().slice(0, 80)
+        : null,
+    title: String(record?.title || "").trim().slice(0, 160) || null,
+    startsAt,
+    endsAt,
+    noteId: record?.noteId || record?.note_id || null,
+    links: normalizeLinks(record?.links),
+    status,
+    createdAt: record?.createdAt || record?.created_at || nowIso(),
+    updatedAt: record?.updatedAt || record?.updated_at || nowIso(),
+    deletedAt: record?.deletedAt ?? record?.deleted_at ?? null,
   };
 }
 
+function readScheduledFallback() {
+  try {
+    const raw = localStorage.getItem(STORAGE_SCHEDULED);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(normalizeScheduledLocal) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeScheduledFallback(rows) {
+  try {
+    localStorage.setItem(STORAGE_SCHEDULED, JSON.stringify(rows.map(normalizeScheduledLocal)));
+  } catch {
+    /* quota or private mode */
+  }
+}
+
+async function readAllScheduledRaw() {
+  try {
+    const db = await openDb();
+    if (!db.objectStoreNames.contains(SCHEDULED)) throw new Error("scheduled store missing");
+    const tx = db.transaction(SCHEDULED, "readonly");
+    const rows = await requestToPromise(tx.objectStore(SCHEDULED).getAll());
+    const normalized = (rows || []).map(normalizeScheduledLocal);
+    writeScheduledFallback(normalized);
+    return normalized;
+  } catch {
+    return readScheduledFallback();
+  }
+}
+
+async function writeScheduledRows(rows, { replace = false } = {}) {
+  const normalized = rows.map(normalizeScheduledLocal);
+  try {
+    const db = await openDb();
+    if (!db.objectStoreNames.contains(SCHEDULED)) throw new Error("scheduled store missing");
+    const tx = db.transaction(SCHEDULED, "readwrite");
+    const store = tx.objectStore(SCHEDULED);
+    if (replace) store.clear();
+    for (const row of normalized) store.put(row);
+    await txDone(tx);
+    const all = await readAllScheduledRaw();
+    writeScheduledFallback(all);
+    return normalized;
+  } catch {
+    const current = replace ? [] : readScheduledFallback();
+    const map = new Map(current.map((row) => [row.id, row]));
+    for (const row of normalized) map.set(row.id, row);
+    const next = [...map.values()];
+    writeScheduledFallback(next);
+    return normalized;
+  }
+}
+
 export async function getAllScheduled({ includeDeleted = false } = {}) {
-  const db = await openDb();
-  const tx = db.transaction(SCHEDULED, "readonly");
-  const rows = (await requestToPromise(tx.objectStore(SCHEDULED).getAll())) || [];
-  await txDone(tx);
-  const list = rows.map(normalizeScheduledLocal).filter((r) => includeDeleted || !r.deletedAt);
-  return list.sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
+  let rows = await readAllScheduledRaw();
+  if (!includeDeleted) rows = rows.filter((row) => !row.deletedAt);
+  return rows.sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
+}
+
+export const getAllScheduledSessions = getAllScheduled;
+
+export async function getScheduledSession(id) {
+  const rows = await readAllScheduledRaw();
+  const row = rows.find((item) => item.id === id);
+  return row ? normalizeScheduledLocal(row) : null;
 }
 
 export async function putScheduled(record) {
-  const db = await openDb();
-  const next = normalizeScheduledLocal({ ...record, updatedAt: record.updatedAt || nowIso() });
-  const tx = db.transaction(SCHEDULED, "readwrite");
-  tx.objectStore(SCHEDULED).put(next);
-  await txDone(tx);
+  const existing = record?.id ? await getScheduledSession(record.id) : null;
+  const next = normalizeScheduledLocal({
+    ...existing,
+    ...record,
+    id: record?.id || existing?.id || createId(),
+    createdAt: existing?.createdAt || record?.createdAt || nowIso(),
+    updatedAt: record?.updatedAt || nowIso(),
+  });
+  await writeScheduledRows([next]);
   return next;
 }
 
-export async function deleteScheduled(id, { hard = false } = {}) {
-  const db = await openDb();
-  const tx = db.transaction(SCHEDULED, "readwrite");
-  const store = tx.objectStore(SCHEDULED);
-  if (hard) {
-    store.delete(id);
-  } else {
-    const existing = await requestToPromise(store.get(id));
-    if (existing) {
-      existing.deletedAt = nowIso();
-      existing.updatedAt = nowIso();
-      store.put(normalizeScheduledLocal(existing));
-    }
-  }
-  await txDone(tx);
+export const putScheduledSession = putScheduled;
+
+export async function putScheduledSessions(records) {
+  await writeScheduledRows(records || []);
 }
 
-/** Next upcoming planned block at or after `from`. */
+export async function deleteScheduled(id, { hard = false } = {}) {
+  if (hard) {
+    try {
+      const db = await openDb();
+      if (db.objectStoreNames.contains(SCHEDULED)) {
+        const tx = db.transaction(SCHEDULED, "readwrite");
+        tx.objectStore(SCHEDULED).delete(id);
+        await txDone(tx);
+      }
+    } catch {
+      /* fallback below */
+    }
+    writeScheduledFallback(readScheduledFallback().filter((row) => row.id !== id));
+    return;
+  }
+  const existing = await getScheduledSession(id);
+  if (!existing) return;
+  await putScheduled({
+    ...existing,
+    deletedAt: nowIso(),
+    updatedAt: nowIso(),
+  });
+}
+
+export const deleteScheduledSession = deleteScheduled;
+
+/** Blocks overlapping [start, end). */
+export async function listScheduledForRange(range) {
+  const start = new Date(range.start);
+  const end = new Date(range.end);
+  const rows = await getAllScheduled({ includeDeleted: Boolean(range.includeDeleted) });
+  return rows.filter((row) => {
+    if (row.status === "cancelled" && !range.includeDeleted) return false;
+    const rowStart = new Date(row.startsAt);
+    const rowEnd = new Date(row.endsAt);
+    return rowEnd > start && rowStart < end;
+  });
+}
+
+function isOpenScheduled(row) {
+  return !row.deletedAt && (row.status === "planned" || row.status === "active");
+}
+
+export async function getNextScheduled(now = new Date()) {
+  const stamp = now instanceof Date ? now : new Date(now);
+  const rows = await getAllScheduled();
+  const upcoming = rows
+    .filter((row) => isOpenScheduled(row) && new Date(row.endsAt) > stamp)
+    .sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
+  return upcoming.find((row) => new Date(row.startsAt) >= stamp) || upcoming[0] || null;
+}
+
+export async function getCurrentDueScheduled(now = new Date()) {
+  const stamp = now instanceof Date ? now : new Date(now);
+  const rows = await getAllScheduled();
+  const due = rows
+    .filter((row) => {
+      if (!isOpenScheduled(row)) return false;
+      const start = new Date(row.startsAt);
+      const end = new Date(row.endsAt);
+      return start <= stamp && stamp < end;
+    })
+    .sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
+  return due[0] || null;
+}
+
+/** Next upcoming planned block at or after `from` (in-memory helper). */
 export function pickNextScheduled(list, from = new Date()) {
   const t = from.getTime();
-  return (list || [])
-    .filter((s) => !s.deletedAt && s.status === "planned" && new Date(s.endsAt).getTime() > t)
-    .sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)))[0] || null;
+  return (
+    (list || [])
+      .filter((s) => !s.deletedAt && s.status === "planned" && new Date(s.endsAt).getTime() > t)
+      .sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)))[0] || null
+  );
 }
 
 /** Planned block that contains `at` (due now). */
 export function pickDueScheduled(list, at = new Date()) {
   const t = at.getTime();
-  return (list || []).find(
-    (s) =>
-      !s.deletedAt &&
-      s.status === "planned" &&
-      new Date(s.startsAt).getTime() <= t &&
-      new Date(s.endsAt).getTime() > t
-  ) || null;
+  return (
+    (list || []).find(
+      (s) =>
+        !s.deletedAt &&
+        s.status === "planned" &&
+        new Date(s.startsAt).getTime() <= t &&
+        new Date(s.endsAt).getTime() > t
+    ) || null
+  );
 }
