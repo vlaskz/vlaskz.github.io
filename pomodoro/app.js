@@ -890,7 +890,7 @@ function applyTheme() {
   const nextKey = theme === "dark" ? "theme.next.light" : "theme.next.dark";
   els.themeToggle?.setAttribute("aria-label", t("theme.toggle", { next: t(nextKey) }));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dark" ? "#2b2f3a" : "#c2a0f4");
+  if (meta) meta.setAttribute("content", "#1F1D4F");
   applyAccentVars(themeColors, theme === "dark" ? "dark" : "light");
   updateThemeContrastHint();
 }

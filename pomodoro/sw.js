@@ -1,5 +1,5 @@
 /* SOS service worker — relative paths for /pomodoro/ subpath (URL kept stable). */
-const CACHE_NAME = "pomodoro-v53";
+const CACHE_NAME = "pomodoro-v54";
 const ASSETS = [
   "./",
   "./index.html",
@@ -31,6 +31,9 @@ const ASSETS = [
   "./agenda.js",
   "./gcal.js",
   "./manifest.webmanifest",
+  "./icons/logo.svg",
+  "./icons/logo-simple.svg",
+  "./icons/favicon.svg",
   "./icons/icon.svg",
   "./icons/favicon.ico",
   "./icons/favicon-16.png",
