@@ -78,6 +78,7 @@
     <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 0c0 1.5-2.5 2-2.5 3.5M12 17h.01"/></symbol>
     <symbol id="i-hours" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="6" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.25" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5V4zM8 4v5h7M8 16h8"/></symbol>
 </svg>
   <a class="skip-link" href="#main" data-i18n="app.skip">Ir para o conteúdo</a>
@@ -315,16 +316,22 @@
             <p class="phase-label" id="phase-label" aria-live="polite">Foco</p>
             <h2 class="stage-subject" id="stage-run-subject">Estudo</h2>
             <p class="stage-goal" id="stage-run-goal"></p>
-            <p class="session-plan-running" id="session-plan-running" hidden></p>
           </div>
 
           <section class="stage-note neu-inset-panel" id="stage-run-note" aria-label="Nota da sessão">
             <div class="stage-note-head">
               <h3 id="stage-run-note-title" data-i18n="stage.note">Nota da sessão</h3>
-              <div class="stage-note-actions">
-                <button type="button" class="icon-btn" id="stage-writing-focus" aria-pressed="false" title="Foco na escrita" data-i18n-aria-label="stage.writingFocus" aria-label="Foco na escrita"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-expand"/></svg></button>
-                <button type="button" class="icon-btn" id="stage-note-open-panel" title="Painel" data-i18n-aria-label="stage.panel" aria-label="Painel"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-panel"/></svg></button>
-                <button type="button" class="icon-btn" id="stage-note-edit" title="Editar" data-i18n-aria-label="stage.edit" aria-label="Editar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-edit"/></svg></button>
+              <div class="stage-note-actions" role="toolbar" aria-label="Ações da nota">
+                <button type="button" class="icon-btn icon-btn-compact" id="stage-note-edit" title="Editar" data-i18n-aria-label="stage.edit" aria-label="Editar"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-edit"/></svg></button>
+                <details class="stage-note-more">
+                  <summary class="icon-btn icon-btn-compact" title="Mais ações" aria-label="Mais ações">
+                    <svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-more"/></svg>
+                  </summary>
+                  <div class="stage-note-more-menu" role="menu">
+                    <button type="button" class="btn btn-ghost btn-compact" id="stage-writing-focus" role="menuitem" aria-pressed="false" title="Foco na escrita" data-i18n-aria-label="stage.writingFocus" aria-label="Foco na escrita"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-expand"/></svg><span data-i18n="stage.writingFocus">Foco na escrita</span></button>
+                    <button type="button" class="btn btn-ghost btn-compact" id="stage-note-open-panel" role="menuitem" title="Painel" data-i18n-aria-label="stage.panel" aria-label="Painel"><svg class="icon-inline" width="16" height="16" aria-hidden="true"><use href="#i-panel"/></svg><span data-i18n="stage.panel">Painel</span></button>
+                  </div>
+                </details>
               </div>
             </div>
             <div class="stage-note-scroll">
@@ -337,25 +344,37 @@
 
           <div class="stage-splitter" id="stage-splitter" role="separator" aria-orientation="vertical" aria-label="Redimensionar nota" tabindex="0" hidden></div>
 
-          <!-- Pinned under the note region — never scrolled away or clipped by the note shell -->
-          <div class="stage-links stage-run-links-pinned" id="stage-run-links"></div>
-
           <div class="stage-run-footer">
-            <div class="ambient-track neu-inset-panel" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Progresso da fase">
-              <div class="ambient-track-fill" id="ambient-bar-fill"></div>
-              <span class="time time-ambient" id="time-display">25:00</span>
-              <span class="sr-only" id="time-announce" aria-live="polite"></span>
-              <svg class="ring" hidden viewBox="0 0 120 120" aria-hidden="true">
-                <circle class="ring-track" cx="60" cy="60" r="54" />
-                <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
-              </svg>
+            <aside class="stage-run-aside" id="stage-run-aside" aria-label="Contexto da sessão">
+              <p class="stage-run-aside-kicker" data-i18n="stage.sessionContext">Sessão</p>
+              <strong class="stage-run-aside-subject" id="stage-run-aside-subject">Estudo</strong>
+              <p class="stage-run-aside-goal" id="stage-run-aside-goal"></p>
+              <p class="session-plan-running" id="session-plan-running" hidden></p>
+              <div class="stage-links stage-run-links-pinned" id="stage-run-links"></div>
+              <div class="stage-run-next neu-inset-panel" id="stage-run-next" hidden>
+                <p class="stage-run-aside-kicker" id="stage-run-next-kicker" data-i18n="stage.nextSession">Próxima sessão</p>
+                <strong id="stage-run-next-title"></strong>
+                <span class="entry-meta" id="stage-run-next-when"></span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-compact stage-run-subjects" id="stage-run-subjects" title="Abrir Matérias" data-i18n="subjects.title">Matérias</button>
+            </aside>
+            <div class="stage-run-timer-block">
+              <div class="ambient-track neu-inset-panel" id="timer-wrap" role="timer" aria-atomic="true" aria-live="off" title="Progresso da fase">
+                <div class="ambient-track-fill" id="ambient-bar-fill"></div>
+                <span class="time time-ambient" id="time-display">25:00</span>
+                <span class="sr-only" id="time-announce" aria-live="polite"></span>
+                <svg class="ring" hidden viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="ring-track" cx="60" cy="60" r="54" />
+                  <circle class="ring-progress" id="ring-progress" cx="60" cy="60" r="54" />
+                </svg>
+              </div>
+              <div class="controls controls-compact" id="timer-controls" role="group" aria-label="Controles do timer">
+                <button type="button" class="btn btn-secondary btn-round" id="btn-reset" title="Reiniciar (R)" data-i18n-aria-label="stage.reset" aria-label="Reiniciar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-reset"/></svg></button>
+                <button type="button" class="btn btn-primary btn-pill" id="btn-pause" title="Pausar (Espaço)" data-i18n-aria-label="stage.pause" aria-label="Pausar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pause"/></svg><span class="btn-label" data-i18n="stage.pause">Pausar</span></button>
+                <button type="button" class="btn btn-secondary btn-round" id="btn-skip" title="Pular (S)" data-i18n-aria-label="stage.skip" aria-label="Pular"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-skip"/></svg></button>
+              </div>
+              <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
             </div>
-            <div class="controls controls-compact" id="timer-controls" role="group" aria-label="Controles do timer">
-              <button type="button" class="btn btn-secondary btn-round" id="btn-reset" title="Reiniciar (R)" data-i18n-aria-label="stage.reset" aria-label="Reiniciar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-reset"/></svg></button>
-              <button type="button" class="btn btn-primary btn-pill" id="btn-pause" title="Pausar (Espaço)" data-i18n-aria-label="stage.pause" aria-label="Pausar"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-pause"/></svg><span class="btn-label" data-i18n="stage.pause">Pausar</span></button>
-              <button type="button" class="btn btn-secondary btn-round" id="btn-skip" title="Pular (S)" data-i18n-aria-label="stage.skip" aria-label="Pular"><svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-skip"/></svg></button>
-            </div>
-            <p class="session-meta" id="session-meta">Sessão 1 de 4</p>
           </div>
         </div>
 
@@ -447,7 +466,11 @@
                   <input type="hidden" id="note-timer" value="" />
                 </div>
               </label>
-              <label class="check meta-pin"><input type="checkbox" id="note-pinned" />Fixar</label>
+              <label class="switch meta-pin" title="Fixar nota">
+                <input type="checkbox" id="note-pinned" />
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-label">Fixar</span>
+              </label>
             </div>
 
             <div class="editor-chrome">
@@ -540,7 +563,7 @@
               <div class="docs-editor-main">
                 <div class="docs-editor-top">
                   <label class="note-title-field">Título<input type="text" id="document-title" class="neu-input" maxlength="200" required /></label>
-                  <div class="editor-meta-row">
+                  <div class="docs-meta-bar">
                     <label class="field-stack meta-field">Matéria
                       <div class="neu-menu" id="document-timer-wrap">
                         <button type="button" class="neu-menu-trigger" id="document-timer-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="document-timer-menu">Nenhuma</button>
@@ -548,16 +571,18 @@
                         <input type="hidden" id="document-timer" value="" />
                       </div>
                     </label>
-                    <div class="docs-mode-toggle" role="group" aria-label="Modo do documento">
-                      <button type="button" class="btn btn-ghost btn-compact is-active" id="document-mode-read" aria-pressed="true">Ler</button>
-                      <button type="button" class="btn btn-ghost btn-compact" id="document-mode-edit" aria-pressed="false">Editar</button>
-                    </div>
-                    <button type="button" class="icon-btn" id="document-help" title="Ajuda de wikilinks" aria-label="Ajuda de wikilinks" aria-expanded="false" aria-controls="document-help-popover">
-                      <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-help"/></svg>
-                    </button>
-                    <div class="docs-help-popover" id="document-help-popover" hidden role="dialog" aria-label="Sintaxe de wikilinks">
-                      <p>Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>.</p>
-                      <p>Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
+                    <div class="docs-mode-cluster">
+                      <div class="docs-mode-toggle" role="group" aria-label="Modo do documento">
+                        <button type="button" class="btn btn-ghost btn-compact is-active" id="document-mode-read" aria-pressed="true">Ler</button>
+                        <button type="button" class="btn btn-ghost btn-compact" id="document-mode-edit" aria-pressed="false">Editar</button>
+                      </div>
+                      <button type="button" class="icon-btn" id="document-help" title="Ajuda de wikilinks" aria-label="Ajuda de wikilinks" aria-expanded="false" aria-controls="document-help-popover">
+                        <svg class="icon-inline" width="18" height="18" aria-hidden="true"><use href="#i-help"/></svg>
+                      </button>
+                      <div class="docs-help-popover" id="document-help-popover" hidden role="dialog" aria-label="Sintaxe de wikilinks">
+                        <p>Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>.</p>
+                        <p>Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
+                      </div>
                     </div>
                   </div>
                 </div>

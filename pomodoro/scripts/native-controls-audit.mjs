@@ -84,6 +84,16 @@ async function auditVisible(page, label) {
         if (!isShown(el)) return;
         issues.push(`${label}:${root.id || "root"} native select#${el.id || "?"}`);
       });
+      root.querySelectorAll("input[type='checkbox'], input[type='radio']").forEach((el) => {
+        if (!isShown(el)) return;
+        if (el.closest(".switch")) return;
+        const style = getComputedStyle(el);
+        const appearance = String(style.appearance || style.webkitAppearance || "");
+        if (appearance === "none") return;
+        issues.push(
+          `${label}:${root.id || "root"} native ${el.type}#${el.id || "?"} appearance=${appearance || "auto"}`
+        );
+      });
       root.querySelectorAll("fieldset").forEach((el) => {
         if (!isShown(el)) return;
         const border = getComputedStyle(el).borderTopWidth;
