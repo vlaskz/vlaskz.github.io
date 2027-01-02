@@ -6484,24 +6484,14 @@ html {
   display: flex !important;
   flex-direction: column;
   gap: 0.65rem;
+  min-height: 0;
+  height: 100%;
 }
 .notes-master-detail .editor-chrome {
-  order: 2;
   flex: 1 1 auto;
   min-height: 18rem;
   display: flex;
   flex-direction: column;
-}
-.notes-master-detail .note-editor > label:first-of-type {
-  order: 1;
-  flex: 0 0 auto;
-}
-.notes-master-detail .note-editor > label:not(:first-of-type),
-.notes-master-detail .note-editor > .check,
-.notes-master-detail .note-editor > fieldset,
-.notes-master-detail .note-editor > .import-actions {
-  order: 3;
-  flex: 0 0 auto;
 }
 .notes-master-detail .editor-surface {
   flex: 1 1 auto;
@@ -6672,12 +6662,27 @@ html {
 .notes-master-detail .note-editor > .editor-chrome {
   order: 3;
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: min(48dvh, 24rem);
+}
+.notes-master-detail .note-editor > .editor-chrome .editor-surface,
+.notes-master-detail .note-editor > .editor-chrome #note-editor-mount,
+.notes-master-detail .note-editor > .editor-chrome .rich-editor.ProseMirror {
+  flex: 1 1 auto;
+  min-height: min(40dvh, 18rem) !important;
 }
 .notes-master-detail .note-editor > fieldset,
 .notes-master-detail .note-editor > .import-actions {
   order: 4;
   flex: 0 0 auto;
+}
+.toolbar-text-btn .toolbar-text {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+.docs-side-rail {
+  display: flex !important;
 }
 
 .docs-list-toolbar {
