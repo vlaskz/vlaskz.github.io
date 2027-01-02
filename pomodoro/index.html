@@ -322,9 +322,10 @@
           </button>
         </div>
 
-        <div class="side-tabs" role="tablist" aria-label="Notas e matérias">
+        <div class="side-tabs" role="tablist" aria-label="Notas, documentos e matérias">
           <button type="button" class="side-tab" id="tab-timers" role="tab" aria-selected="false" aria-controls="timers-pane">Matérias</button>
           <button type="button" class="side-tab is-active" id="tab-notes" role="tab" aria-selected="true" aria-controls="notes-pane">Notas</button>
+          <button type="button" class="side-tab" id="tab-documents" role="tab" aria-selected="false" aria-controls="documents-pane">Documentos</button>
         </div>
 
         <div class="side-pane" id="timers-pane" role="tabpanel" aria-labelledby="tab-timers" hidden>
@@ -429,6 +430,59 @@
           </form>
 
           <div id="notes-list" class="notes-list" aria-live="polite"></div>
+        </div>
+
+        <div class="side-pane" id="documents-pane" role="tabpanel" aria-labelledby="tab-documents" hidden>
+          <div class="notes-toolbar notes-toolbar-grid">
+            <input type="search" id="documents-search" placeholder="Buscar documentos…" aria-label="Buscar documentos" />
+            <label class="notes-filter-label" for="documents-timer-filter">
+              <span class="sr-only">Filtrar documentos por matéria</span>
+              <select id="documents-timer-filter" aria-label="Filtrar documentos por matéria">
+                <option value="">Todas as matérias</option>
+              </select>
+            </label>
+            <div class="notes-toolbar-actions">
+              <label class="btn btn-secondary btn-compact" for="document-upload">
+                Subir .md
+                <input type="file" id="document-upload" accept=".md,text/markdown,text/plain" hidden />
+              </label>
+              <button type="button" class="btn btn-secondary btn-compact" id="documents-import-zip" title="Importar vault Obsidian (.zip)">Zip</button>
+              <button type="button" class="btn btn-secondary btn-compact" id="documents-export-zip" title="Exportar vault Obsidian (.zip)">Exportar</button>
+              <button type="button" class="btn btn-primary btn-compact" id="document-new">Novo</button>
+            </div>
+          </div>
+
+          <form id="document-editor" class="note-editor document-editor" hidden>
+            <label>Título<input type="text" id="document-title" maxlength="200" required /></label>
+            <label>Matéria
+              <select id="document-timer">
+                <option value="">Nenhuma</option>
+              </select>
+            </label>
+            <label>Markdown
+              <textarea id="document-body" class="neu-input document-body" rows="14" aria-label="Conteúdo do documento"></textarea>
+            </label>
+            <p class="history-hint">Wikilinks: <code>[[Título]]</code>, <code>[[Título|apelido]]</code>, <code>[[Título#Seção]]</code>, <code>[[Título^bloco]]</code>, embed <code>![[…]]</code>. Digite <code>[[</code> ou <code>@</code> para autocompletar.</p>
+            <div id="wiki-suggest" class="wiki-suggest" hidden role="listbox" aria-label="Sugestões de link"></div>
+            <div class="document-preview neu-inset-panel">
+              <strong>Pré-visualização</strong>
+              <div class="markdown-body" id="document-preview-body"></div>
+            </div>
+            <div class="document-backlinks" id="document-backlinks" hidden>
+              <strong>Citado em</strong>
+              <ul id="document-backlinks-list"></ul>
+            </div>
+            <div class="document-annotations" id="document-annotations"></div>
+            <div class="import-actions">
+              <button type="submit" class="btn btn-primary">Salvar documento</button>
+              <button type="button" class="btn btn-secondary" id="document-copy-block" title="Criar âncora do trecho selecionado">Permalink</button>
+              <button type="button" class="btn btn-secondary" id="document-cancel">Cancelar</button>
+              <button type="button" class="btn btn-danger" id="document-delete" hidden>Excluir</button>
+            </div>
+          </form>
+
+          <div id="documents-list" class="notes-list documents-list" aria-live="polite"></div>
+          <input type="file" id="documents-zip-input" accept=".zip,application/zip" hidden />
         </div>
       </aside>
     </div>
