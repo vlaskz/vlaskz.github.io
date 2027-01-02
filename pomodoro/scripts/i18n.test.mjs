@@ -188,7 +188,7 @@ const HARDCODED_PT = [
   "Falha ao importar zip",
   "Permalink copiado",
   "Selecione um trecho",
-  "Mascote SOS",
+  "Mascote StudyOnSteroids",
 ];
 
 const PT_SCAN_SKIP = new Set(["i18n.js", "session-plan.js"]);

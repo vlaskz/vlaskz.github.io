@@ -1,7 +1,7 @@
 {
-  "name": "SOS – Study on Steroids",
-  "short_name": "SOS",
-  "description": "SOS – Study on Steroids: timer de foco com histórico, notas e sincronização.",
+  "name": "StudyOnSteroids",
+  "short_name": "Study",
+  "description": "StudyOnSteroids: timer de foco com histórico, notas e sincronização.",
   "start_url": "./#app",
   "scope": "./",
   "display": "standalone",

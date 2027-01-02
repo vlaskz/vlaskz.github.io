@@ -118,7 +118,7 @@ def write_svg(mask_img, out_svg, turd=40, opt=0.35):
     d = matches[0]
     print(f"{out_svg}: moves={len(re.findall(r'M', d))} d={len(d)}")
     open(out_svg, "w").write(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="SOS">\\n'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="StudyOnSteroids">\\n'
         f'  <path fill="currentColor" fill-rule="evenodd" transform="translate(0 1024) scale(0.1 -0.1)" d="{d}"/>\\n'
         "</svg>\\n"
     )
