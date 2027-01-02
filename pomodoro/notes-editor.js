@@ -5,6 +5,7 @@
 
 import { renderMarkdown } from "./markdown.js";
 import { loadKatex, renderTex } from "./katex-runtime.js";
+import { t } from "./i18n.js";
 
 // esm.sh dedupes ProseMirror deps (jsDelivr +esm can load multiple model copies).
 const TIPTAP_CORE = "https://esm.sh/@tiptap/core@2.11.7";
@@ -103,8 +104,8 @@ function createMathExtensions(Node, nodeInputRule) {
         event.stopPropagation();
         const { uiPrompt } = await import("./ui-dialog.js");
         const next = await uiPrompt({
-          title: displayMode ? "LaTeX (bloco)" : "LaTeX (inline)",
-          message: "Editar fonte TeX:",
+          title: displayMode ? t("notes.latexBlockTitle") : t("notes.latexInlineTitle"),
+          message: t("notes.editTex"),
           label: "TeX",
           defaultValue: current.attrs.tex || "",
         });
@@ -350,8 +351,8 @@ function setupDragHandle(root) {
   const handle = document.createElement("button");
   handle.type = "button";
   handle.className = "editor-drag-handle";
-  handle.title = "Arrastar bloco";
-  handle.setAttribute("aria-label", "Arrastar bloco");
+  handle.title = t("notes.dragBlock");
+  handle.setAttribute("aria-label", t("notes.dragBlock"));
   handle.innerHTML = "⋮⋮";
   handle.hidden = true;
   root.appendChild(handle);
@@ -477,7 +478,7 @@ export async function mountNotesEditor(opts) {
     }),
     deps.TaskList,
     deps.TaskItem.configure({ nested: true }),
-    deps.Placeholder.configure({ placeholder: "Escreva sua nota… Markdown e atalhos funcionam." }),
+    deps.Placeholder.configure({ placeholder: t("notes.placeholder") }),
     deps.Typography,
     createBlockMoveExtension(deps.Extension),
   ];
@@ -650,8 +651,8 @@ function wireToolbar(toolbar) {
         const prev = editor.getAttributes("link").href || "https://";
         const { uiPrompt, uiAlert } = await import("./ui-dialog.js");
         const url = await uiPrompt({
-          title: "Link",
-          message: "URL do link (http/https):",
+          title: t("notes.link"),
+          message: t("notes.linkUrl"),
           label: "URL",
           defaultValue: prev,
         });
@@ -661,7 +662,7 @@ function wireToolbar(toolbar) {
         } else if (/^https?:\/\//i.test(url)) {
           editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
         } else {
-          await uiAlert({ message: "Use apenas URLs http:// ou https://" });
+          await uiAlert({ message: t("notes.linkHttpOnly") });
         }
         break;
       }
@@ -669,7 +670,7 @@ function wireToolbar(toolbar) {
         if (!mathEnabled) break;
         const { uiPrompt } = await import("./ui-dialog.js");
         const tex = await uiPrompt({
-          title: "LaTeX inline",
+          title: t("notes.latexInline"),
           message: "Ex.: E=mc^2",
           label: "TeX",
           defaultValue: "E=mc^2",
@@ -682,7 +683,7 @@ function wireToolbar(toolbar) {
         if (!mathEnabled) break;
         const { uiPrompt } = await import("./ui-dialog.js");
         const tex = await uiPrompt({
-          title: "LaTeX bloco",
+          title: t("notes.latexBlock"),
           message: "Ex.: \\int x\\,dx",
           label: "TeX",
           defaultValue: "\\int x\\,dx",

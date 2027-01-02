@@ -1,5 +1,7 @@
 /** Agenda helpers: ranges, summaries, and block models for focus sessions. */
 
+import { t } from "./i18n.js";
+
 /**
  * @typedef {'day' | 'week' | 'month'} AgendaView
  * @typedef {{
@@ -86,10 +88,12 @@ export function shiftAnchor(view, anchor, delta) {
   return addDays(d, delta * 7);
 }
 
-function lowerPt(text) {
-  return String(text || "")
+function lowerPt(text, locale = "pt-BR") {
+  const raw = String(text || "")
     .replace(/\s+/g, " ")
-    .trim()
+    .trim();
+  if (!String(locale).toLowerCase().startsWith("pt")) return raw;
+  return raw
     .replace(/^./, (c) => c.toLowerCase())
     .replace(/\bDe\b/g, "de")
     .replace(/\bDo\b/g, "do")
@@ -104,12 +108,14 @@ export function formatAgendaHeading(view, range, locale = "pt-BR") {
         day: "numeric",
         month: "long",
         year: "numeric",
-      }).format(range.start)
+      }).format(range.start),
+      locale
     );
   }
   if (view === "month") {
     return lowerPt(
-      new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(range.start)
+      new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(range.start),
+      locale
     );
   }
   // Week ranges: "28 de dez. – 3 de jan. de 2027" (year only on the end).
@@ -117,14 +123,16 @@ export function formatAgendaHeading(view, range, locale = "pt-BR") {
     new Intl.DateTimeFormat(locale, {
       day: "numeric",
       month: "short",
-    }).format(range.start)
+    }).format(range.start),
+    locale
   );
   const end = lowerPt(
     new Intl.DateTimeFormat(locale, {
       day: "numeric",
       month: "short",
       year: "numeric",
-    }).format(range.end)
+    }).format(range.end),
+    locale
   );
   return `${start} – ${end}`;
 }
@@ -149,7 +157,8 @@ export function sessionsToBlocks(sessions, timerMap, range) {
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
     if (end < range.start || start > range.end) continue;
     const timer = session.timerId ? timerMap.get(session.timerId) : null;
-    const subject = session.subject || timer?.subject || timer?.name || "Geral";
+    const rawSubject = session.subject || timer?.subject || timer?.name || "Geral";
+    const subject = rawSubject === "Geral" ? t("timer.defaultName") : rawSubject;
     const color = timer?.color || "#6f4cb0";
     blocks.push({
       id: session.id,
@@ -175,7 +184,8 @@ export function summarizeBySubject(blocks) {
   const map = new Map();
   for (const block of blocks) {
     if (block.source !== "session" && block.source !== "done") continue;
-    const key = block.subject || "Geral";
+    const rawKey = block.subject || "Geral";
+    const key = rawKey === "Geral" ? t("timer.defaultName") : rawKey;
     const ms = Math.max(0, block.end - block.start);
     const prev = map.get(key) || { subject: key, ms: 0, color: block.color, count: 0 };
     prev.ms += ms;

@@ -51,7 +51,6 @@ import {
   loadSessionPlan,
   normalizeSessionPlan,
   planPhaseMinutes,
-  planSummary,
   rememberRecentPlan,
   saveSessionPlan,
 } from "./session-plan.js";
@@ -114,6 +113,7 @@ import {
   applyDomI18n,
   assertLocaleParity,
   formatDateTime,
+  formatLocaleTime,
   getLocale,
   listLocales,
   loadLocale,
@@ -788,13 +788,68 @@ function applyTheme() {
   updateThemeContrastHint();
 }
 
+function localizedPlanLabel(plan) {
+  const p = normalizeSessionPlan(plan);
+  const preset = SESSION_PRESETS.find((item) => item.id === p.id);
+  if (preset) return t(`session.preset.${preset.id}`);
+  if (p.noBreak) return t("session.plan.customNoBreak", { focus: p.focus });
+  return `${p.focus} / ${p.shortBreak}`;
+}
+
+function localizedPlanSummary(plan) {
+  const p = normalizeSessionPlan(plan);
+  if (p.noBreak) return t("session.plan.noBreak", { focus: p.focus });
+  return t("session.plan.summary", {
+    focus: p.focus,
+    short: p.shortBreak,
+    cycles: p.sessionsUntilLong,
+  });
+}
+
+function timerIconLabel(icon) {
+  return t(`icon.${icon}`) || icon;
+}
+
+function localizedUserLabel(value, fallbackKey = "stage.studyDefault") {
+  const raw = String(value || "").trim();
+  if (!raw) return t(fallbackKey);
+  if (raw === "Geral") return t("timer.defaultName");
+  return raw;
+}
+
 function applyLocale(locale) {
   setLocale(locale);
   saveLocale(getLocale());
   applyDomI18n(document);
-  fillAppearanceForm();
+  fillSettingsForm();
   applyTheme();
+  renderThemePresets();
   render();
+  renderSessionPlan();
+  renderAccount();
+  setAuthMode(authMode);
+  updateNoteEditorHint();
+  renderNotesList();
+  renderDocumentsList();
+  if (els.timerColorSwatches) els.timerColorSwatches.dataset.ready = "";
+  ensureTimerEditorChrome();
+  renderTimersList();
+  renderSubjectsRail();
+  renderHistory();
+  updateGcalChrome();
+  if (els.agendaPanel && !els.agendaPanel.hidden) renderAgenda().catch(() => {});
+  if (els.noteEditorMount && !els.noteEditorMount.hidden) {
+    const md = getMarkdown() || els.noteRawMarkdown?.value || "";
+    void mountNotesEditor({
+      element: els.noteEditorMount,
+      toolbar: els.noteToolbar,
+      rawToggle: els.noteRawToggle,
+      rawArea: els.noteRawMarkdown,
+      initialMarkdown: md,
+      enableMath: Boolean(settings.latex),
+      onChange: () => scheduleNoteAutosave(),
+    }).catch(() => {});
+  }
 }
 
 function updateThemeContrastHint() {
@@ -916,19 +971,19 @@ function formatTime(ms) {
 }
 
 function formatClock(iso) {
-  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return formatLocaleTime(iso);
 }
 
 function formatDayHeading(dayKey) {
   const [y, m, d] = dayKey.split("-").map(Number);
   const date = new Date(y, m - 1, d);
-  const label = date.toLocaleDateString("pt-BR", {
+  const label = new Intl.DateTimeFormat(getLocale(), {
     weekday: "short",
     day: "2-digit",
     month: "short",
     year: "numeric",
-  });
-  return dayKey === todayKey() ? `Hoje · ${label}` : label;
+  }).format(date);
+  return dayKey === todayKey() ? t("history.todayPrefix", { label }) : label;
 }
 
 function escapeHtml(text) {
@@ -1050,7 +1105,7 @@ function updateDocumentTitle() {
   }
   const timer = typeof getActiveTimer === "function" ? getActiveTimer() : null;
   const scheduled = activeScheduledId ? scheduledCache.find((s) => s.id === activeScheduledId) : null;
-  const subject = scheduled?.subject || timer?.subject || timer?.name || "";
+  const subject = localizedUserLabel(scheduled?.subject || timer?.subject || timer?.name || "", "stage.studyDefault");
   const label = phase === "focus" && subject ? subject : phaseLabel();
   document.title = t("app.title.running", { clock, label, phase: label });
 }
@@ -1122,11 +1177,11 @@ function formatScheduledWhen(block, { isDue = false } = {}) {
   const mins = Math.max(5, Math.round((end - start) / 60000));
   const todays = startOfDay(new Date()).getTime() === startOfDay(start).getTime();
   const dayLabel = todays
-    ? "Hoje"
-    : start.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" });
-  const time = start.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  if (isDue) return `Agora · ${mins} min`;
-  return `${dayLabel} às ${time} · ${mins} min`;
+    ? t("history.todayLabel")
+    : new Intl.DateTimeFormat(getLocale(), { weekday: "short", day: "2-digit", month: "short" }).format(start);
+  const time = formatLocaleTime(start);
+  if (isDue) return t("stage.whenDue", { mins });
+  return t("stage.whenAt", { day: dayLabel, time, mins });
 }
 
 function resolveSessionNote() {
@@ -1160,7 +1215,7 @@ function renderStageNotePanel(note, linksExtra = []) {
     els.stageRunNoteEditor.hidden = !showEditor;
     if (showEditor && document.activeElement !== els.stageRunNoteEditor) {
       els.stageRunNoteEditor.value = note?.body || "";
-      els.stageRunNoteEditor.placeholder = t("stage.noteEmptyInvite") || "Escreva o que importa nesta sessão…";
+      els.stageRunNoteEditor.placeholder = t("stage.noteEmptyInvite");
     }
   }
   if (els.stageNoteEdit) {
@@ -1194,7 +1249,7 @@ function renderStudyStage() {
       els.stageNext.hidden = false;
       const isDue = Boolean(due && due.id === next.id);
       if (els.stageNextKicker) els.stageNextKicker.textContent = isDue ? t("stage.now") : t("stage.nextSession");
-      if (els.stageNextSubject) els.stageNextSubject.textContent = next.subject || t("stage.studyDefault");
+      if (els.stageNextSubject) els.stageNextSubject.textContent = localizedUserLabel(next.subject);
       if (els.stageNextGoal) els.stageNextGoal.textContent = next.title || "";
       if (els.stageNextWhen) els.stageNextWhen.textContent = formatScheduledWhen(next, { isDue });
       const note = next.noteId ? notesCache.find((n) => n.id === next.noteId && !n.deletedAt) : null;
@@ -1216,7 +1271,7 @@ function renderStudyStage() {
 
   const timer = getActiveTimer();
   const scheduled = activeScheduledId ? scheduledCache.find((s) => s.id === activeScheduledId) : null;
-  const subject = scheduled?.subject || timer?.subject || timer?.name || t("stage.studyDefault");
+  const subject = localizedUserLabel(scheduled?.subject || timer?.subject || timer?.name || "");
   const goal = els.taskLabel?.value?.trim() || scheduled?.title || "";
   if (els.stageRunSubject) els.stageRunSubject.textContent = subject;
   if (els.stageRunGoal) els.stageRunGoal.textContent = goal || t("stage.noGoal");
@@ -1229,7 +1284,7 @@ function renderStudyStage() {
   }
   if (els.sessionPlanRunning) {
     els.sessionPlanRunning.hidden = !busy;
-    if (busy) els.sessionPlanRunning.textContent = planSummary(getEffectivePlan());
+    if (busy) els.sessionPlanRunning.textContent = localizedPlanSummary(getEffectivePlan());
   }
 
   // Upcoming block preview in the running aside (skip the active scheduled one).
@@ -1268,13 +1323,13 @@ function renderSubjectsRail() {
       const count = counts.get(timer.id) || 0;
       const subtitle =
         timer.subject && timer.subject !== timer.name
-          ? timer.subject
+          ? localizedUserLabel(timer.subject)
           : t(count === 1 ? "stage.focusCount" : "stage.focusCount_other", { count });
       return `<div class="subject-row${active ? " is-active" : ""}" style="--timer-color:${escapeHtml(timer.color || TIMER_COLORS[0])}">
         <button type="button" class="subject-chip" data-select-timer="${timer.id}">
           <span class="subject-swatch" aria-hidden="true"></span>
           <span class="subject-copy">
-            <strong>${escapeHtml(timer.name || t("subjects.title"))}</strong>
+            <strong>${escapeHtml(localizedUserLabel(timer.name, "subjects.title"))}</strong>
             <span class="entry-meta">${escapeHtml(subtitle)}</span>
           </span>
         </button>
@@ -1505,7 +1560,7 @@ function updateActiveTimerChip() {
     return;
   }
   els.activeTimerChip.hidden = false;
-  els.activeTimerChip.textContent = timer.subject || timer.name;
+  els.activeTimerChip.textContent = localizedUserLabel(timer.subject || timer.name);
   els.activeTimerChip.style.setProperty("--timer-chip-color", timer.color || TIMER_COLORS[0]);
 }
 
@@ -1536,16 +1591,16 @@ function applySessionPlan(plan, { reset = true, remember = false } = {}) {
 
 function renderSessionPlan() {
   const plan = getEffectivePlan();
-  if (els.sessionPlanSummary) els.sessionPlanSummary.textContent = planSummary(plan);
+  if (els.sessionPlanSummary) els.sessionPlanSummary.textContent = localizedPlanSummary(plan);
   if (els.sessionPlanRunning) {
     const busy = running || (remainingMs > 0 && remainingMs < durationMs && phase === "focus");
     els.sessionPlanRunning.hidden = !busy;
-    if (busy) els.sessionPlanRunning.textContent = planSummary(plan);
+    if (busy) els.sessionPlanRunning.textContent = localizedPlanSummary(plan);
   }
   if (els.sessionPlanPresets) {
     els.sessionPlanPresets.innerHTML = SESSION_PRESETS.map((preset) => {
       const active = plan.id === preset.id;
-      return `<button type="button" class="session-plan-chip${active ? " is-active" : ""}" data-session-preset="${preset.id}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(preset.label)}</button>`;
+      return `<button type="button" class="session-plan-chip${active ? " is-active" : ""}" data-session-preset="${preset.id}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(t(`session.preset.${preset.id}`))}</button>`;
     }).join("");
   }
   const recent = loadRecentPlans().filter((p) => p.custom);
@@ -1558,7 +1613,7 @@ function renderSessionPlan() {
       els.sessionPlanRecent.innerHTML = `<span class="session-plan-recent-label">${escapeHtml(t("session.recent"))}</span>${recent
         .map(
           (p) =>
-            `<button type="button" class="session-plan-chip session-plan-chip-recent${plan.id === p.id ? " is-active" : ""}" data-session-recent="${escapeHtml(p.id)}" data-focus="${p.focus}" data-break="${p.shortBreak}" data-long="${p.longBreak}" data-cycles="${p.sessionsUntilLong}" data-nobreak="${p.noBreak ? "1" : "0"}">${escapeHtml(p.label)}</button>`
+            `<button type="button" class="session-plan-chip session-plan-chip-recent${plan.id === p.id ? " is-active" : ""}" data-session-recent="${escapeHtml(p.id)}" data-focus="${p.focus}" data-break="${p.shortBreak}" data-long="${p.longBreak}" data-cycles="${p.sessionsUntilLong}" data-nobreak="${p.noBreak ? "1" : "0"}">${escapeHtml(localizedPlanLabel(p))}</button>`
         )
         .join("")}`;
     }
@@ -1748,14 +1803,14 @@ async function skip() {
 }
 
 function populateSoundSelects() {
-  const soundItems = SOUND_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }));
+  const soundItems = SOUND_OPTIONS.map((opt) => ({ value: opt.id, label: t(`sound.${opt.id}`) || opt.label }));
   syncNeuMenu(els.settingFocusSound, els.settingFocusSoundBtn, els.settingFocusSoundMenu, soundItems, settings.focusSound);
   syncNeuMenu(els.settingBreakSound, els.settingBreakSoundBtn, els.settingBreakSoundMenu, soundItems, settings.breakSound);
   syncNeuMenu(
     els.settingVibratePattern,
     els.settingVibratePatternBtn,
     els.settingVibratePatternMenu,
-    VIBRATE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label })),
+    VIBRATE_OPTIONS.map((opt) => ({ value: opt.id, label: t(`vibrate.${opt.id}`) || opt.label })),
     settings.vibratePattern
   );
 }
@@ -1938,12 +1993,12 @@ function renderHistory() {
   const parts = [];
   for (const [dayKey, items] of groups) {
     const dayFocus = focusTotalsForRange(items, { fromKey: dayKey, toKey: dayKey });
-    const registrosLabel = items.length === 1 ? "1 registro" : `${items.length} registros`;
+    const registrosLabel = items.length === 1 ? t("history.recordsOne") : t("history.recordsMany", { count: items.length });
     parts.push(`
       <section class="history-day">
         <header class="history-day-header">
           <h3>${formatDayHeading(dayKey)}</h3>
-          <p>${dayFocus.count} focos · ${dayFocus.minutes} min · ${registrosLabel}</p>
+          <p>${escapeHtml(t("history.daySummary", { count: dayFocus.count, minutes: dayFocus.minutes, records: registrosLabel }))}</p>
         </header>
         <ul class="history-entries">
           ${items
@@ -1956,7 +2011,7 @@ function renderHistory() {
                 ? `<ul class="entry-notes">${linked
                     .map(
                       (n) =>
-                        `<li><button type="button" class="linkish" data-open-note="${n.id}">${escapeHtml(n.title || "Sem título")}</button></li>`
+                        `<li><button type="button" class="linkish" data-open-note="${n.id}">${escapeHtml(n.title || t("notes.untitled"))}</button></li>`
                     )
                     .join("")}</ul>`
                 : "";
@@ -1966,11 +2021,11 @@ function renderHistory() {
                     <strong>${typeLabel(item.type)}</strong>
                     <span class="entry-status">${statusLabel(item.status)}</span>
                     ${label}
-                    <span class="entry-meta">${formatClock(item.start)}–${formatClock(item.end)} · ${mins} min (planejado ${planned})</span>
+                    <span class="entry-meta">${escapeHtml(t("history.planned", { start: formatClock(item.start), end: formatClock(item.end), mins, planned }))}</span>
                     ${notesHtml}
                   </div>
                   <div class="entry-actions">
-                    <button type="button" class="btn btn-ghost btn-compact" data-note-session="${item.id}">Nota</button>
+                    <button type="button" class="btn btn-ghost btn-compact" data-note-session="${item.id}">${escapeHtml(t("history.noteBtn"))}</button>
                     <button type="button" class="btn btn-ghost btn-compact" data-delete-id="${item.id}" aria-label="${escapeHtml(t("history.delete"))}">${escapeHtml(t("history.deleteBtn"))}</button>
                   </div>
                 </li>`;
@@ -2068,7 +2123,7 @@ async function exportNotesCsv() {
 
 async function exportNotesPdf() {
   await refreshCaches();
-  await exportNotesAsPdf(notesCache, "Todas as notas — SOS");
+  await exportNotesAsPdf(notesCache, t("notes.exportAll"));
 }
 
 async function exportAgendaCsv() {
@@ -2088,7 +2143,7 @@ async function exportXlsx() {
     });
     downloadBlob(blob, stampFilename("sos-planilha", "xlsx"));
   } catch (err) {
-    showToast(err instanceof Error ? err.message : "Falha ao gerar XLSX.", { tone: "error" });
+    showToast(err instanceof Error ? err.message : t("export.xlsxFail"), { tone: "error" });
   }
 }
 
@@ -2098,7 +2153,7 @@ async function exportDocsPdf() {
   const win = exportNotesDocumentsPdf(documentsCache, {
     timers: timersCache,
     renderMarkdown: (src) => renderNoteMarkdown(src),
-    title: "Documentos — SOS",
+    title: t("docs.exportTitle"),
     theme: theme === "dark" ? "dark" : "light",
   });
   if (!win) showToast(t("toast.allowPopups"), { tone: "warn" });
@@ -2118,7 +2173,7 @@ async function exportOdt() {
     const blob = await buildOdtBlob(docs);
     downloadBlob(blob, stampFilename("sos-texto", "odt"), "application/vnd.oasis.opendocument.text");
   } catch (err) {
-    showToast(err instanceof Error ? err.message : "Falha ao gerar ODT.", { tone: "error" });
+    showToast(err instanceof Error ? err.message : t("export.odtFail"), { tone: "error" });
   }
 }
 
@@ -2166,13 +2221,18 @@ async function onImportFileChange() {
       settings: parsed.settings,
       source: parsed.source,
     };
-    const timerPart = pendingImport.timers.length ? `, ${pendingImport.timers.length} timer(s)` : "";
-    els.importPreviewText.textContent = `${parsed.sessions.length} sessão(ões), ${parsed.notes.length} nota(s)${timerPart} (${parsed.source}).`;
+    const timerPart = pendingImport.timers.length ? t("import.timersPart", { count: pendingImport.timers.length }) : "";
+    els.importPreviewText.textContent = t("import.preview", {
+      sessions: parsed.sessions.length,
+      notes: parsed.notes.length,
+      timers: timerPart,
+      source: parsed.source,
+    });
     els.importApplySettings.disabled = !parsed.settings;
     els.importApplySettings.checked = Boolean(parsed.settings);
     els.importPreview.hidden = false;
   } catch (err) {
-    els.importError.textContent = err instanceof Error ? err.message : "Não foi possível ler o arquivo.";
+    els.importError.textContent = err instanceof Error ? err.message : t("import.readFail");
     els.importError.hidden = false;
   }
 }
@@ -2226,11 +2286,15 @@ async function importMerge() {
 
 async function importReplace() {
   if (!pendingImport) return;
-  const timerPart = pendingImport.timers?.length ? ` e ${pendingImport.timers.length} timer(s)` : "";
+  const timerPart = pendingImport.timers?.length ? t("import.timersPart", { count: pendingImport.timers.length }) : "";
   const ok = await uiConfirm({
-    title: "Substituir dados",
-    message: `Substituir dados locais por ${pendingImport.sessions.length} sessão(ões) e ${pendingImport.notes.length} nota(s)${timerPart}?`,
-    okLabel: "Substituir",
+    title: t("import.replaceTitle"),
+    message: t("import.replaceMessage", {
+      sessions: pendingImport.sessions.length,
+      notes: pendingImport.notes.length,
+      timers: timerPart,
+    }),
+    okLabel: t("import.replaceOk"),
     tone: "danger",
   });
   if (!ok) return;
@@ -2263,9 +2327,9 @@ async function onHistoryListClick(event) {
   const deleteId = target.getAttribute("data-delete-id");
   if (deleteId) {
     const ok = await uiConfirm({
-      title: "Excluir registro",
-      message: "Excluir este registro do histórico?",
-      okLabel: "Excluir",
+      title: t("history.deleteTitle"),
+      message: t("history.deleteMessage"),
+      okLabel: t("common.delete"),
       tone: "danger",
     });
     if (!ok) return;
@@ -2296,9 +2360,9 @@ async function onHistoryListClick(event) {
 async function clearAllHistory() {
   if (!sessionsCache.length && !notesCache.length) return;
   const ok = await uiConfirm({
-    title: "Limpar histórico",
-    message: "Apagar todo o histórico e notas? Esta ação marca os itens como excluídos.",
-    okLabel: "Apagar tudo",
+    title: t("history.clearTitle"),
+    message: t("history.clearMessage"),
+    okLabel: t("history.clearOk"),
     tone: "danger",
   });
   if (!ok) return;
@@ -2590,9 +2654,13 @@ async function handleAuthUser(user, { offerUpload = false } = {}) {
     const localCount = sessionsCache.length + notesCache.length + timersCache.length;
     if (localCount > 0) {
       const ok = await uiConfirm({
-        title: "Enviar dados locais",
-        message: `Encontramos ${sessionsCache.length} sessão(ões), ${notesCache.length} nota(s) e ${timersCache.length} timer(s) neste dispositivo. Enviar para a nuvem agora?`,
-        okLabel: "Enviar",
+        title: t("sync.uploadTitle"),
+        message: t("sync.uploadMessage", {
+          sessions: sessionsCache.length,
+          notes: notesCache.length,
+          timers: timersCache.length,
+        }),
+        okLabel: t("sync.uploadOk"),
       });
       markUploadOffered();
       if (ok) {
@@ -2800,7 +2868,7 @@ function fillNoteTimerOptions(selectedId = "") {
   for (const timer of timersCache) {
     items.push({
       value: timer.id,
-      label: timer.subject ? `${timer.name} · ${timer.subject}` : timer.name,
+      label: timer.subject ? `${localizedUserLabel(timer.name)} · ${localizedUserLabel(timer.subject)}` : localizedUserLabel(timer.name),
     });
   }
   syncNeuMenu(els.noteTimer, els.noteTimerBtn, els.noteTimerMenu, items, selectedId || "");
@@ -2832,8 +2900,7 @@ function buildNoteRecordFromEditor(overrides = {}) {
   const title =
     (els.noteTitle?.value || "").trim() ||
     existing?.title ||
-    t("notes.untitled") ||
-    "Sem título";
+    t("notes.untitled");
   return {
     id,
     sessionId: els.noteSession?.value || null,
@@ -2897,7 +2964,7 @@ async function startNoteEditor(note = {}) {
   // Optimistic list entry immediately (even before first keystroke/save).
   upsertOptimisticNote(
     buildNoteRecordFromEditor({
-      title: note.title || t("notes.untitled") || "Sem título",
+      title: note.title || t("notes.untitled"),
       body: note.body || "",
       timerId: note.timerId || activeTimerId || null,
       sessionId: note.sessionId || sessionSelected || null,
@@ -2943,7 +3010,7 @@ function notesFilterLabelFor(value) {
   if (value === "__none__") return t("notes.filter.none");
   const timer = timersCache.find((x) => x.id === value);
   if (!timer) return t("notes.filter.all");
-  return timer.subject ? `${timer.name} · ${timer.subject}` : timer.name;
+  return timer.subject ? `${localizedUserLabel(timer.name)} · ${localizedUserLabel(timer.subject)}` : localizedUserLabel(timer.name);
 }
 
 function fillNotesTimerFilterOptions() {
@@ -2963,7 +3030,7 @@ function fillNotesTimerFilterOptions() {
       .filter((x) => !x.archived && !x.deletedAt)
       .map((timer) => ({
         value: timer.id,
-        label: timer.subject ? `${timer.name} · ${timer.subject}` : timer.name,
+        label: timer.subject ? `${localizedUserLabel(timer.name)} · ${localizedUserLabel(timer.subject)}` : localizedUserLabel(timer.name),
       })),
   ];
   els.notesTimerFilterMenu.innerHTML = items
@@ -3044,7 +3111,7 @@ async function exportNotesAsPdf(notes, title) {
   const html = notesToPrintHtml(list, {
     timers: timersCache,
     renderMarkdown: (src) => renderNoteMarkdown(src),
-    title: title || "Notas — SOS",
+    title: title || t("notes.exportTitle"),
     theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
   });
   const win = openPrintHtml(html);
@@ -3083,9 +3150,9 @@ async function saveNote(event) {
 async function deleteCurrentNote() {
   if (!noteDraft.id) return;
   const ok = await uiConfirm({
-    title: "Excluir nota",
-    message: "Excluir esta nota?",
-    okLabel: "Excluir",
+    title: t("notes.deleteTitle"),
+    message: t("notes.deleteMessage"),
+    okLabel: t("common.delete"),
     tone: "danger",
   });
   if (!ok) return;
@@ -3117,11 +3184,11 @@ function hideDocumentEditor() {
 
 function fillDocumentTimerOptions(selectedId = "") {
   if (!els.documentTimer) return;
-  const items = [{ value: "", label: "Nenhuma" }];
+  const items = [{ value: "", label: t("common.none") }];
   for (const timer of timersCache.filter((x) => !x.archived && !x.deletedAt)) {
     items.push({
       value: timer.id,
-      label: timer.subject ? `${timer.name} · ${timer.subject}` : timer.name,
+      label: timer.subject ? `${localizedUserLabel(timer.name)} · ${localizedUserLabel(timer.subject)}` : localizedUserLabel(timer.name),
     });
   }
   syncNeuMenu(els.documentTimer, els.documentTimerBtn, els.documentTimerMenu, items, selectedId || "");
@@ -3132,7 +3199,7 @@ function docsFilterLabelFor(value) {
   if (value === "__none__") return t("notes.filter.none");
   const timer = timersCache.find((x) => x.id === value);
   if (!timer) return t("docs.filter.all");
-  return timer.subject ? `${timer.name} · ${timer.subject}` : timer.name;
+  return timer.subject ? `${localizedUserLabel(timer.name)} · ${localizedUserLabel(timer.subject)}` : localizedUserLabel(timer.name);
 }
 
 function fillDocumentsTimerFilterOptions() {
@@ -3151,7 +3218,7 @@ function fillDocumentsTimerFilterOptions() {
       .filter((x) => !x.archived && !x.deletedAt)
       .map((timer) => ({
         value: timer.id,
-        label: timer.subject ? `${timer.name} · ${timer.subject}` : timer.name,
+        label: timer.subject ? `${localizedUserLabel(timer.name)} · ${localizedUserLabel(timer.subject)}` : localizedUserLabel(timer.name),
       })),
   ];
   els.documentsTimerFilterMenu.innerHTML = items
@@ -3202,7 +3269,7 @@ function renderDocumentBacklinks(doc) {
   els.documentBacklinksList.innerHTML = rows
     .map((r) => {
       const kind = r.from.kind || "note";
-      return `<li><button type="button" class="linkish" data-open-wiki="${kind}:${r.from.id}">${escapeHtml(r.from.title || "Sem título")}</button> <span class="entry-meta">${kind === "document" ? "documento" : "nota"}</span></li>`;
+      return `<li><button type="button" class="linkish" data-open-wiki="${kind}:${r.from.id}">${escapeHtml(r.from.title || t("notes.untitled"))}</button> <span class="entry-meta">${kind === "document" ? escapeHtml(t("docs.kindDocument")) : escapeHtml(t("docs.kindNote"))}</span></li>`;
     })
     .join("");
 }
@@ -3261,8 +3328,7 @@ function buildDocumentRecordFromEditor(overrides = {}) {
   const title =
     (els.documentTitle?.value || "").trim() ||
     existing?.title ||
-    t("docs.untitled") ||
-    "Documento";
+    t("docs.untitled");
   return {
     id,
     title,
@@ -3327,7 +3393,7 @@ function startDocumentEditor(doc = {}) {
   if (help) help.hidden = true;
   upsertOptimisticDocument(
     buildDocumentRecordFromEditor({
-      title: doc.title || t("docs.untitled") || "Documento",
+      title: doc.title || t("docs.untitled"),
       body: doc.body || "",
       timerId: doc.timerId || els.documentTimer?.value || null,
     })
@@ -3353,11 +3419,11 @@ function renderDocumentsList() {
           return `
         <article class="note-card document-card">
           <header>
-            <h3>${escapeHtml(d.title || "Documento")}</h3>
+            <h3>${escapeHtml(d.title || t("docs.untitled"))}</h3>
           </header>
           <div class="markdown-body note-snippet">${renderNoteMarkdown(snippet)}</div>
           <div class="import-actions">
-            <button type="button" class="btn btn-secondary btn-compact" data-edit-document="${d.id}">Abrir</button>
+            <button type="button" class="btn btn-secondary btn-compact" data-edit-document="${d.id}">${escapeHtml(t("common.open"))}</button>
           </div>
         </article>`;
         })
@@ -3407,9 +3473,9 @@ async function saveDocument(event) {
 async function deleteCurrentDocument() {
   if (!documentDraft.id) return;
   const ok = await uiConfirm({
-    title: "Excluir documento",
-    message: "Excluir este documento?",
-    okLabel: "Excluir",
+    title: t("docs.deleteTitle"),
+    message: t("docs.deleteMessage"),
+    okLabel: t("common.delete"),
     tone: "danger",
   });
   if (!ok) return;
@@ -3483,11 +3549,11 @@ async function copyDocumentPermalink() {
   const end = area.selectionEnd || 0;
   const quote = area.value.slice(start, end).trim() || area.value.split("\n").find((l) => l.trim()) || "";
   if (!quote) {
-    showToast("Selecione um trecho para criar o permalink.", { tone: "warn" });
+    showToast(t("docs.selectPassage"), { tone: "warn" });
     return;
   }
   const blockId = createId().slice(0, 8);
-  const title = els.documentTitle?.value?.trim() || "Documento";
+  const title = els.documentTitle?.value?.trim() || t("docs.untitled");
   area.value = ensureBlockAnchor(area.value, quote, blockId);
   documentDraft.annotations = [
     ...(documentDraft.annotations || []),
@@ -3498,7 +3564,7 @@ async function copyDocumentPermalink() {
   const link = `[[${title}^${blockId}]]`;
   try {
     await navigator.clipboard.writeText(link);
-    showToast(`Permalink copiado: ${link}`, { tone: "success" });
+    showToast(t("docs.permalinkCopied", { link }), { tone: "success" });
   } catch {
     showToast(link, { tone: "success" });
   }
@@ -3506,16 +3572,9 @@ async function copyDocumentPermalink() {
 
 /* -------------------- Timers -------------------- */
 
-const TIMER_ICON_LABELS = {
-  circle: "Círculo",
-  book: "Livro",
-  code: "Código",
-  flask: "Laboratório",
-  pen: "Caneta",
-  music: "Música",
-  bolt: "Raio",
-  leaf: "Folha",
-};
+function timerIconItems() {
+  return TIMER_ICONS.map((icon) => ({ value: icon, label: timerIconLabel(icon) }));
+}
 
 async function selectActiveTimer(id, { reset = true, applySettings = true } = {}) {
   const timer = timersCache.find((t) => t.id === id) || (await getTimer(id));
@@ -3547,7 +3606,7 @@ function ensureTimerEditorChrome() {
   if (els.timerColorSwatches && !els.timerColorSwatches.dataset.ready) {
     els.timerColorSwatches.innerHTML = TIMER_COLORS.map(
       (color) =>
-        `<button type="button" class="timer-swatch" data-color="${color}" style="--swatch:${color}" aria-label="Cor ${color}"></button>`
+        `<button type="button" class="timer-swatch" data-color="${color}" style="--swatch:${color}" aria-label="${escapeHtml(t("subjects.colorAria", { color }))}"></button>`
     ).join("");
     els.timerColorSwatches.dataset.ready = "1";
   }
@@ -3555,7 +3614,7 @@ function ensureTimerEditorChrome() {
     els.timerIcon,
     els.timerIconBtn,
     els.timerIconMenu,
-    TIMER_ICONS.map((icon) => ({ value: icon, label: TIMER_ICON_LABELS[icon] || icon })),
+    timerIconItems(),
     els.timerIcon?.value || "circle"
   );
 }
@@ -3591,7 +3650,7 @@ function startTimerEditor(timer = null) {
     els.timerIcon,
     els.timerIconBtn,
     els.timerIconMenu,
-    TIMER_ICONS.map((icon) => ({ value: icon, label: TIMER_ICON_LABELS[icon] || icon })),
+    timerIconItems(),
     iconValue
   );
   els.timerFocus.value = String(Math.max(1, Math.round((base.focusSeconds || 1500) / 60)));
@@ -3606,35 +3665,35 @@ function startTimerEditor(timer = null) {
 function renderTimersList() {
   if (!els.timersList) return;
   if (!timersCache.length) {
-    els.timersList.innerHTML = `<p class="history-empty">Nenhum timer ainda.</p>`;
+    els.timersList.innerHTML = `<p class="history-empty">${escapeHtml(t("subjects.emptyTimers"))}</p>`;
     return;
   }
   els.timersList.innerHTML = timersCache
-    .map((t, index) => {
-      const active = t.id === activeTimerId;
-      const subject = t.subject ? `<span class="entry-meta">${escapeHtml(t.subject)}</span>` : "";
+    .map((timer, index) => {
+      const active = timer.id === activeTimerId;
+      const subject = timer.subject ? `<span class="entry-meta">${escapeHtml(localizedUserLabel(timer.subject))}</span>` : "";
       return `
-        <article class="timer-card${active ? " is-active" : ""}" data-timer-id="${t.id}" draggable="true" style="--timer-color:${escapeHtml(t.color || TIMER_COLORS[0])}">
-          <button type="button" class="timer-drag-handle" data-drag-handle aria-label="Arrastar para reordenar" title="Arrastar para reordenar">
+        <article class="timer-card${active ? " is-active" : ""}" data-timer-id="${timer.id}" draggable="true" style="--timer-color:${escapeHtml(timer.color || TIMER_COLORS[0])}">
+          <button type="button" class="timer-drag-handle" data-drag-handle aria-label="${escapeHtml(t("subjects.dragReorder"))}" title="${escapeHtml(t("subjects.dragReorder"))}">
             <span aria-hidden="true">⋮⋮</span>
           </button>
-          <button type="button" class="timer-select" data-select-timer="${t.id}" aria-pressed="${active}">
+          <button type="button" class="timer-select" data-select-timer="${timer.id}" aria-pressed="${active}">
             <span class="timer-card-swatch" aria-hidden="true"></span>
             <span class="timer-card-copy">
-              <strong>${escapeHtml(t.name || "Timer")}</strong>
-              ${subject}
-              <span class="entry-meta">${Math.round((t.focusSeconds || 1500) / 60)} / ${Math.round((t.shortBreakSeconds || 300) / 60)} / ${Math.round((t.longBreakSeconds || 900) / 60)} min</span>
+              <strong>${escapeHtml(localizedUserLabel(timer.name, "timer.fallback"))}</strong>
+              ${timer.subject ? `<span class="entry-meta">${escapeHtml(localizedUserLabel(timer.subject))}</span>` : ""}
+              <span class="entry-meta">${Math.round((timer.focusSeconds || 1500) / 60)} / ${Math.round((timer.shortBreakSeconds || 300) / 60)} / ${Math.round((timer.longBreakSeconds || 900) / 60)} min</span>
             </span>
-            ${active ? `<span class="timer-active-badge">Ativo</span>` : ""}
+            ${active ? `<span class="timer-active-badge">${escapeHtml(t("subjects.active"))}</span>` : ""}
           </button>
           <div class="timer-card-actions">
-            <button type="button" class="btn btn-ghost btn-compact" data-move-timer="up" data-timer-id="${t.id}" ${index === 0 ? "disabled" : ""} aria-label="Mover para cima" title="Mover para cima">↑</button>
-            <button type="button" class="btn btn-ghost btn-compact" data-move-timer="down" data-timer-id="${t.id}" ${index === timersCache.length - 1 ? "disabled" : ""} aria-label="Mover para baixo" title="Mover para baixo">↓</button>
+            <button type="button" class="btn btn-ghost btn-compact" data-move-timer="up" data-timer-id="${timer.id}" ${index === 0 ? "disabled" : ""} aria-label="${escapeHtml(t("subjects.moveUp"))}" title="${escapeHtml(t("subjects.moveUp"))}">↑</button>
+            <button type="button" class="btn btn-ghost btn-compact" data-move-timer="down" data-timer-id="${timer.id}" ${index === timersCache.length - 1 ? "disabled" : ""} aria-label="${escapeHtml(t("subjects.moveDown"))}" title="${escapeHtml(t("subjects.moveDown"))}">↓</button>
             <details class="timer-menu">
-              <summary class="btn btn-ghost btn-compact" aria-label="Mais ações">⋯</summary>
+              <summary class="btn btn-ghost btn-compact" aria-label="${escapeHtml(t("common.moreActions"))}">⋯</summary>
               <div class="timer-menu-pop" role="menu">
-                <button type="button" role="menuitem" data-edit-timer="${t.id}">Editar</button>
-                <button type="button" role="menuitem" class="danger" data-archive-timer="${t.id}">Arquivar</button>
+                <button type="button" role="menuitem" data-edit-timer="${timer.id}">${escapeHtml(t("common.edit"))}</button>
+                <button type="button" role="menuitem" class="danger" data-archive-timer="${timer.id}">${escapeHtml(t("subjects.archive"))}</button>
               </div>
             </details>
           </div>
@@ -3684,13 +3743,13 @@ async function saveTimer(event) {
 async function archiveCurrentTimer() {
   if (!timerDraft.id) return;
   if (timersCache.length <= 1) {
-    await uiAlert({ title: "Timers", message: "Mantenha pelo menos um timer ativo." });
+    await uiAlert({ title: t("subjects.title"), message: t("timer.keepOne") });
     return;
   }
   const ok = await uiConfirm({
-    title: "Arquivar timer",
-    message: "Arquivar este timer? Ele deixa de aparecer na lista.",
-    okLabel: "Arquivar",
+    title: t("timer.archiveTitle"),
+    message: t("timer.archiveMessage"),
+    okLabel: t("subjects.archive"),
     tone: "danger",
   });
   if (!ok) return;
@@ -3750,9 +3809,10 @@ async function onTimersListClick(event) {
     const timer = timersCache.find((t) => t.id === archiveId);
     if (!timer) return;
     const ok = await uiConfirm({
-      title: "Arquivar timer",
-      message: `Arquivar “${timer.name || "Timer"}”?`,
-      confirmLabel: "Arquivar",
+      title: t("timer.archiveTitle"),
+      message: t("timer.archiveNamed", { name: localizedUserLabel(timer.name, "timer.fallback") }),
+      okLabel: t("subjects.archive"),
+      tone: "danger",
       danger: true,
     });
     if (!ok) return;
@@ -3888,7 +3948,7 @@ function renderGcalCalendarChips(calendars) {
   const selected = new Set(loadSelectedCalendarIds());
   const list = calendars || [];
   if (!list.length) {
-    els.gcalCalendars.innerHTML = `<p class="history-hint">Nenhum calendário encontrado.</p>`;
+    els.gcalCalendars.innerHTML = `<p class="history-hint">${escapeHtml(t("agenda.noCalendars"))}</p>`;
     return;
   }
   els.gcalCalendars.innerHTML = list
@@ -3938,7 +3998,7 @@ function gcalEventsToBlocks(events) {
     const end = new Date(event.end || event.start);
     return {
       id: event.id,
-      title: event.title || "(sem título)",
+      title: event.title || t("docs.untitledParen"),
       start,
       end,
       color: event.color || "#9aa0a6",
@@ -4009,7 +4069,7 @@ function renderTimedBoard(days, blocks) {
     .map((day) => {
       const dayStart = startOfDay(day);
       const isToday = isSameDay(day, today);
-      return `<header class="agenda-day-head${isToday ? " is-today" : ""}" data-day="${dayStart.toISOString()}">${escapeHtml(formatAgendaDayHead(day))}</header>`;
+      return `<header class="agenda-day-head${isToday ? " is-today" : ""}" data-day="${dayStart.toISOString()}">${escapeHtml(formatAgendaDayHead(day, getLocale()))}</header>`;
     })
     .join("");
   const cols = days
@@ -4058,7 +4118,7 @@ function scrollAgendaToWorkingHours() {
 }
 
 function renderMonthBoard(range, blocks) {
-  const labels = weekdayLabels()
+  const labels = weekdayLabels(getLocale())
     .map((label) => `<div class="agenda-month-dow">${escapeHtml(label)}</div>`)
     .join("");
   const cells = range.days
@@ -4108,7 +4168,7 @@ async function loadGcalForRange(range) {
       calendarIds: loadSelectedCalendarIds(),
     });
     gcalEventsCache = events;
-    setGcalStatus(events.length ? `${events.length} evento(s) do Google` : "Google Agenda conectado", {
+    setGcalStatus(events.length ? t("agenda.gcalEvents", { count: events.length }) : t("agenda.gcalConnectedShort"), {
       tone: "success",
     });
     updateGcalChrome();
@@ -4213,10 +4273,10 @@ function renderScheduleLinks() {
     ? links
         .map(
           (link, index) =>
-            `<div class="note-link-row"><a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title || link.url)}</a><button type="button" class="btn btn-ghost btn-compact" data-schedule-link-remove="${index}">Remover</button></div>`
+            `<div class="note-link-row"><a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title || link.url)}</a><button type="button" class="btn btn-ghost btn-compact" data-schedule-link-remove="${index}">${escapeHtml(t("notes.removeLink"))}</button></div>`
         )
         .join("")
-    : `<p class="history-hint">Nenhum material ainda.</p>`;
+    : `<p class="history-hint">${escapeHtml(t("schedule.noMaterials"))}</p>`;
 }
 
 function fillScheduleSelects(selectedTimerId = "", selectedNoteId = "") {
@@ -4224,9 +4284,9 @@ function fillScheduleSelects(selectedTimerId = "", selectedNoteId = "") {
     els.scheduleTimer,
     els.scheduleTimerBtn,
     els.scheduleTimerMenu,
-    [{ value: "", label: "Sem preset" }, ...timersCache.map((timer) => ({
+    [{ value: "", label: t("schedule.noPreset") }, ...timersCache.map((timer) => ({
       value: timer.id,
-      label: timer.name || timer.subject || "Matéria",
+      label: localizedUserLabel(timer.name || timer.subject, "subjects.fallback"),
     }))],
     selectedTimerId || ""
   );
@@ -4234,9 +4294,9 @@ function fillScheduleSelects(selectedTimerId = "", selectedNoteId = "") {
     els.scheduleNote,
     els.scheduleNoteBtn,
     els.scheduleNoteMenu,
-    [{ value: "", label: "Nenhuma" }, ...notesCache.map((note) => ({
+    [{ value: "", label: t("common.none") }, ...notesCache.map((note) => ({
       value: note.id,
-      label: note.title || "Sem título",
+      label: note.title || t("notes.untitled"),
     }))],
     selectedNoteId || ""
   );
@@ -4259,7 +4319,7 @@ function openScheduleModal({ id = null, startsAt, endsAt, timerId = null } = {})
       : new Date(start.getTime() + defaultFocusMinutes() * 60000);
   const duration = Math.max(5, Math.round((end.getTime() - start.getTime()) / 60000));
   scheduleDraft = { id: existing?.id || null, links: existing?.links ? [...existing.links] : [] };
-  if (els.scheduleTitle) els.scheduleTitle.textContent = existing ? "Editar bloco de estudo" : "Novo bloco de estudo";
+  if (els.scheduleTitle) els.scheduleTitle.textContent = existing ? t("schedule.edit") : t("schedule.new");
   if (els.scheduleId) els.scheduleId.value = existing?.id || "";
   fillScheduleSelects(existing?.timerId || timerId || getActiveTimer()?.id || "", existing?.noteId || "");
   if (els.scheduleSubject) els.scheduleSubject.value = existing?.subject || getActiveTimer()?.subject || getActiveTimer()?.name || "";
@@ -4293,7 +4353,7 @@ async function saveScheduleForm(event) {
   if (!title || !start || Number.isNaN(start.getTime())) {
     if (els.scheduleError) {
       els.scheduleError.hidden = false;
-      els.scheduleError.textContent = "Informe o objetivo e data/hora válidos (dd/mm/aaaa e HH:mm).";
+      els.scheduleError.textContent = t("schedule.invalid");
     }
     return;
   }
@@ -4325,9 +4385,9 @@ async function deleteScheduleFromForm() {
   const id = els.scheduleId?.value;
   if (!id) return;
   const ok = await uiConfirm({
-    title: "Excluir bloco",
-    message: "Excluir este bloco de estudo da agenda?",
-    okLabel: "Excluir",
+    title: t("schedule.deleteTitle"),
+    message: t("schedule.deleteMessage"),
+    okLabel: t("common.delete"),
     tone: "danger",
   });
   if (!ok) return;
@@ -4399,7 +4459,7 @@ function onAgendaBoardPointerUp() {
 async function renderAgenda() {
   if (!els.agendaBoard) return;
   const range = rangeForView(agendaView, agendaAnchor);
-  if (els.agendaHeading) els.agendaHeading.textContent = formatAgendaHeading(agendaView, range);
+  if (els.agendaHeading) els.agendaHeading.textContent = formatAgendaHeading(agendaView, range, getLocale());
   const timerMap = new Map(timersCache.map((t) => [t.id, t]));
   const sessionBlocks = sessionsToBlocks(sessionsCache, timerMap, range);
   const scheduledBlocks = scheduledToBlocks(scheduledCache, range);
@@ -4430,7 +4490,7 @@ function openAgendaDetail(blockId) {
   if (!els.agendaDetail) return;
   els.agendaDetail.hidden = false;
   if (els.agendaDetailTitle) els.agendaDetailTitle.textContent = block.title;
-  const when = `${block.start.toLocaleString("pt-BR")} – ${block.end.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  const when = `${formatDateTime(block.start)} – ${formatLocaleTime(block.end)}`;
   const relatedNotes = notesCache.filter(
     (n) =>
       (block.session && n.sessionId === block.session.id) ||
@@ -4440,30 +4500,30 @@ function openAgendaDetail(blockId) {
     ? `<ul class="agenda-related-notes">${relatedNotes
         .map(
           (n) =>
-            `<li><button type="button" class="linkish" data-agenda-open-note="${n.id}">${escapeHtml(n.title || "Sem título")}</button></li>`
+            `<li><button type="button" class="linkish" data-agenda-open-note="${n.id}">${escapeHtml(n.title || t("notes.untitled"))}</button></li>`
         )
         .join("")}</ul>`
-    : `<p class="history-hint">Nenhuma nota relacionada.</p>`;
+    : `<p class="history-hint">${escapeHtml(t("agenda.noRelatedNotes"))}</p>`;
   const sourceLabel =
     block.source === "gcal"
-      ? "Google Agenda"
+      ? t("agenda.sourceGcal")
       : block.source === "done"
-        ? "Concluída"
+        ? t("agenda.sourceDone")
         : block.source === "scheduled"
-          ? "Planejada"
-          : "Sessão de foco";
+          ? t("agenda.sourceScheduled")
+          : t("agenda.sourceFocus");
   const durationLabel = formatDurationShort(Math.max(0, block.end - block.start));
   const linkHtml =
     block.source === "gcal" && block.htmlLink
-      ? `<p><a href="${escapeHtml(block.htmlLink)}" target="_blank" rel="noopener noreferrer">Abrir no Google Agenda</a></p>`
+      ? `<p><a href="${escapeHtml(block.htmlLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("agenda.openGcal"))}</a></p>`
       : "";
   els.agendaDetailBody.innerHTML = `
     <p class="entry-meta">${escapeHtml(sourceLabel)} · ${escapeHtml(durationLabel)}</p>
     <p>${escapeHtml(when)}</p>
-    ${block.subject ? `<p>Assunto: <strong>${escapeHtml(block.subject)}</strong></p>` : ""}
-    ${block.session?.label ? `<p>Objetivo: <strong>${escapeHtml(block.session.label)}</strong></p>` : ""}
+    ${block.subject ? `<p>${escapeHtml(t("agenda.subjectLine"))}<strong>${escapeHtml(block.subject)}</strong></p>` : ""}
+    ${block.session?.label ? `<p>${escapeHtml(t("agenda.goalLine"))}<strong>${escapeHtml(block.session.label)}</strong></p>` : ""}
     ${linkHtml}
-    <h4>Notas relacionadas</h4>
+    <h4>${escapeHtml(t("agenda.relatedNotes"))}</h4>
     ${notesHtml}
   `;
 }
@@ -4473,7 +4533,7 @@ async function handleGcalConnect() {
     openAuthModal({ view: "main", mode: "signin" });
     return;
   }
-  setGcalStatus("Conectando Google Agenda…");
+  setGcalStatus(t("agenda.gcalConnecting"));
   try {
     const result = await connectGoogleCalendar();
     if (result?.redirected) return;
@@ -4482,7 +4542,7 @@ async function handleGcalConnect() {
     if (els.gcalToggle) els.gcalToggle.checked = true;
     const email = currentUser?.email || currentUser?.user_metadata?.email || "";
     if (email) setGcalAccountEmail(email);
-    setGcalStatus("Google Agenda conectado.", { tone: "success" });
+    setGcalStatus(t("agenda.gcalConnected"), { tone: "success" });
     updateGcalChrome();
     if (!els.agendaPanel.hidden) await renderAgenda();
   } catch (err) {
@@ -4498,15 +4558,15 @@ async function handleGcalReconnect() {
 
 async function handleGcalDisconnect() {
   const ok = await uiConfirm({
-    title: "Desconectar Google Agenda",
-    message: "Remover a conexão com o Google Agenda neste dispositivo?",
-    confirmLabel: "Desconectar",
-    danger: true,
+    title: t("agenda.gcalDisconnectTitle"),
+    message: t("agenda.gcalDisconnectMessage"),
+    okLabel: t("agenda.gcalDisconnect"),
+    tone: "danger",
   });
   if (!ok) return;
   disconnectGoogleCalendar();
   if (els.gcalToggle) els.gcalToggle.checked = false;
-  setGcalStatus("Google Agenda desconectado.", { tone: "info" });
+  setGcalStatus(t("agenda.gcalDisconnected"), { tone: "info" });
   updateGcalChrome();
   if (!els.agendaPanel.hidden) await renderAgenda();
 }
@@ -4887,7 +4947,7 @@ wireNeuMenu("#timer-icon-wrap", {
       els.timerIcon,
       els.timerIconBtn,
       els.timerIconMenu,
-      TIMER_ICONS.map((icon) => ({ value: icon, label: TIMER_ICON_LABELS[icon] || icon })),
+      timerIconItems(),
       els.timerIcon?.value || "circle"
     ),
 });
@@ -5132,17 +5192,17 @@ els.authPasswordForm.addEventListener("submit", async (event) => {
       if (data?.user && !data.session) {
         setStatus(
           els.authStatus,
-          "Conta criada! Confirme seu e-mail pelo link que enviamos e depois entre.",
+          t("auth.createdConfirm"),
           { tone: "success" }
         );
-        showToast("Enviamos um e-mail de confirmação.", { tone: "success" });
+        showToast(t("auth.confirmEmailToast"), { tone: "success" });
         setAuthMode("signin");
         return;
       }
-      showToast("Conta criada. Bem-vindo!", { tone: "success" });
+      showToast(t("auth.createdWelcome"), { tone: "success" });
     } else {
       await signInWithPassword(email, password);
-      showToast("Login realizado.", { tone: "success" });
+      showToast(t("auth.signedIn"), { tone: "success" });
     }
   } catch (err) {
     const message = friendlyAuthError(err);
@@ -5155,8 +5215,8 @@ els.authMagicForm.addEventListener("submit", async (event) => {
   setStatus(els.authMagicStatus, "");
   try {
     await signInWithMagicLink(els.authMagicEmail.value);
-    setStatus(els.authMagicStatus, "Link enviado. Confira sua caixa de entrada.", { tone: "success" });
-    showToast("Link mágico enviado por e-mail.", { tone: "success" });
+    setStatus(els.authMagicStatus, t("auth.magicSentStatus"), { tone: "success" });
+    showToast(t("auth.magicSentToast"), { tone: "success" });
   } catch (err) {
     setStatus(els.authMagicStatus, friendlyAuthError(err), { tone: "error" });
   }
@@ -5169,10 +5229,10 @@ els.authForgotForm.addEventListener("submit", async (event) => {
     await requestPasswordReset(els.authForgotEmail.value);
     setStatus(
       els.authForgotStatus,
-      "Se o e-mail existir, enviaremos um link para redefinir a senha.",
+      t("auth.resetSentStatus"),
       { tone: "success" }
     );
-    showToast("Link de recuperação enviado.", { tone: "success" });
+    showToast(t("auth.resetSentToast"), { tone: "success" });
   } catch (err) {
     setStatus(els.authForgotStatus, friendlyAuthError(err), { tone: "error" });
   }
@@ -5183,8 +5243,8 @@ els.authRecoveryForm.addEventListener("submit", async (event) => {
   setStatus(els.authRecoveryStatus, "");
   try {
     await updatePassword(els.authNewPassword.value);
-    setStatus(els.authRecoveryStatus, "Senha atualizada. Você já pode usar o app.", { tone: "success" });
-    showToast("Senha redefinida com sucesso.", { tone: "success" });
+    setStatus(els.authRecoveryStatus, t("auth.passwordUpdated"), { tone: "success" });
+    showToast(t("auth.passwordResetOk"), { tone: "success" });
     setTimeout(() => closeAuthModal(), 900);
   } catch (err) {
     setStatus(els.authRecoveryStatus, friendlyAuthError(err), { tone: "error" });
@@ -5200,7 +5260,7 @@ els.btnSignOut.addEventListener("click", async () => {
   await signOut();
   currentUser = null;
   renderAccount();
-  showToast("Você saiu da conta.", { tone: "info" });
+  showToast(t("auth.signedOut"), { tone: "info" });
 });
 els.btnSyncNow.addEventListener("click", () => {
   closeAccountMenu();
@@ -5210,7 +5270,7 @@ els.btnUploadLocal.addEventListener("click", async () => {
   closeAccountMenu();
   try {
     const result = await uploadAllLocal({ settings: { ...settings, _updatedAt: settingsUpdatedAt } });
-    showToast(`Enviado: ${result.sessions} sessões, ${result.notes} notas.`, { tone: "success" });
+    showToast(t("auth.uploaded", { sessions: result.sessions, notes: result.notes }), { tone: "success" });
     renderAccount();
   } catch (err) {
     showToast(friendlyAuthError(err), { tone: "error" });
@@ -5254,10 +5314,10 @@ els.documentsEditorBack?.addEventListener("click", () => {
   hideDocumentEditor();
 });
 els.notesExportPdf?.addEventListener("click", async () => {
-  await exportNotesAsPdf(currentFilteredNotes(), "Notas filtradas — SOS");
+  await exportNotesAsPdf(currentFilteredNotes(), t("notes.exportFiltered"));
 });
 els.noteExportPdf?.addEventListener("click", async () => {
-  const title = els.noteTitle?.value?.trim() || "Nota";
+  const title = els.noteTitle?.value?.trim() || t("stage.noteFallback");
   const body = getMarkdown() || els.noteRawMarkdown?.value || "";
   const timerId = els.noteTimer?.value || activeTimerId || null;
   await exportNotesAsPdf(
@@ -5324,7 +5384,7 @@ els.notesList.addEventListener("click", (event) => {
   const pdfId = target.getAttribute("data-pdf-note");
   if (pdfId) {
     const note = notesCache.find((n) => n.id === pdfId);
-    if (note) void exportNotesAsPdf([note], note.title || "Nota");
+    if (note) void exportNotesAsPdf([note], note.title || t("stage.noteFallback"));
     return;
   }
   const id = target.getAttribute("data-edit-note");
@@ -5337,7 +5397,7 @@ els.noteLinkAdd.addEventListener("click", () => {
   const title = els.noteLinkTitle.value.trim();
   const url = els.noteLinkUrl.value.trim();
   if (!title || !isSafeHttpUrl(url)) {
-    els.noteLinkError.textContent = "Informe um título e uma URL http(s) válida.";
+    els.noteLinkError.textContent = t("notes.linkError");
     els.noteLinkError.hidden = false;
     return;
   }
@@ -5448,9 +5508,9 @@ els.documentUpload?.addEventListener("change", async () => {
     await refreshCaches();
     renderDocumentsList();
     scheduleSync();
-    showToast("Documento importado.", { tone: "success" });
+    showToast(t("docs.imported"), { tone: "success" });
   } catch (err) {
-    showToast(err instanceof Error ? err.message : "Falha ao ler o arquivo.", { tone: "error" });
+    showToast(err instanceof Error ? err.message : t("docs.readFail"), { tone: "error" });
   } finally {
     els.documentUpload.value = "";
   }
@@ -5461,7 +5521,7 @@ els.documentsExportZip?.addEventListener("click", async () => {
     const blob = await exportObsidianZip(documentsCache, { notes: notesCache, includeNotes: true });
     downloadBlob(blob, stampFilename("sos-obsidian", "zip"), "application/zip");
   } catch (err) {
-    showToast(err instanceof Error ? err.message : "Falha ao exportar zip.", { tone: "error" });
+    showToast(err instanceof Error ? err.message : t("docs.exportZipFail"), { tone: "error" });
   }
 });
 els.documentsImportZip?.addEventListener("click", () => els.documentsZipInput?.click());
@@ -5487,9 +5547,9 @@ els.documentsZipInput?.addEventListener("change", async () => {
     await refreshCaches();
     renderDocumentsList();
     scheduleSync();
-    showToast(`${docs.length} documento(s) importado(s).`, { tone: "success" });
+    showToast(t("docs.importedCount", { count: docs.length }), { tone: "success" });
   } catch (err) {
-    showToast(err instanceof Error ? err.message : "Falha ao importar zip.", { tone: "error" });
+    showToast(err instanceof Error ? err.message : t("docs.importZipFail"), { tone: "error" });
   } finally {
     els.documentsZipInput.value = "";
   }
@@ -5624,9 +5684,9 @@ els.agendaRangeToggle?.addEventListener("click", async () => {
   agendaFullDay = !agendaFullDay;
   els.agendaRangeToggle.setAttribute("aria-pressed", agendaFullDay ? "true" : "false");
   if (els.agendaRangeLabel) {
-    els.agendaRangeLabel.textContent = agendaFullDay ? "Horas: 00–24" : "Horas: 06–23";
+    els.agendaRangeLabel.textContent = agendaFullDay ? t("agenda.hoursFull") : t("agenda.hoursWork");
   } else {
-    els.agendaRangeToggle.textContent = agendaFullDay ? "Horas: 00–24" : "Horas: 06–23";
+    els.agendaRangeToggle.textContent = agendaFullDay ? t("agenda.hoursFull") : t("agenda.hoursWork");
   }
   await renderAgenda();
 });
@@ -5690,7 +5750,7 @@ els.scheduleLinkAdd?.addEventListener("click", () => {
   if (!title || !isSafeHttpUrl(url)) {
     if (els.scheduleLinkError) {
       els.scheduleLinkError.hidden = false;
-      els.scheduleLinkError.textContent = "Informe título e URL http(s) válida.";
+      els.scheduleLinkError.textContent = t("schedule.linkError");
     }
     return;
   }
@@ -5763,7 +5823,7 @@ bindStageSplitter();
 syncWritingFocusButton();
 
 applyTheme();
-applyDomI18n(document);
+applyLocale(getLocale());
 els.ring.style.strokeDasharray = `${CIRCUMFERENCE}`;
 resetPhaseTiming();
 registerServiceWorker();

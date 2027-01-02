@@ -1,13 +1,14 @@
 /** Print / PDF helpers for notes (browser print → Save as PDF). */
 
 import { escapeHtml } from "./markdown.js";
+import { formatDateTime, t } from "./i18n.js";
 
 /**
  * @param {string} bodyHtml
  * @param {{ title?: string, meta?: string, theme?: 'light' | 'dark' }} [opts]
  */
 export function buildNotesPrintDocument(bodyHtml, opts = {}) {
-  const title = opts.title || "Notas — SOS";
+  const title = opts.title || t("notes.exportTitle");
   const meta = opts.meta || "";
   const theme = opts.theme === "dark" ? "dark" : "light";
   const bg = theme === "dark" ? "#1a1d24" : "#f7f8fb";
@@ -77,9 +78,11 @@ export function notesToPrintHtml(notes, opts) {
     const timer = note.timerId ? byId.get(note.timerId) : null;
     const timerLabel = timer
       ? timer.subject
-        ? `${timer.name} · ${timer.subject}`
-        : timer.name
-      : "Sem matéria";
+        ? `${timer.name === "Geral" ? t("timer.defaultName") : timer.name} · ${timer.subject === "Geral" ? t("timer.defaultName") : timer.subject}`
+        : timer.name === "Geral"
+          ? t("timer.defaultName")
+          : timer.name
+      : t("notes.filter.none");
     const body = opts.renderMarkdown(note.body || "");
     const links = Array.isArray(note.links) ? note.links : [];
     const linksHtml = links.length
@@ -91,15 +94,15 @@ export function notesToPrintHtml(notes, opts) {
           .join("")}</ul>`
       : "";
     return `<article class="note">
-      <h2>${escapeHtml(note.title || "Sem título")}</h2>
-      <p class="note-meta">${escapeHtml(timerLabel)}${note.pinned ? " · Fixada" : ""}</p>
+      <h2>${escapeHtml(note.title || t("notes.untitled"))}</h2>
+      <p class="note-meta">${escapeHtml(timerLabel)}${note.pinned ? ` · ${escapeHtml(t("notes.pinned"))}` : ""}</p>
       <div class="markdown-body">${body}</div>
       ${linksHtml}
     </article>`;
   });
   return buildNotesPrintDocument(parts.join("\n"), {
-    title: opts.title || "Notas — SOS",
-    meta: `Exportado em ${new Date().toLocaleString("pt-BR")} · ${parts.length} nota(s)`,
+    title: opts.title || t("notes.exportTitle"),
+    meta: t("notes.exportedAt", { when: formatDateTime(new Date()), count: parts.length }),
     theme: opts.theme,
   });
 }

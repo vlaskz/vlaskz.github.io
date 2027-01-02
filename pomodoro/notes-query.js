@@ -1,5 +1,7 @@
 /** Filter and group notes by timer / subject for the notes pane. */
 
+import { t } from "./i18n.js";
+
 /**
  * @typedef {{ id: string, name?: string, subject?: string, color?: string, archived?: boolean, deletedAt?: string | null }} TimerLike
  * @typedef {{ id: string, title?: string, body?: string, timerId?: string | null, pinned?: boolean, updatedAt?: string, deletedAt?: string | null, links?: { title?: string, url?: string }[] }} NoteLike
@@ -89,13 +91,15 @@ export function groupNotesByTimer(notes, timers) {
       return {
         key,
         timerId: null,
-        label: "Sem matéria",
+        label: t("notes.filter.none"),
         color: "var(--text-subtle)",
         notes: list,
       };
     }
     const timer = timerMap.get(key);
-    const label = timer?.subject ? `${timer.name || "Matéria"} · ${timer.subject}` : timer?.name || "Matéria";
+    const name = timer?.name === "Geral" ? t("timer.defaultName") : timer?.name;
+    const subject = timer?.subject === "Geral" ? t("timer.defaultName") : timer?.subject;
+    const label = subject ? `${name || t("subjects.fallback")} · ${subject}` : name || t("subjects.fallback");
     return {
       key,
       timerId: key,

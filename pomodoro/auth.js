@@ -7,6 +7,7 @@ import {
   SUPABASE_URL,
   appRedirectUrl,
 } from "./config.js";
+import { t } from "./i18n.js";
 
 /** @type {import('@supabase/supabase-js').SupabaseClient | null} */
 let client = null;
@@ -53,7 +54,7 @@ function providerDisabledError(provider) {
 }
 
 function settingsUnavailableError() {
-  const err = new Error("Não foi possível verificar os provedores de login. Tente novamente.");
+  const err = new Error(t("auth.err.providers"));
   err.code = "SETTINGS_UNAVAILABLE";
   return err;
 }
@@ -156,7 +157,7 @@ export function friendlyAuthError(err, ctx = {}) {
       : null;
 
   if (err && typeof err === "object" && err.code === "SETTINGS_UNAVAILABLE") {
-    return "Sem conexão para verificar o login social. Tente de novo quando estiver online.";
+    return t("auth.err.settings");
   }
 
   if (
@@ -166,50 +167,50 @@ export function friendlyAuthError(err, ctx = {}) {
     msg.includes("unsupported provider: provider is not enabled")
   ) {
     return provider
-      ? `Login com ${provider} ainda não está disponível.`
-      : "Este provedor de login ainda não está disponível.";
+      ? t("auth.err.provider", { provider })
+      : t("auth.err.providerGeneric");
   }
 
   if (msg.includes("access_denied") || msg.includes("user cancelled") || msg.includes("canceled")) {
-    return "Login cancelado.";
+    return t("auth.err.cancelled");
   }
 
   if (msg.includes("invalid login credentials") || msg.includes("invalid credentials")) {
-    return "E-mail ou senha inválidos.";
+    return t("auth.err.credentials");
   }
   if (msg.includes("email not confirmed") || msg.includes("confirm your email") || msg.includes("email_not_confirmed")) {
-    return "Confirme seu e-mail pelo link que enviamos antes de entrar.";
+    return t("auth.err.unconfirmed");
   }
   if (msg.includes("user already registered") || msg.includes("already been registered") || msg.includes("already registered")) {
-    return "Este e-mail já está cadastrado. Tente entrar ou recuperar a senha.";
+    return t("auth.err.registered");
   }
   if (msg.includes("password should be at least") || msg.includes("weak") || msg.includes("password is too short")) {
-    return "Senha fraca. Use pelo menos 6 caracteres.";
+    return t("auth.err.weak");
   }
   if (msg.includes("rate limit") || msg.includes("too many requests") || msg.includes("over_email_send_rate_limit")) {
-    return "Muitas tentativas. Aguarde um pouco e tente de novo.";
+    return t("auth.err.rate");
   }
   if (msg.includes("email address") && msg.includes("invalid")) {
-    return "Informe um e-mail válido.";
+    return t("auth.err.emailInvalid");
   }
   if (msg.includes("signup is disabled")) {
-    return "Cadastro por e-mail está desativado no momento.";
+    return t("auth.err.signupDisabled");
   }
   if (msg.includes("same password") || msg.includes("new password should be different")) {
-    return "A nova senha deve ser diferente da atual.";
+    return t("auth.err.samePassword");
   }
   if (msg.includes("network") || msg.includes("failed to fetch")) {
-    return "Sem conexão. Verifique a internet e tente novamente.";
+    return t("auth.err.network");
   }
   if (msg.includes("otp") && msg.includes("expired")) {
-    return "O link expirou. Solicite um novo.";
+    return t("auth.err.otpExpired");
   }
 
   // Keep short non-technical fallback
   if (raw && raw.length < 140 && !/[{}]|stack|supabase/i.test(raw)) {
     return raw;
   }
-  return "Não foi possível concluir. Tente novamente.";
+  return t("auth.err.generic");
 }
 
 export function isProviderDisabledError(err) {
@@ -303,7 +304,7 @@ export async function signInWithOAuth(provider) {
   });
   if (error) throw error;
   if (!data?.url) {
-    throw new Error("Não foi possível iniciar o login social.");
+    throw new Error(t("auth.err.oauthStart"));
   }
 
   // Re-check immediately before leaving the page.

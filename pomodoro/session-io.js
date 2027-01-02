@@ -2,6 +2,7 @@
 
 import { normalizeLinks } from "./markdown.js";
 import { createDefaultTimerRecord, TIMER_COLORS } from "./db.js";
+import { t } from "./i18n.js";
 
 export const SCHEMA_VERSION = 3;
 export const CSV_DELIMITER = ";";
@@ -69,35 +70,35 @@ function normalizeIso(value) {
 
 export function normalizeSession(raw) {
   if (!raw || typeof raw !== "object") {
-    throw new Error("Registro inválido: esperado um objeto de sessão.");
+    throw new Error(t("import.err.sessionObject"));
   }
   const row = /** @type {Record<string, unknown>} */ (raw);
   const id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : null;
-  if (!id) throw new Error("Registro sem id válido.");
+  if (!id) throw new Error(t("import.err.sessionId"));
 
   const type = typeof row.type === "string" ? row.type.trim() : "";
   if (!TYPE_VALUES.has(type)) {
-    throw new Error(`Tipo inválido em "${id}": use foco, pausa_curta ou pausa_longa.`);
+    throw new Error(t("import.err.sessionType", { id }));
   }
 
   const status = typeof row.status === "string" ? row.status.trim() : "";
   if (!STATUS_VALUES.has(status)) {
-    throw new Error(`Status inválido em "${id}": use concluida, pulada ou interrompida.`);
+    throw new Error(t("import.err.sessionStatus", { id }));
   }
 
   const start = normalizeIso(/** @type {string} */ (row.start));
   const end = normalizeIso(/** @type {string} */ (row.end));
   if (!start || !end) {
-    throw new Error(`Datas inválidas em "${id}". Use ISO 8601.`);
+    throw new Error(t("import.err.sessionDates", { id }));
   }
 
   const plannedDurationMs = Number(row.plannedDurationMs);
   const actualDurationMs = Number(row.actualDurationMs);
   if (!Number.isFinite(plannedDurationMs) || plannedDurationMs < 0) {
-    throw new Error(`Duração planejada inválida em "${id}".`);
+    throw new Error(t("import.err.planned", { id }));
   }
   if (!Number.isFinite(actualDurationMs) || actualDurationMs < 0) {
-    throw new Error(`Duração real inválida em "${id}".`);
+    throw new Error(t("import.err.actual", { id }));
   }
 
   let label = null;
@@ -134,11 +135,11 @@ export function normalizeSession(raw) {
 
 export function normalizeNote(raw) {
   if (!raw || typeof raw !== "object") {
-    throw new Error("Nota inválida: esperado um objeto.");
+    throw new Error(t("import.err.noteObject"));
   }
   const row = /** @type {Record<string, unknown>} */ (raw);
   const id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : null;
-  if (!id) throw new Error("Nota sem id válido.");
+  if (!id) throw new Error(t("import.err.noteId"));
 
   const title = String(row.title || "").trim().slice(0, 160);
   const body = String(row.body || "");
@@ -156,7 +157,7 @@ export function normalizeNote(raw) {
     try {
       links = normalizeLinks(JSON.parse(row.links));
     } catch {
-      throw new Error(`Links inválidos na nota "${id}".`);
+      throw new Error(t("import.err.noteLinks", { id }));
     }
   } else {
     links = normalizeLinks(row.links);
@@ -183,11 +184,11 @@ export function normalizeNote(raw) {
 
 export function normalizeTimer(raw) {
   if (!raw || typeof raw !== "object") {
-    throw new Error("Timer inválido: esperado um objeto.");
+    throw new Error(t("import.err.timerObject"));
   }
   const row = /** @type {Record<string, unknown>} */ (raw);
   const id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : null;
-  if (!id) throw new Error("Timer sem id válido.");
+  if (!id) throw new Error(t("import.err.timerId"));
   const name = String(row.name || "Timer").trim().slice(0, 80) || "Timer";
   const subject =
     row.subject != null && String(row.subject).trim() !== ""
@@ -389,15 +390,13 @@ function detectCsvDelimiter(text) {
 function parseCsvSessions(trimmed) {
   const rows = parseCsv(trimmed, detectCsvDelimiter(trimmed));
   if (rows.length < 2) {
-    throw new Error("CSV sem dados. É necessário o cabeçalho e ao menos uma linha.");
+    throw new Error(t("import.err.csvEmpty"));
   }
   const header = rows[0].map((h) => h.trim());
   const required = ["id", "type", "start", "end", "plannedDurationMs", "actualDurationMs", "status"];
   const missing = required.filter((col) => !header.includes(col));
   if (missing.length) {
-    throw new Error(
-      `CSV incompleto. Colunas obrigatórias ausentes: ${missing.join(", ")}. Separador: vírgula ou ponto e vírgula.`
-    );
+    throw new Error(t("import.err.csvMissing", { missing: missing.join(", ") }));
   }
   const indexOf = Object.fromEntries(header.map((col, idx) => [col, idx]));
   const sessions = rows.slice(1).map((cols, index) => {
@@ -412,7 +411,7 @@ function parseCsvSessions(trimmed) {
       return normalizeSession(obj);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`Erro na linha ${index + 2}: ${msg}`);
+      throw new Error(t("import.err.csvLine", { line: index + 2, msg }));
     }
   });
   return sessions;
@@ -421,13 +420,13 @@ function parseCsvSessions(trimmed) {
 function parseCsvNotes(trimmed) {
   const rows = parseCsv(trimmed, detectCsvDelimiter(trimmed));
   if (rows.length < 2) {
-    throw new Error("CSV de notas sem dados.");
+    throw new Error(t("import.err.notesCsvEmpty"));
   }
   const header = rows[0].map((h) => h.trim());
   const required = ["id", "title", "body"];
   const missing = required.filter((col) => !header.includes(col));
   if (missing.length) {
-    throw new Error(`CSV de notas incompleto. Ausentes: ${missing.join(", ")}.`);
+    throw new Error(t("import.err.notesCsvMissing", { missing: missing.join(", ") }));
   }
   const indexOf = Object.fromEntries(header.map((col, idx) => [col, idx]));
   return rows.slice(1).map((cols, index) => {
@@ -440,7 +439,7 @@ function parseCsvNotes(trimmed) {
       return normalizeNote(obj);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`Erro na nota linha ${index + 2}: ${msg}`);
+      throw new Error(t("import.err.noteRow", { line: index + 2, msg }));
     }
   });
 }
@@ -452,7 +451,7 @@ function parseCsvNotes(trimmed) {
 export function parseImportText(text) {
   const trimmed = text.trim();
   if (!trimmed) {
-    throw new Error("Arquivo vazio. Exporte pelo app e tente novamente.");
+    throw new Error(t("import.err.empty"));
   }
 
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
@@ -460,7 +459,7 @@ export function parseImportText(text) {
     try {
       data = JSON.parse(trimmed);
     } catch {
-      throw new Error("JSON inválido. Verifique se o arquivo não foi alterado.");
+      throw new Error(t("import.err.jsonInvalid"));
     }
 
     let sessionsRaw;
@@ -473,19 +472,17 @@ export function parseImportText(text) {
     } else if (data && typeof data === "object") {
       const version = Number(data.schemaVersion);
       if (data.schemaVersion != null && version > SCHEMA_VERSION) {
-        throw new Error(
-          `Versão de esquema não suportada (${data.schemaVersion}). Este app espera até a versão ${SCHEMA_VERSION}.`
-        );
+        throw new Error(t("import.err.schema", { version: data.schemaVersion, max: SCHEMA_VERSION }));
       }
       if (!Array.isArray(data.sessions)) {
-        throw new Error('JSON sem a lista "sessions". Use um arquivo exportado por este app.');
+        throw new Error(t("import.err.jsonSessions"));
       }
       sessionsRaw = data.sessions;
       if (Array.isArray(data.notes)) notesRaw = data.notes;
       if (Array.isArray(data.timers)) timersRaw = data.timers;
       if (data.settings && typeof data.settings === "object") settings = data.settings;
     } else {
-      throw new Error("Formato JSON não reconhecido.");
+      throw new Error(t("import.err.jsonFormat"));
     }
 
     const sessions = sessionsRaw.map((row, index) => {
@@ -493,7 +490,7 @@ export function parseImportText(text) {
         return normalizeSession(row);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`Erro na sessão #${index + 1}: ${msg}`);
+        throw new Error(t("import.err.sessionN", { n: index + 1, msg }));
       }
     });
     const notes = notesRaw.map((row, index) => {
@@ -501,7 +498,7 @@ export function parseImportText(text) {
         return normalizeNote(row);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`Erro na nota #${index + 1}: ${msg}`);
+        throw new Error(t("import.err.noteN", { n: index + 1, msg }));
       }
     });
     const timers = (timersRaw.length ? timersRaw : [createDefaultTimerRecord()]).map((row, index) => {
@@ -509,7 +506,7 @@ export function parseImportText(text) {
         return normalizeTimer(row);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`Erro no timer #${index + 1}: ${msg}`);
+        throw new Error(t("import.err.timerN", { n: index + 1, msg }));
       }
     });
 
@@ -548,12 +545,12 @@ export function parseImportText(text) {
 
 function parseCsvTimers(trimmed) {
   const rows = parseCsv(trimmed, detectCsvDelimiter(trimmed));
-  if (rows.length < 2) throw new Error("CSV de timers sem dados.");
+  if (rows.length < 2) throw new Error(t("import.err.timersCsvEmpty"));
   const header = rows[0].map((h) => h.trim());
   const required = ["id", "name", "focusSeconds"];
   const missing = required.filter((col) => !header.includes(col));
   if (missing.length) {
-    throw new Error(`CSV de timers incompleto. Ausentes: ${missing.join(", ")}.`);
+    throw new Error(t("import.err.timersCsvMissing", { missing: missing.join(", ") }));
   }
   const indexOf = Object.fromEntries(header.map((col, idx) => [col, idx]));
   return rows.slice(1).map((cols, index) => {
@@ -566,7 +563,7 @@ function parseCsvTimers(trimmed) {
       return normalizeTimer(obj);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(`Erro no timer linha ${index + 2}: ${msg}`);
+      throw new Error(t("import.err.timerRow", { line: index + 2, msg }));
     }
   });
 }

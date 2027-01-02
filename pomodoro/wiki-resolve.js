@@ -1,6 +1,7 @@
 /** Resolve Obsidian wikilinks across notes and documents; build backlinks. */
 
 import { collectWikiTargets, normalizeTitleKey, slugifyHeading } from "./obsidian-parse.js";
+import { t } from "./i18n.js";
 
 /**
  * @typedef {{ id: string, title?: string, body?: string, deletedAt?: string | null, kind?: 'note' | 'document' }} WikiItem
@@ -138,7 +139,7 @@ export function suggestWikiTargets(query, pools = {}) {
     if (n.deletedAt) continue;
     const title = n.title || "";
     if (!q || normalizeTitleKey(title).includes(q)) {
-      out.push({ kind: "note", id: n.id, title, label: `Nota · ${title}` });
+      out.push({ kind: "note", id: n.id, title, label: t("wiki.note", { title }) });
     }
   }
   for (const t of pools.timers || []) {
@@ -150,7 +151,7 @@ export function suggestWikiTargets(query, pools = {}) {
         kind: "timer",
         id: t.id,
         title,
-        label: subject ? `Matéria · ${title} · ${subject}` : `Matéria · ${title}`,
+        label: subject ? t("wiki.subjectTopic", { title, subject }) : t("wiki.subject", { title }),
       });
     }
   }

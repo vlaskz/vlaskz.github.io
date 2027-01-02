@@ -3,22 +3,24 @@
  * Audio unlocks on first user gesture (autoplay policy).
  */
 
+import { t } from "./i18n.js";
+
 /** @typedef {'chime'|'bell'|'soft'|'glass'|'wood'} SoundId */
 /** @typedef {'soft'|'pulse'|'long'|'off'} VibrateId */
 
 export const SOUND_OPTIONS = [
-  { id: "chime", label: "Carrilhão" },
-  { id: "bell", label: "Sino" },
-  { id: "soft", label: "Suave" },
-  { id: "glass", label: "Cristal" },
-  { id: "wood", label: "Madeira" },
+  { id: "chime", get label() { return t("sound.chime"); } },
+  { id: "bell", get label() { return t("sound.bell"); } },
+  { id: "soft", get label() { return t("sound.soft"); } },
+  { id: "glass", get label() { return t("sound.glass"); } },
+  { id: "wood", get label() { return t("sound.wood"); } },
 ];
 
 export const VIBRATE_OPTIONS = [
-  { id: "soft", label: "Suave", pattern: [40, 60, 40] },
-  { id: "pulse", label: "Pulsado", pattern: [80, 100, 80, 100, 80] },
-  { id: "long", label: "Longo", pattern: [220, 120, 220] },
-  { id: "off", label: "Desligado", pattern: [] },
+  { id: "soft", get label() { return t("vibrate.soft"); }, pattern: [40, 60, 40] },
+  { id: "pulse", get label() { return t("vibrate.pulse"); }, pattern: [80, 100, 80, 100, 80] },
+  { id: "long", get label() { return t("vibrate.long"); }, pattern: [220, 120, 220] },
+  { id: "off", get label() { return t("vibrate.off"); }, pattern: [] },
 ];
 
 /** @type {AudioContext | null} */
