@@ -3671,8 +3671,27 @@ html:not([data-auth-ready="1"])[data-auth-guess="out"] .auth-when-in {
 }
 
 @media (max-width: 900px) {
+  .agenda-panel {
+    overflow: auto;
+  }
   .agenda-layout {
     grid-template-columns: 1fr;
+    overflow: visible;
+  }
+  .agenda-timeboard {
+    min-height: 22rem;
+    height: auto;
+  }
+  .agenda-timeboard-body {
+    overflow: auto;
+    min-height: 18rem;
+  }
+  .agenda-gutter,
+  .agenda-day-cols {
+    height: 42rem !important;
+  }
+  .agenda-gutter {
+    min-width: 3.25rem;
   }
 
   .agenda-cols-7 .agenda-day-heads,
@@ -4820,6 +4839,32 @@ body:has(#app-shell:not([hidden])) {
 .agenda-gutter,
 .agenda-day-cols {
   height: 100% !important;
+}
+
+@media (max-width: 900px) {
+  .agenda-panel {
+    overflow: auto;
+  }
+  .agenda-layout {
+    overflow: visible;
+  }
+  .agenda-timeboard {
+    min-height: 22rem;
+    height: auto;
+    flex: 0 0 auto;
+  }
+  .agenda-timeboard-body {
+    overflow: auto;
+    min-height: 20rem;
+    height: 20rem !important;
+  }
+  .agenda-gutter,
+  .agenda-day-cols {
+    height: 42rem !important;
+  }
+  .agenda-gutter {
+    min-width: 3.25rem;
+  }
 }
 
 .settings,
@@ -6798,7 +6843,107 @@ html {
   .docs-side-rail {
     max-height: 14rem;
   }
-  .editor-meta-row {
+}
+
+/* Live QA after #46: keep master/detail chrome visible and docs rail on the side */
+#note-editor:not([hidden]),
+#document-editor:not([hidden]) {
+  overflow: hidden;
+  max-height: none;
+}
+#document-editor.document-editor:not([hidden]) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, 15rem);
+  height: 100%;
+  min-height: 0;
+}
+#document-editor .docs-editor-main {
+  min-height: 0;
+  overflow: auto;
+}
+#document-editor .docs-side-rail {
+  display: flex !important;
+  min-width: 0;
+}
+.docs-search-full,
+#documents-search {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--text);
+  font: inherit;
+  box-shadow: var(--neu-inset);
+  appearance: none;
+}
+.controls-compact .btn-primary,
+.controls-compact .btn-pill {
+  order: 0;
+}
+.notes-master-detail .note-editor > .editor-chrome {
+  flex: 1 0 16rem;
+  min-height: 16rem;
+}
+.notes-master-detail .note-editor > .editor-chrome .editor-surface,
+.notes-master-detail .note-editor > .editor-chrome #note-editor-mount,
+.notes-master-detail .note-editor > .editor-chrome .rich-editor.ProseMirror {
+  min-height: 12rem !important;
+}
+#note-editor:not([hidden]) {
+  overflow: auto;
+}
+@media (max-width: 900px) {
+  .docs-editor-top .editor-meta-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  #document-editor.document-editor:not([hidden]) {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(18rem, 1fr) auto;
+    overflow: auto;
+  }
+  #document-editor .docs-editor-main {
+    min-height: 0;
+    overflow: hidden;
+  }
+  #document-editor .docs-surface,
+  #document-editor .document-reader,
+  #document-editor .document-body:not([hidden]) {
+    min-height: 8rem;
+    flex: 1 1 auto;
+  }
+  #document-editor .import-actions {
+    flex-shrink: 0;
+  }
+  #document-editor .docs-side-rail {
+    max-height: 7.5rem;
+  }
+  .editor-meta-row .meta-pin {
+    grid-column: auto;
+    align-self: end;
+    padding-bottom: 0.45rem;
+  }
+  .editor-meta-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .notes-master-detail .note-editor > .editor-chrome {
+    flex: 1 0 12rem;
+    min-height: 12rem;
+  }
+  .docs-surface,
+  .document-reader,
+  .document-editor .document-body:not([hidden]) {
+    min-height: 10rem;
+  }
+}
+@media (max-width: 420px) {
+  .controls-compact {
+    display: flex !important;
+    flex-direction: row !important;
+    grid-template-columns: none;
+  }
+  .controls-compact .btn-primary {
+    order: 0;
   }
 }
