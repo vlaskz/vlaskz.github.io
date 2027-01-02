@@ -11,6 +11,12 @@ import {
 /** @type {import('@supabase/supabase-js').SupabaseClient | null} */
 let client = null;
 
+/** @type {{ google: boolean, apple: boolean, github: boolean } | null} */
+let providerCache = null;
+let providerCacheAt = 0;
+let providerCachePromise = null;
+const PROVIDER_CACHE_MS = 60_000;
+
 export function getSupabase() {
   if (client) return client;
   client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
@@ -24,6 +30,7 @@ export function getSupabase() {
   return client;
 }
 
+/** Local feature flags — hide a button entirely only when explicitly false. */
 export function oauthFlags() {
   return {
     google: ENABLE_OAUTH_GOOGLE,
@@ -37,6 +44,80 @@ export const PROVIDER_LABELS = {
   apple: "Apple",
   github: "GitHub",
 };
+
+function providerDisabledError(provider) {
+  const err = new Error("provider is not enabled");
+  err.code = "PROVIDER_DISABLED";
+  err.provider = provider;
+  return err;
+}
+
+function settingsUnavailableError() {
+  const err = new Error("Não foi possível verificar os provedores de login. Tente novamente.");
+  err.code = "SETTINGS_UNAVAILABLE";
+  return err;
+}
+
+/**
+ * Public Auth settings: which external providers are enabled in the project.
+ * Cached briefly so the UI can update automatically once a provider is turned on.
+ * @param {{ force?: boolean }} [opts]
+ */
+export async function fetchExternalProviders(opts = {}) {
+  const force = Boolean(opts.force);
+  const now = Date.now();
+  if (!force && providerCache && now - providerCacheAt < PROVIDER_CACHE_MS) {
+    return providerCache;
+  }
+  if (!force && providerCachePromise) return providerCachePromise;
+
+  providerCachePromise = (async () => {
+    const url = `${SUPABASE_URL}/auth/v1/settings?ts=${Date.now()}`;
+    const res = await fetch(url, {
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+      },
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`settings ${res.status}`);
+    const json = await res.json();
+    const external = json?.external || {};
+    const next = {
+      google: Boolean(external.google),
+      apple: Boolean(external.apple),
+      github: Boolean(external.github),
+    };
+    providerCache = next;
+    providerCacheAt = Date.now();
+    return next;
+  })();
+
+  try {
+    return await providerCachePromise;
+  } finally {
+    providerCachePromise = null;
+  }
+}
+
+/**
+ * @param {'google'|'apple'|'github'} provider
+ * @param {{ force?: boolean }} [opts]
+ * @returns {Promise<boolean>} true if enabled; throws SETTINGS_UNAVAILABLE if settings cannot be loaded
+ */
+export async function isProviderEnabled(provider, opts = {}) {
+  const flags = oauthFlags();
+  if (flags[provider] === false) return false;
+  const external = await fetchExternalProviders(opts);
+  return Boolean(external[provider]);
+}
+
+/**
+ * Best-effort snapshot for UI (may be null before first successful fetch).
+ */
+export function cachedExternalProviders() {
+  return providerCache;
+}
 
 export async function getSession() {
   const supabase = getSupabase();
@@ -68,16 +149,29 @@ export function friendlyAuthError(err, ctx = {}) {
     (err && typeof err === "object" && "message" in err && String(err.message)) ||
     (err instanceof Error ? err.message : String(err || ""));
   const msg = raw.toLowerCase();
-  const provider = ctx.provider ? PROVIDER_LABELS[ctx.provider] || ctx.provider : null;
+  const provider = ctx.provider
+    ? PROVIDER_LABELS[ctx.provider] || ctx.provider
+    : err && typeof err === "object" && "provider" in err
+      ? PROVIDER_LABELS[err.provider] || err.provider
+      : null;
+
+  if (err && typeof err === "object" && err.code === "SETTINGS_UNAVAILABLE") {
+    return "Sem conexão para verificar o login social. Tente de novo quando estiver online.";
+  }
 
   if (
     msg.includes("provider is not enabled") ||
     msg.includes("unsupported provider") ||
-    msg.includes("validation_failed") && msg.includes("provider")
+    (msg.includes("validation_failed") && msg.includes("provider")) ||
+    msg.includes("unsupported provider: provider is not enabled")
   ) {
     return provider
       ? `Login com ${provider} ainda não está disponível.`
       : "Este provedor de login ainda não está disponível.";
+  }
+
+  if (msg.includes("access_denied") || msg.includes("user cancelled") || msg.includes("canceled")) {
+    return "Login cancelado.";
   }
 
   if (msg.includes("invalid login credentials") || msg.includes("invalid credentials")) {
@@ -121,6 +215,7 @@ export function friendlyAuthError(err, ctx = {}) {
 export function isProviderDisabledError(err) {
   const msg = String(err?.message || err || "").toLowerCase();
   return (
+    err?.code === "PROVIDER_DISABLED" ||
     msg.includes("provider is not enabled") ||
     msg.includes("unsupported provider") ||
     (msg.includes("validation_failed") && msg.includes("provider"))
@@ -180,33 +275,47 @@ export async function updatePassword(newPassword) {
   return data;
 }
 
+/**
+ * Start OAuth only when the provider is confirmed enabled.
+ * Uses skipBrowserRedirect so a disabled provider never navigates to the raw JSON error page.
+ * @param {'google'|'apple'|'github'} provider
+ */
 export async function signInWithOAuth(provider) {
   const flags = oauthFlags();
-  if (provider === "github" && !flags.github) {
-    const err = new Error("provider is not enabled");
-    err.code = "PROVIDER_DISABLED";
-    throw err;
+  if (flags[provider] === false) throw providerDisabledError(provider);
+
+  let enabled;
+  try {
+    enabled = await isProviderEnabled(provider, { force: true });
+  } catch {
+    throw settingsUnavailableError();
   }
-  if (provider === "google" && !flags.google) {
-    const err = new Error("provider is not enabled");
-    err.code = "PROVIDER_DISABLED";
-    throw err;
-  }
-  if (provider === "apple" && !flags.apple) {
-    const err = new Error("provider is not enabled");
-    err.code = "PROVIDER_DISABLED";
-    throw err;
-  }
+  if (!enabled) throw providerDisabledError(provider);
 
   const supabase = getSupabase();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: {
       redirectTo: appRedirectUrl(),
-      skipBrowserRedirect: false,
+      // Critical: never auto-navigate; we decide after validating the response.
+      skipBrowserRedirect: true,
     },
   });
   if (error) throw error;
+  if (!data?.url) {
+    throw new Error("Não foi possível iniciar o login social.");
+  }
+
+  // Re-check immediately before leaving the page.
+  try {
+    const stillEnabled = await isProviderEnabled(provider, { force: true });
+    if (!stillEnabled) throw providerDisabledError(provider);
+  } catch (err) {
+    if (isProviderDisabledError(err) || err?.code === "SETTINGS_UNAVAILABLE") throw err;
+    throw settingsUnavailableError();
+  }
+
+  location.assign(data.url);
   return data;
 }
 
@@ -238,4 +347,49 @@ export function getAuthRedirectType() {
   const search = location.search.replace(/^\?/, "");
   const params = new URLSearchParams(hash.includes("=") ? hash : search);
   return params.get("type") || params.get("event") || "";
+}
+
+/**
+ * Read OAuth/auth errors from query or hash, return a friendly message, and clean the URL.
+ * @returns {string | null}
+ */
+export function consumeAuthRedirectError() {
+  const hashRaw = (location.hash || "").replace(/^#/, "");
+  const searchRaw = (location.search || "").replace(/^\?/, "");
+  const hashParams = new URLSearchParams(hashRaw.includes("=") ? hashRaw : "");
+  const searchParams = new URLSearchParams(searchRaw);
+
+  const error =
+    searchParams.get("error") ||
+    searchParams.get("error_code") ||
+    hashParams.get("error") ||
+    hashParams.get("error_code");
+  const description =
+    searchParams.get("error_description") ||
+    searchParams.get("msg") ||
+    hashParams.get("error_description") ||
+    hashParams.get("msg") ||
+    "";
+
+  if (!error && !/provider is not enabled|unsupported provider|validation_failed/i.test(description)) {
+    return null;
+  }
+
+  // Clean sensitive/error params from the address bar.
+  const cleanHash = (() => {
+    if (!hashRaw) return "";
+    if (!hashRaw.includes("=")) return `#${hashRaw}`;
+    ["error", "error_code", "error_description", "msg"].forEach((key) => hashParams.delete(key));
+    const next = hashParams.toString();
+    return next ? `#${next}` : "#app";
+  })();
+  const url = new URL(location.href);
+  url.searchParams.delete("error");
+  url.searchParams.delete("error_code");
+  url.searchParams.delete("error_description");
+  url.searchParams.delete("msg");
+  history.replaceState(null, "", `${url.pathname}${url.search}${cleanHash}`);
+
+  const combined = `${error || ""} ${description || ""}`.trim();
+  return friendlyAuthError(new Error(combined || "provider is not enabled"));
 }
