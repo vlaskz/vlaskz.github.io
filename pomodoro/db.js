@@ -3,7 +3,7 @@
 import { t } from "./i18n.js";
 
 const DB_NAME = "pomodoro-db";
-const DB_VERSION = 8;
+const DB_VERSION = 9;
 const SESSIONS = "sessions";
 const NOTES = "notes";
 const TIMERS = "timers";
@@ -13,9 +13,11 @@ const NOTE_IMAGES = "noteImages";
 const STUDY_PLANS = "studyPlans";
 const STUDY_TOPICS = "studyTopics";
 const STUDY_CYCLES = "studyCycles";
+const STUDY_REVIEWS = "studyReviews";
 const STORAGE_PLANS = "pomodoro.studyPlans.v1";
 const STORAGE_TOPICS = "pomodoro.studyTopics.v1";
 const STORAGE_CYCLES = "pomodoro.studyCycles.v1";
+const STORAGE_REVIEWS = "pomodoro.studyReviews.v1";
 const STORAGE_SCHEDULED = "pomodoro.scheduled.v1";
 const STORAGE_DOCUMENTS = "pomodoro.documents.v1";
 const SCHEDULED_STATUSES = new Set(["planned", "active", "done", "skipped", "cancelled"]);
@@ -221,6 +223,13 @@ function openDb() {
         const cycles = db.createObjectStore(STUDY_CYCLES, { keyPath: "id" });
         cycles.createIndex("updatedAt", "updatedAt", { unique: false });
         cycles.createIndex("planId", "planId", { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(STUDY_REVIEWS)) {
+        const reviews = db.createObjectStore(STUDY_REVIEWS, { keyPath: "id" });
+        reviews.createIndex("updatedAt", "updatedAt", { unique: false });
+        reviews.createIndex("topicId", "topicId", { unique: false });
+        reviews.createIndex("dueDay", "dueDay", { unique: false });
       }
     };
     req.onsuccess = async () => {
@@ -1317,6 +1326,52 @@ export async function putStudyCycle(record) {
 
 export async function replaceStudyCycles(records) {
   await writeStoreRows(STUDY_CYCLES, STORAGE_CYCLES, normalizeCycleLocal, records || [], { replace: true });
+}
+
+function normalizeReviewLocal(record) {
+  const status = record?.status === "done" ? "done" : "pending";
+  return {
+    id: record?.id || createId(),
+    topicId: record?.topicId || record?.topic_id || null,
+    dueDay: String(record?.dueDay || record?.due_day || "").slice(0, 10),
+    intervalDays: Math.max(1, Math.round(Number(record?.intervalDays ?? record?.interval_days) || 1)),
+    step: Math.max(0, Math.round(Number(record?.step) || 0)),
+    ease: Number(record?.ease) > 0 ? Number(record.ease) : 2.5,
+    status,
+    grade: record?.grade || null,
+    createdAt: record?.createdAt || record?.created_at || nowIso(),
+    updatedAt: record?.updatedAt || record?.updated_at || nowIso(),
+    deletedAt: record?.deletedAt ?? record?.deleted_at ?? null,
+  };
+}
+
+export async function getAllStudyReviews({ includeDeleted = false } = {}) {
+  let rows = await readStoreRows(STUDY_REVIEWS, STORAGE_REVIEWS, normalizeReviewLocal);
+  if (!includeDeleted) rows = rows.filter((row) => !row.deletedAt);
+  return rows.sort((a, b) => String(a.dueDay).localeCompare(String(b.dueDay)));
+}
+
+export async function putStudyReview(record) {
+  const existing = record?.id
+    ? (await getAllStudyReviews({ includeDeleted: true })).find((row) => row.id === record.id)
+    : null;
+  const next = normalizeReviewLocal({
+    ...existing,
+    ...record,
+    id: record?.id || existing?.id || createId(),
+    createdAt: existing?.createdAt || record?.createdAt || nowIso(),
+    updatedAt: record?.updatedAt || nowIso(),
+  });
+  await writeStoreRows(STUDY_REVIEWS, STORAGE_REVIEWS, normalizeReviewLocal, [next]);
+  return next;
+}
+
+export async function putStudyReviews(records) {
+  await writeStoreRows(STUDY_REVIEWS, STORAGE_REVIEWS, normalizeReviewLocal, records || []);
+}
+
+export async function replaceStudyReviews(records) {
+  await writeStoreRows(STUDY_REVIEWS, STORAGE_REVIEWS, normalizeReviewLocal, records || [], { replace: true });
 }
 
 function readJsonFallback(key, normalize) {
