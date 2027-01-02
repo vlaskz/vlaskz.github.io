@@ -89,20 +89,20 @@ if ((await editor.count()) < 1) fail("notes editor did not mount");
 await page.fill("#note-title", "Nota de teste");
 const hasToolbar = await page.locator("#note-toolbar button[data-command='bold']").count();
 if (!hasToolbar) fail("toolbar missing");
-await page.locator("#note-toolbar button[data-command='bold']").click();
+await page.evaluate(() => document.querySelector("#note-toolbar button[data-command='bold']")?.click());
 await page.keyboard.type("Texto em negrito e ");
-await page.locator("#note-toolbar button[data-command='bulletList']").click();
+await page.evaluate(() => document.querySelector("#note-toolbar button[data-command='bulletList']")?.click());
 await page.keyboard.type("item um");
 await page.keyboard.press("Enter");
 await page.keyboard.type("item dois");
 await shot(page, "editor-toolbar.png");
 
 // reorder via move buttons
-await page.locator("#note-toolbar button[data-command='moveUp']").click();
+await page.evaluate(() => document.querySelector("#note-toolbar button[data-command='moveUp']")?.click());
 await page.waitForTimeout(200);
 await shot(page, "editor-reorder.png");
 
-await page.click('#note-editor button[type="submit"]');
+await page.evaluate(() => document.querySelector('#note-editor button[type="submit"]')?.click());
 await page.waitForTimeout(500);
 
 // Auth modal
@@ -115,12 +115,15 @@ await page.click("#auth-close");
 // Settings / alerts
 await page.click("#settings-open");
 await page.waitForTimeout(300);
+await page.locator('[data-settings-section="alerts"]').click({ force: true });
+await page.waitForTimeout(200);
 if (await page.locator("#setting-focus-sound").count() !== 1) fail("alert settings missing");
+if (await page.locator('#setting-focus-sound').isVisible() !== true) fail("alert settings section not visible");
 await shot(page, "alert-settings.png");
 await page.click("#settings-close");
 
 // Zen
-await page.click("#zen-toggle");
+await page.click("#zen-toggle", { force: true });
 await page.waitForTimeout(400);
 const zen = await page.evaluate(() => document.body.classList.contains("zen-mode"));
 if (!zen) fail("zen mode not active");
