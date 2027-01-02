@@ -1222,11 +1222,15 @@ export async function mountNotesEditor(opts) {
 
   if (opts.rawToggle && opts.rawArea) {
     opts.rawToggle.onclick = () => {
-      rawMode = !rawMode;
+      // Capture editor markdown BEFORE flipping rawMode. getMarkdown() reads the
+      // textarea once rawMode is true, and that textarea is still empty.
+      const nextRaw = !rawMode;
+      const editorMarkdown = nextRaw && editor ? htmlToMarkdown(editor.getHTML()) : "";
+      rawMode = nextRaw;
       opts.rawToggle.setAttribute("aria-pressed", String(rawMode));
-      opts.rawToggle.title = rawMode ? "Ver editor" : "Alternar Markdown";
+      opts.rawToggle.title = rawMode ? t("notes.viewEditor") : t("notes.toggleMarkdown");
       if (rawMode) {
-        opts.rawArea.value = getMarkdown();
+        opts.rawArea.value = editorMarkdown;
         opts.rawArea.hidden = false;
         opts.element.hidden = true;
         opts.toolbar?.setAttribute("aria-hidden", "true");
