@@ -42,7 +42,11 @@ export function buildNotesPrintDocument(bodyHtml, opts = {}) {
     .markdown-body p, .markdown-body li { margin: 0.35rem 0; }
     .markdown-body code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
     .markdown-body .katex-display { margin: 0.75rem 0; overflow-x: auto; }
-    .markdown-body img, .markdown-body svg { max-width: 100%; height: auto; }
+    .markdown-body img, .markdown-body svg, .note-image { max-width: 100%; height: auto; }
+    .markdown-body img, .note-image { display: block; margin: 0.6rem 0; }
+    .markdown-body img[data-align="left"] { margin-right: auto; }
+    .markdown-body img[data-align="right"] { margin-left: auto; }
+    .markdown-body img[data-align="center"] { margin-left: auto; margin-right: auto; }
     .note-links { margin: 0.75rem 0 0; padding: 0; list-style: none; }
     .note-links a { color: inherit; }
     @media print {
@@ -71,10 +75,10 @@ export function buildNotesPrintDocument(bodyHtml, opts = {}) {
  * @param {import('./db.js').NoteRecord[]} notes
  * @param {{ timers?: import('./db.js').TimerRecord[], renderMarkdown: (src: string) => string, title?: string, theme?: 'light' | 'dark' }} opts
  */
-export function notesToPrintHtml(notes, opts) {
+export async function notesToPrintHtml(notes, opts) {
   const timers = opts.timers || [];
   const byId = new Map(timers.map((t) => [t.id, t]));
-  const parts = (notes || []).map((note) => {
+  const parts = await Promise.all((notes || []).map(async (note) => {
     const timer = note.timerId ? byId.get(note.timerId) : null;
     const timerLabel = timer
       ? timer.subject
@@ -83,7 +87,7 @@ export function notesToPrintHtml(notes, opts) {
           ? t("timer.defaultName")
           : timer.name
       : t("notes.filter.none");
-    const body = opts.renderMarkdown(note.body || "");
+    const body = await opts.renderMarkdown(note.body || "");
     const links = Array.isArray(note.links) ? note.links : [];
     const linksHtml = links.length
       ? `<ul class="note-links">${links
@@ -99,7 +103,7 @@ export function notesToPrintHtml(notes, opts) {
       <div class="markdown-body">${body}</div>
       ${linksHtml}
     </article>`;
-  });
+  }));
   return buildNotesPrintDocument(parts.join("\n"), {
     title: opts.title || t("notes.exportTitle"),
     meta: t("notes.exportedAt", { when: formatDateTime(new Date()), count: parts.length }),

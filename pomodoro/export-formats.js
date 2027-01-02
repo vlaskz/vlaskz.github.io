@@ -186,8 +186,8 @@ export async function buildOdtBlob(docs) {
  * @param {object[]} notesOrDocs
  * @param {{ timers?: object[], renderMarkdown: Function, title?: string, theme?: 'light'|'dark' }} opts
  */
-export function exportNotesDocumentsPdf(notesOrDocs, opts) {
-  const html = notesToPrintHtml(notesOrDocs, opts);
+export async function exportNotesDocumentsPdf(notesOrDocs, opts) {
+  const html = await notesToPrintHtml(notesOrDocs, opts);
   return openPrintHtml(html);
 }
 

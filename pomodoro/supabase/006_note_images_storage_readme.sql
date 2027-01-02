@@ -1,0 +1,30 @@
+-- Note images storage (issue #58): private bucket `note-images`.
+-- Project: zcfchcuoighgdsajedql
+--
+-- Already applied in the Supabase dashboard / Storage API. Do NOT recreate the
+-- bucket or policies from this file. This is documentation only (same pattern as
+-- 002_phase_a_readme.sql / 003_phase_b_readme.sql / 005_phase_c_readme.sql).
+--
+-- Bucket `note-images` (private):
+--   file size limit: 10 MB
+--   allowed MIME types: image/png, image/jpeg, image/webp, image/gif, image/svg+xml
+--
+-- Object path: {auth.uid()}/{uuid}.{ext}
+--   Example: 3b1e0c2a-..../9f0c....webp
+--
+-- RLS on storage.objects (authenticated users only; own folder):
+--   SELECT  using  bucket_id = 'note-images'
+--            and (storage.foldername(name))[1] = (select auth.uid()::text)
+--   INSERT  with check  bucket_id = 'note-images'
+--            and (storage.foldername(name))[1] = (select auth.uid()::text)
+--   UPDATE  using / with check  same folder rule
+--   DELETE  using  same folder rule
+--
+-- The PWA uploads compressed blobs to this bucket when signed in, then stores
+-- markdown as ![alt](note-image://{uid}/{uuid}.{ext}) and displays via signed URLs.
+-- Signed-out users keep compressed blobs in IndexedDB (store noteImages) and
+-- markdown as ![alt](note-image://local/{uuid}).
+--
+-- Apply: nothing. Keep this file for audit trail.
+
+select 1;

@@ -497,6 +497,8 @@ const els = {
   noteEditorMount: document.getElementById("note-editor-mount"),
   noteRawToggle: document.getElementById("note-raw-toggle"),
   noteRawMarkdown: document.getElementById("note-raw-markdown"),
+  noteImageStatus: document.getElementById("note-image-status"),
+  documentImageStatus: document.getElementById("document-image-status"),
   noteEditorHint: document.getElementById("note-editor-hint"),
   noteSession: document.getElementById("note-session"),
   noteSessionBtn: document.getElementById("note-session-btn"),
@@ -717,6 +719,100 @@ function renderNoteMarkdown(source, { limit } = {}) {
     latex: Boolean(settings.latex),
     katex: katexInstance,
   });
+}
+
+async function hydrateImagesIn(root) {
+  if (!root) return;
+  try {
+    const { hydrateNoteImages } = await import("./note-images.js");
+    await hydrateNoteImages(root);
+  } catch (err) {
+    console.warn("hydrate images", err);
+  }
+}
+
+async function renderNoteMarkdownForPrint(source) {
+  const html = renderNoteMarkdown(source);
+  try {
+    const { inlineNoteImagesForPrint } = await import("./note-images.js");
+    return await inlineNoteImagesForPrint(html);
+  } catch {
+    return html;
+  }
+}
+
+function setNoteImageStatusSafe(statusEl, message, opts) {
+  if (!statusEl) return;
+  statusEl.hidden = !message;
+  statusEl.textContent = message || "";
+  statusEl.classList.toggle("is-error", Boolean(opts?.error && message));
+}
+
+async function insertImagesIntoTextarea(area, files, statusEl) {
+  if (!area || !files?.length) return;
+  const { storeNoteImageFile, markdownForImage } = await import("./note-images.js");
+  for (const file of files) {
+    try {
+      setNoteImageStatusSafe(statusEl, t("images.uploading"));
+      const stored = await storeNoteImageFile(file, {
+        onStatus: (msg) => setNoteImageStatusSafe(statusEl, msg),
+      });
+      const md = markdownForImage(stored.src, stored.alt);
+      const start = area.selectionStart ?? area.value.length;
+      const end = area.selectionEnd ?? start;
+      const before = area.value.slice(0, start);
+      const after = area.value.slice(end);
+      const padBefore = before && !before.endsWith("\n") ? "\n" : "";
+      const padAfter = after && !after.startsWith("\n") ? "\n" : "";
+      area.value = `${before}${padBefore}${md}${padAfter}${after}`;
+      const caret = (before + padBefore + md).length;
+      area.selectionStart = area.selectionEnd = caret;
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+      setNoteImageStatusSafe(statusEl, "");
+    } catch (err) {
+      setNoteImageStatusSafe(statusEl, err instanceof Error ? err.message : t("images.error"), {
+        error: true,
+      });
+    }
+  }
+}
+
+async function insertImageUrlIntoTextarea(area, url) {
+  if (!area || !url) return false;
+  const { markdownForImage, looksLikeImageUrl } = await import("./note-images.js");
+  if (!looksLikeImageUrl(url)) return false;
+  const md = markdownForImage(url, t("images.altDefault"));
+  const start = area.selectionStart ?? area.value.length;
+  const end = area.selectionEnd ?? start;
+  area.value = `${area.value.slice(0, start)}${md}${area.value.slice(end)}`;
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+}
+
+async function handleEditorImagePaste(event, area, statusEl) {
+  const { clipboardImageFiles, looksLikeImageUrl } = await import("./note-images.js");
+  const files = clipboardImageFiles(event.clipboardData);
+  if (files.length) {
+    event.preventDefault();
+    await insertImagesIntoTextarea(area, files, statusEl);
+    return true;
+  }
+  const text = (event.clipboardData?.getData("text/plain") || "").trim();
+  if (looksLikeImageUrl(text) && area) {
+    event.preventDefault();
+    await insertImageUrlIntoTextarea(area, text);
+    return true;
+  }
+  return false;
+}
+
+async function handleEditorImageDrop(event, area, statusEl) {
+  const { dataTransferImageFiles } = await import("./note-images.js");
+  const files = dataTransferImageFiles(event.dataTransfer);
+  if (!files.length) return false;
+  event.preventDefault();
+  await insertImagesIntoTextarea(area, files, statusEl);
+  return true;
 }
 
 async function refreshMarkdownViews() {
@@ -1207,6 +1303,7 @@ function renderStageNotePanel(note, linksExtra = []) {
   if (els.stageRunNoteBody) {
     els.stageRunNoteBody.hidden = stageNoteEditing || !hasBody;
     els.stageRunNoteBody.innerHTML = hasBody ? renderNoteMarkdown(note.body, { limit: 2400 }) : "";
+    if (hasBody) void hydrateImagesIn(els.stageRunNoteBody);
   }
   // Empty invite fills the note area until the user clicks to type.
   if (els.stageRunNoteEmpty) els.stageRunNoteEmpty.hidden = hasBody || stageNoteEditing;
@@ -1257,7 +1354,10 @@ function renderStudyStage() {
         if (note?.body) {
           els.stageNextNote.hidden = false;
           if (els.stageNextNoteTitle) els.stageNextNoteTitle.textContent = note.title || t("stage.noteFallback");
-          if (els.stageNextNoteBody) els.stageNextNoteBody.innerHTML = renderNoteMarkdown(note.body, { limit: 280 });
+          if (els.stageNextNoteBody) {
+            els.stageNextNoteBody.innerHTML = renderNoteMarkdown(note.body, { limit: 280 });
+            void hydrateImagesIn(els.stageNextNoteBody);
+          }
         } else {
           els.stageNextNote.hidden = true;
         }
@@ -2150,9 +2250,9 @@ async function exportXlsx() {
 async function exportDocsPdf() {
   await refreshCaches();
   await ensureKatexReady();
-  const win = exportNotesDocumentsPdf(documentsCache, {
+  const win = await exportNotesDocumentsPdf(documentsCache, {
     timers: timersCache,
-    renderMarkdown: (src) => renderNoteMarkdown(src),
+    renderMarkdown: (src) => renderNoteMarkdownForPrint(src),
     title: t("docs.exportTitle"),
     theme: theme === "dark" ? "dark" : "light",
   });
@@ -2980,6 +3080,7 @@ async function startNoteEditor(note = {}) {
       rawArea: els.noteRawMarkdown,
       initialMarkdown: note.body || "",
       enableMath: Boolean(settings.latex),
+      statusEl: els.noteImageStatus,
       onChange: () => scheduleNoteAutosave(),
     });
   } catch (err) {
@@ -3093,12 +3194,13 @@ function renderNotesList() {
       </section>`;
     })
     .join("");
+  void hydrateImagesIn(els.notesList);
 }
 
 function updateNoteEditorHint() {
   if (!els.noteEditorHint) return;
   const latexHint = settings.latex ? t("notes.hintLatex") : "";
-  els.noteEditorHint.textContent = `${t("notes.hint")}${latexHint}`;
+  els.noteEditorHint.textContent = `${t("notes.hint")}${t("notes.hintImages")}${latexHint}`;
 }
 
 async function exportNotesAsPdf(notes, title) {
@@ -3108,9 +3210,9 @@ async function exportNotesAsPdf(notes, title) {
     showToast(t("toast.noNotes"), { tone: "warn" });
     return;
   }
-  const html = notesToPrintHtml(list, {
+  const html = await notesToPrintHtml(list, {
     timers: timersCache,
-    renderMarkdown: (src) => renderNoteMarkdown(src),
+    renderMarkdown: (src) => renderNoteMarkdownForPrint(src),
     title: title || t("notes.exportTitle"),
     theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
   });
@@ -3302,6 +3404,7 @@ function updateDocumentPreview() {
   if (!els.documentPreviewBody) return;
   const body = els.documentBody?.value || "";
   els.documentPreviewBody.innerHTML = renderNoteMarkdown(body);
+  void hydrateImagesIn(els.documentPreviewBody);
 }
 
 function setDocumentViewMode(mode) {
@@ -5442,6 +5545,37 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("#documents-timer-filter-wrap")) return;
   els.documentsTimerFilterMenu.hidden = true;
   els.documentsTimerFilterBtn?.setAttribute("aria-expanded", "false");
+});
+els.noteRawMarkdown?.addEventListener("paste", (event) => {
+  void handleEditorImagePaste(event, els.noteRawMarkdown, els.noteImageStatus);
+});
+els.noteRawMarkdown?.addEventListener("dragover", (event) => {
+  if (event.dataTransfer?.types?.includes("Files")) event.preventDefault();
+});
+els.noteRawMarkdown?.addEventListener("drop", (event) => {
+  void handleEditorImageDrop(event, els.noteRawMarkdown, els.noteImageStatus);
+});
+els.documentBody?.addEventListener("paste", (event) => {
+  void handleEditorImagePaste(event, els.documentBody, els.documentImageStatus);
+});
+els.documentBody?.addEventListener("dragover", (event) => {
+  if (event.dataTransfer?.types?.includes("Files")) event.preventDefault();
+});
+els.documentBody?.addEventListener("drop", (event) => {
+  void handleEditorImageDrop(event, els.documentBody, els.documentImageStatus);
+});
+els.documentPreviewBody?.addEventListener("paste", (event) => {
+  if (!els.documentBody) return;
+  setDocumentViewMode("edit");
+  void handleEditorImagePaste(event, els.documentBody, els.documentImageStatus);
+});
+els.documentPreviewBody?.addEventListener("dragover", (event) => {
+  if (event.dataTransfer?.types?.includes("Files")) event.preventDefault();
+});
+els.documentPreviewBody?.addEventListener("drop", (event) => {
+  if (!els.documentBody) return;
+  setDocumentViewMode("edit");
+  void handleEditorImageDrop(event, els.documentBody, els.documentImageStatus);
 });
 els.documentTitle?.addEventListener("input", () => scheduleDocumentAutosave());
 els.documentBody?.addEventListener("input", () => {
