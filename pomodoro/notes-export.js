@@ -29,26 +29,29 @@ export function buildNotesPrintDocument(bodyHtml, opts = {}) {
       color: ${fg};
       background: ${bg};
     }
-    h1 { font-size: 1.35rem; margin: 0 0 0.35rem; }
+    h1 { font-size: 1.35rem; margin: 0 0 0.35rem; break-after: avoid; page-break-after: avoid; }
     .meta { color: ${muted}; font-size: 0.85rem; margin: 0 0 1.25rem; }
-    .note { break-inside: avoid; margin: 0 0 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid color-mix(in srgb, ${muted} 35%, transparent); }
+    /* Allow notes to split across pages. break-inside:avoid on a long .note
+       makes Chromium move the whole article to page 2, leaving page 1 with only the title. */
+    .note { break-inside: auto; page-break-inside: auto; margin: 0 0 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid color-mix(in srgb, ${muted} 35%, transparent); }
     .note:last-child { border-bottom: 0; }
-    .note h2 { font-size: 1.1rem; margin: 0 0 0.35rem; }
-    .note-meta { color: ${muted}; font-size: 0.8rem; margin: 0 0 0.65rem; }
-    .markdown-body h1, .markdown-body h2, .markdown-body h3 { line-height: 1.25; }
+    .note h2 { font-size: 1.1rem; margin: 0 0 0.35rem; break-after: avoid; page-break-after: avoid; }
+    .note-meta { color: ${muted}; font-size: 0.8rem; margin: 0 0 0.65rem; break-after: avoid; page-break-after: avoid; }
+    .markdown-body h1, .markdown-body h2, .markdown-body h3 { line-height: 1.25; break-after: avoid; page-break-after: avoid; }
     .markdown-body p, .markdown-body li { margin: 0.35rem 0; }
     .markdown-body code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
     .markdown-body .katex-display { margin: 0.75rem 0; overflow-x: auto; }
-    .markdown-body img, .note-image { max-width: 100%; height: auto; display: block; margin: 0.6rem 0; }
+    .markdown-body img, .markdown-body svg, .note-image { max-width: 100%; height: auto; }
+    .markdown-body img, .note-image { display: block; margin: 0.6rem 0; }
     .markdown-body img[data-align="left"] { margin-right: auto; }
     .markdown-body img[data-align="right"] { margin-left: auto; }
     .markdown-body img[data-align="center"] { margin-left: auto; margin-right: auto; }
     .note-links { margin: 0.75rem 0 0; padding: 0; list-style: none; }
     .note-links a { color: inherit; }
     @media print {
-      body { background: white; color: black; padding: 0; }
+      html, body { height: auto; overflow: visible; background: white; color: black; padding: 0; }
       .meta, .note-meta { color: #444; }
-      .note { border-color: #ccc; }
+      .note { border-color: #ccc; break-inside: auto; page-break-inside: auto; }
     }
   </style>
 </head>
