@@ -112,6 +112,30 @@ export function cleanKatexError(err) {
 }
 
 /**
+ * Map a cleaned KaTeX error string to a stable i18n suffix.
+ * @param {unknown} err
+ * @returns {"unclosed"|"undefined"|"eof"|"expected"|"double"|"unknown"}
+ */
+export function classifyKatexError(err) {
+  const raw = cleanKatexError(err).toLowerCase();
+  if (!raw) return "unknown";
+  if (/undefined control sequence|unknown command|unrecognized/.test(raw)) return "undefined";
+  if (/double (super|sub)script/.test(raw)) return "double";
+  if (
+    /expected ['"`]?\}['"`]?/.test(raw) ||
+    /missing ['"`]?\}['"`]?/.test(raw) ||
+    /expected group after/.test(raw) ||
+    /macro argument/.test(raw) ||
+    /unclosed/.test(raw)
+  ) {
+    return "unclosed";
+  }
+  if (/unexpected end of input|got ['"`]?eof['"`]?|end of input/.test(raw)) return "eof";
+  if (/^expected\b|got ['"`]/.test(raw)) return "expected";
+  return "unknown";
+}
+
+/**
  * Find `$...$` / `$$...$$` spans in a plain-text string.
  * Skips escaped `\$`. Inline math does not cross newlines.
  * @param {string} text
